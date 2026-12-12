@@ -103,6 +103,20 @@ export const ArenaViewPage = () => {
       </div>
       <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
     </div>
+    {!running && <section className="synthesis-column mt-6" style={{maxWidth: "76ch", marginInline: "auto"}} aria-labelledby="studio-synthesis-title">
+        <div className="synthesis-verdict-card">
+          <div className="verdict-card-top"><span className="verdict-tag">Sangram AI · Edited by {battle.fighters[0]?.name || "the first participant"}</span></div>
+          <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
+          <div className="verdict-text-box"><p>{battle.finalAnswer || 'No recommendation was returned.'}</p></div>
+          {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
+          <div className="verdict-actions-row">
+            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
+            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
+          </div>
+        </div>
+      </section>}
+    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
+      <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
     <div className="studio-round-toolbar">
       <nav className="stage-nav-pillbox" aria-label="Debate rounds">
         {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
@@ -118,7 +132,6 @@ export const ArenaViewPage = () => {
         </button>
       </div>}
     </div>
-    <div className="war-room-content-grid mt-6">
       <section className="debate-stream-column" aria-labelledby="studio-round-title">
         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
         <div className="debate-rounds-stack">
@@ -133,18 +146,6 @@ export const ArenaViewPage = () => {
           </article>)}
         </div>
       </section>
-      <aside className="synthesis-column" aria-labelledby="studio-synthesis-title">
-        <div className="synthesis-verdict-card">
-          <div className="verdict-card-top"><span className="verdict-tag">Synthesis</span></div>
-          <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
-          <div className="verdict-text-box"><p>{battle.finalAnswer || (running ? 'The recommendation will appear once the models finish.' : 'No recommendation was returned.')}</p></div>
-          {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
-          <div className="verdict-actions-row">
-            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
-            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
-          </div>
-        </div>
-      </aside>
-    </div>
+    </details>
   </div>
 }
