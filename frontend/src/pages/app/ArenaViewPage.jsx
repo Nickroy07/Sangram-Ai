@@ -10,7 +10,8 @@ export const ArenaViewPage = () => {
   const { showToast } = useToast()
   const [battle, setBattle] = useState(null)
   const [error, setError] = useState('')
-  const [round, setRound] = useState(1)
+  const [liveRound, setLiveRound] = useState(1)
+  const [selectedRound, setSelectedRound] = useState(null)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -18,7 +19,8 @@ export const ArenaViewPage = () => {
     let active = true
     setError('')
     setBattle(null)
-    setRound(1)
+    setLiveRound(1)
+    setSelectedRound(null)
     setSaved(false)
     let closeStream = () => {}
     const load = async () => {
@@ -31,7 +33,7 @@ export const ArenaViewPage = () => {
         let currentRound = 1
         closeStream = subscribeBattle(id, (type, data) => {
           if (!active) return
-          if (type === 'battle.stage') { currentRound = data.round; setRound(data.round); return }
+          if (type === 'battle.stage') { currentRound = data.round; setLiveRound(data.round); return }
           if (type === 'battle.message.start') {
             const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
             setBattle((value) => ({ ...value, messages: [...value.messages, {
@@ -80,6 +82,7 @@ export const ArenaViewPage = () => {
   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
 
   const running = battle.status !== 'completed'
+  const round = selectedRound ?? liveRound
   const visibleMessages = battle.messages.filter((message) => message.round === round)
   const copyAnswer = async () => {
     try {
@@ -100,18 +103,26 @@ export const ArenaViewPage = () => {
       </div>
       <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
     </div>
-    <nav className="stage-nav-pillbox" aria-label="Debate rounds">
-      {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
-        <button key={label} type="button" aria-pressed={round === index + 1} className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setRound(index + 1)}>
-          {index + 1}. {label}
+    <div className="studio-round-toolbar">
+      <nav className="stage-nav-pillbox" aria-label="Debate rounds">
+        {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
+          <button key={label} type="button" aria-pressed={round === index + 1} data-live={running && liveRound === index + 1} className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setSelectedRound(index + 1)}>
+            {index + 1}. {label}
+          </button>
+        ))}
+      </nav>
+      {running && <div className="studio-live-controls">
+        <span role="status">Live: round {liveRound}</span>
+        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound((previous) => previous === null ? liveRound : null)}>
+          <span aria-hidden="true" /> Follow live
         </button>
-      ))}
-    </nav>
+      </div>}
+    </div>
     <div className="war-room-content-grid mt-6">
       <section className="debate-stream-column" aria-labelledby="studio-round-title">
         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
         <div className="debate-rounds-stack">
-          {!visibleMessages.length && <p className="studio-catalog-note">{running ? 'No responses yet for this round.' : 'No responses were recorded for this round.'}</p>}
+          {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
           {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
             <div className="round-box-header"><div className="speaker-identity">
               <span className="speaker-name">{message.modelName}</span>

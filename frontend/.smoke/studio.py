@@ -180,5 +180,27 @@ with sync_playwright() as p:
     expect(decision.get_by_label('Supporting context')).to_be_visible()
     expect(decision.get_by_label('Supporting context')).to_have_value('Two teams own separate product domains, need independent releases, and can operate their own services.')
     assert 'mock-battle' not in decision.url
+    live = desktop.new_page()
+    live.on('pageerror',lambda e:page_errors.append(str(e)))
+    live.add_init_script('''
+      window.EventSource = class extends EventTarget {
+        constructor() { super(); window.demoStream = this }
+        close() {}
+      }
+      window.demoStage = round => demoStream.dispatchEvent(new MessageEvent('battle.stage', { data: JSON.stringify({round}) }));
+    ''')
+    live.goto(base+'/app/arena/mock-battle')
+    follow = live.get_by_role('button',name='Follow live')
+    expect(follow).to_have_attribute('aria-pressed','true')
+    live.evaluate('demoStage(2)')
+    expect(live.get_by_role('button', name='2. Counterarguments')).to_have_attribute('aria-pressed','true')
+    live.get_by_role('button', name='1. Opening').click()
+    expect(follow).to_have_attribute('aria-pressed','false')
+    live.evaluate('demoStage(3)')
+    expect(live.get_by_text('Live: round 3')).to_be_visible()
+    expect(live.get_by_role('button', name='1. Opening')).to_have_attribute('aria-pressed','true')
+    follow.click()
+    expect(live.get_by_role('button', name='3. Rebuttals')).to_have_attribute('aria-pressed','true')
+    expect(follow).to_have_attribute('aria-pressed','true')
     assert not page_errors,page_errors
-    print('PASS: Decision Lab assumption toggle, keyboard and focus, prompt/context handoff, responsive layout, reduced motion, Arena selectors, request payload, SSE, save, mobile navigation, and sign-in return; mocked API.')
+    print('PASS: Decision Lab assumption toggle, keyboard and focus, prompt/context handoff, responsive layout, reduced motion, Arena selectors, request payload, SSE, follow live, save, mobile navigation, and sign-in return; mocked API.')

@@ -21,3 +21,7 @@ The public homepage uses a licensed, self-hosted motion layer with a static post
 ## Decision Lab
 
 Each illustrative demo holds the question and the two viewpoints constant while letting visitors switch a scenario assumption. The highlighted argument and recommendation change together, and the rationale explains why. Cases are authored examples, clearly labeled as such. “Try this question” puts the sample question and selected constraint in the signed-in composer as editable text; no request is made until the user starts a debate. The browser smoke test checks keyboard activation, announced recommendation changes, preserved focus, and the context handoff.
+
+## Live debate navigation
+
+New rounds are followed automatically until the viewer selects a round manually or turns off Follow live. The live-round indicator keeps updating without changing the round they are reading. Follow live jumps back to the current round. No streaming API contract changed.
