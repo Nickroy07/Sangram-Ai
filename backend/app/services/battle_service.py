@@ -16,7 +16,7 @@ from app.schemas.battle import (
     Battle, BattleAgreement, BattleCreateRequest, BattleCreateResponse, BattleFighter,
     BattleInsights, BattleMessage, BattleSummaryCard,
 )
-from app.services.free_budget import lock_budget, reserve_battle
+from app.services.free_budget import charge_dispatch, lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -38,10 +38,18 @@ async def collect_round(gateway, fighters, systems, question, histories):
     return [task.result() for task in tasks]
 
 
+class BudgetedGateway(ModelGatewayService):
+    async def complete(self, model_id, system_prompt, user_message, history=""):
+        if self.settings.FREE_ONLY:
+            raise ValidationError("Free routing is not enabled.")
+        await charge_dispatch()
+        return await super().complete(model_id, system_prompt, user_message, history)
+
+
 class BattleService(IBattleService):
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.gateway = ModelGatewayService()
+        self.gateway = BudgetedGateway()
 
     async def create_battle(self, user_id: str, payload: BattleCreateRequest) -> BattleCreateResponse:
         if payload.modelA == payload.modelB:
