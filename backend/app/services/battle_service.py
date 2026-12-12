@@ -16,6 +16,7 @@ from app.schemas.battle import (
     Battle, BattleAgreement, BattleCreateRequest, BattleCreateResponse, BattleFighter,
     BattleInsights, BattleMessage, BattleSummaryCard,
 )
+from app.services.free_budget import lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -48,6 +49,8 @@ class BattleService(IBattleService):
         # Validate the selections and credentials before recording a successful-looking run.
         self.gateway.provider_for(payload.modelA)
         self.gateway.provider_for(payload.modelB)
+        if self.gateway.settings.FREE_ONLY:
+            now = await lock_budget(self.db)
         if payload.clientBattleId:
             old = (await self.db.execute(select(BattleRow).where(
                 BattleRow.user_id == user_id, BattleRow.client_battle_id == payload.clientBattleId
@@ -55,6 +58,8 @@ class BattleService(IBattleService):
             if old:
                 return BattleCreateResponse(battleId=old.id, streamUrl=f"/api/battles/{old.id}/events")
 
+        if self.gateway.settings.FREE_ONLY:
+            await reserve_battle(self.db, user_id, now)
         battle_id = str(uuid.uuid4())
         row = BattleRow(
             id=battle_id, user_id=user_id, client_battle_id=payload.clientBattleId,
