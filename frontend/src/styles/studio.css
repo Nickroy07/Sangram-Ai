@@ -238,3 +238,31 @@
 @media (max-width: 360px) {
   .dashboard-shell .upgrade-pill-btn { display: none; }
 }
+
+/* A single cinematic layer follows the preview's motion palette. Text never
+   depends on a video frame for contrast. */
+.studio-hero-cinematic { position: relative; overflow: hidden; isolation: isolate; }
+.studio-hero-cinematic .studio-hero-inner { position: relative; z-index: 1; }
+.studio-hero-motion {
+  position: absolute; z-index: -1; inset: 0 0 0 27%; pointer-events: none;
+  overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 35%);
+}
+.studio-hero-motion::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(0deg, var(--studio-bg) 0%, transparent 31%, transparent 87%, #10111a66);
+}
+.studio-hero-motion-poster, .studio-hero-motion-poster img, .studio-hero-motion-video {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 55% center;
+}
+.studio-hero-motion-video { opacity: 0; transition: opacity .28s ease-out; }
+.studio-hero-motion-video.has-played { opacity: 1; }
+.studio-motion-toggle {
+  position: absolute; z-index: 2; right: max(3rem, calc((100% - 1250px) / 2)); bottom: 1.1rem;
+  min-height: 36px; display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .58rem;
+  border: 1px solid #534b70; border-radius: .55rem; color: #e1dafa; background: #19182c;
+  font-size: .73rem; font-weight: 600; cursor: pointer;
+}
+.studio-motion-toggle:hover { background: #2a2745; }
+@media (max-width: 740px) {
+  .studio-hero-motion { inset: 0 0 0 4%; opacity: .54; mask-image: linear-gradient(145deg, transparent 8%, #000 62%); }
+}

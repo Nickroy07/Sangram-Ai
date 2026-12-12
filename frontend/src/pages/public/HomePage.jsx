@@ -4,6 +4,7 @@ import { faqs } from '../../data/faqs';
 import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
 import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
+import { StudioHeroMotion } from '../../components/StudioHeroMotion';
 
 export const HomePage = () => {
   const [activeFaq, setActiveFaq] = useState(0);
@@ -75,7 +76,8 @@ export const HomePage = () => {
 
   return (
     <div className="home-page-view">
-      <section className="studio-hero" id="top">
+      <section className="studio-hero studio-hero-cinematic" id="top">
+        <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
             <p className="studio-kicker"><span /> The multi-model workspace</p>

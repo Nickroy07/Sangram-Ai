@@ -13,3 +13,7 @@ From `frontend/`, run `npm ci`, `npm run build`, then `npm run preview -- --port
 The browser smoke test needs Python Playwright and Chromium. Install those separately if unavailable (`python -m pip install playwright`, `python -m playwright install chromium`). Then run `python .smoke/studio.py`. Set `CHROMIUM_PATH` for a custom browser binary and `SANGRAM_SCREENSHOTS_DIR` to save screenshots elsewhere.
 
 The test uses intercepted API responses, including a fixture SSE stream. It validates the UI without contacting providers or changing data. Before production deployment, verify real sign-in and one live debate with your own configured providers.
+
+## Cinematic homepage follow-up
+
+The public homepage uses a licensed, self-hosted motion layer with a static poster fallback. Video only loads on wider screens when motion is allowed and data-saving mode is off. The short clip plays once and offers pause, resume and replay. See [credits](CREDITS.md). Verify with `python .smoke/motion.py` against the preview server.
