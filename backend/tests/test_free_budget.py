@@ -6,15 +6,26 @@ from sqlalchemy import update
 from app.core.errors import ForbiddenError, RateLimitError, ValidationError
 from app.proposals.entities import FreeBudgetEvent, User
 from app.services.free_budget import count_dispatch, lock_budget, reserve_battle
-from app.services.battle_service import BudgetedGateway
+from app.services.model_gateway import ModelGatewayService
 
 
 @pytest.mark.asyncio
-async def test_unapproved_routes_paused(monkeypatch):
-    gateway = BudgetedGateway()
+async def test_free_routes(monkeypatch):
+    gateway = ModelGatewayService()
     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
-    with pytest.raises(ValidationError, match="Free routing"):
-        await gateway.complete("chatgpt", "test", "test")
+    monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "")
+    assert not any(m.is_available for m in await gateway.get_active_models())
+    with pytest.raises(ValidationError):
+        gateway.provider_for("ember")
+    monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
+    models = await gateway.get_active_models()
+    assert len({m.apiModel for m in models}) == 2
+    for m in models:
+        assert m.is_available and m.apiModel.endswith(":free")
+        assert gateway.provider_for(m.id)[:2] == ("openrouter", m.apiModel)
+    for name in ("chatgpt", "llama", "gemini", "openrouter/free"):
+        with pytest.raises(ValidationError):
+            gateway.provider_for(name)
 
 
 @pytest.mark.asyncio
@@ -50,3 +61,24 @@ async def test_dispatch_limits(db_factory):
             await count_dispatch(db)
         with pytest.raises(RateLimitError, match="allowance"):
             await count_dispatch(db)
+
+
+@pytest.mark.asyncio
+async def test_zero_price_request(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+    from app.services.battle_service import BudgetedGateway
+    gateway = BudgetedGateway()
+    monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
+    monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
+    charge = AsyncMock()
+    monkeypatch.setattr("app.services.battle_service.charge_dispatch", charge)
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr("httpx.AsyncClient.post", post)
+    assert await gateway.complete("ember", "system", "prompt") == "ok"
+    charge.assert_awaited_once()
+    body = post.await_args.kwargs["json"]
+    assert body["model"].endswith(":free")
+    assert body["provider"]["allow_fallbacks"] is False
+    assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
