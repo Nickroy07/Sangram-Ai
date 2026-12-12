@@ -49,8 +49,9 @@ def mock_principal() -> CurrentPrincipal:
 
 
 @pytest.fixture
-def authenticated_app(test_app, mock_principal):
+def authenticated_app(real_app, mock_principal):
     """FastAPI app with get_current_principal overridden with a test principal."""
+    test_app = real_app
     test_app.dependency_overrides[get_current_principal] = lambda: mock_principal
     yield test_app
     test_app.dependency_overrides.clear()
