@@ -41,7 +41,9 @@ async def test_usage_endpoint(auth_client):
     response = await auth_client.get("/api/usage")
     assert response.status_code == 200
     data = response.json()
-    assert data["quotaTotal"] >= 10
+    assert data["quotaTotal"] == 1
+    assert data["quotaRemaining"] == 1
+    assert data["billingPeriod"] == "Rolling 24 hours"
     assert "quotaUsed" in data
     assert "quotaRemaining" in data
     assert "modelBreakdown" in data
