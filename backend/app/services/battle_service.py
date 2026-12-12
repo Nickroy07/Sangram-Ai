@@ -46,11 +46,12 @@ class BattleService(IBattleService):
     async def create_battle(self, user_id: str, payload: BattleCreateRequest) -> BattleCreateResponse:
         if payload.modelA == payload.modelB:
             raise ValidationError("Choose two different AI models for a battle.")
+        if self.gateway.settings.FREE_ONLY:
+            raise ValidationError("Live battles are paused until a free provider is approved.")
         # Validate the selections and credentials before recording a successful-looking run.
         self.gateway.provider_for(payload.modelA)
         self.gateway.provider_for(payload.modelB)
-        if self.gateway.settings.FREE_ONLY:
-            now = await lock_budget(self.db)
+        now = await lock_budget(self.db)
         if payload.clientBattleId:
             old = (await self.db.execute(select(BattleRow).where(
                 BattleRow.user_id == user_id, BattleRow.client_battle_id == payload.clientBattleId
@@ -58,8 +59,7 @@ class BattleService(IBattleService):
             if old:
                 return BattleCreateResponse(battleId=old.id, streamUrl=f"/api/battles/{old.id}/events")
 
-        if self.gateway.settings.FREE_ONLY:
-            await reserve_battle(self.db, user_id, now)
+        await reserve_battle(self.db, user_id, now)
         battle_id = str(uuid.uuid4())
         row = BattleRow(
             id=battle_id, user_id=user_id, client_battle_id=payload.clientBattleId,
