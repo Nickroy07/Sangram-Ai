@@ -121,5 +121,5 @@ class BillingService(IBillingService):
         ]
 
     async def process_webhook(self, payload_bytes: bytes, signature_header: str) -> bool:
-        # Webhook signature validation and handling
-        return True
+        # Do not acknowledge payment events before reconciliation exists.
+        raise ModuleNotImplementedError(module_name="Payment processing", owner="Sangram AI")

@@ -54,9 +54,7 @@ export const billingApi = {
 }
 
 export function subscribeBattle(battleId, onEvent, onError) {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('sangram_token') : null
-  const query = token ? `?token=${encodeURIComponent(token)}` : ''
-  const source = new EventSource(`${apiBaseUrl}/api/battles/${encodeURIComponent(battleId)}/events${query}`, { withCredentials: true })
+  const source = new EventSource(`${apiBaseUrl}/api/battles/${encodeURIComponent(battleId)}/events`, { withCredentials: true })
   const eventTypes = ['battle.stage', 'battle.message.start', 'battle.message.chunk', 'battle.message.done', 'battle.round.summary', 'battle.synthesis.start', 'battle.final', 'battle.error', 'battle.done']
   eventTypes.forEach((type) => source.addEventListener(type, (event) => {
     try { onEvent(type, JSON.parse(event.data)) } catch { onError(new Error('The battle stream returned an invalid event.')); source.close() }

@@ -84,8 +84,8 @@ async def stream_battle_events(
         except Exception as exc:
             import json
             import logging
-            logging.getLogger("sangram_ai.battles").exception("SSE stream exception: %s", exc)
-            yield f"event: battle.error\ndata: {json.dumps({'code': 'STREAM_ERROR', 'message': str(exc), 'retryable': True})}\n\n"
+            logging.getLogger("sangram_ai.battles").error("SSE stream failed (%s)", type(exc).__name__)
+            yield f"event: battle.error\ndata: {json.dumps({'code': 'STREAM_ERROR', 'message': 'Stream interrupted. Reload to reconnect.', 'retryable': True})}\n\n"
             yield f"event: battle.done\ndata: {json.dumps({'battleId': battle_id})}\n\n"
 
     return StreamingResponse(
