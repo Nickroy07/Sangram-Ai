@@ -102,6 +102,10 @@ export function ArenaNewPage() {
         </button>)}
       </div>
       <div className="studio-model-heading"><h2>Models and perspectives</h2><span>Choose two distinct models</span></div>
+      {models.some(m => m.id === 'ember') && <p className="studio-catalog-note">
+        Free beta · One battle per verified account and four across Sangram every 24 hours.
+        Failed attempts count. Your question, context and debate replies go to OpenRouter and its model providers. Avoid sensitive data.
+      </p>}
       {catalogLoading && <p className="studio-catalog-note" role="status">Loading models and perspectives…</p>}
       {catalogError && <div className="auth-alert error-alert" role="alert">{catalogError} <button className="studio-retry" type="button" onClick={() => { setCatalogError(''); setCatalogLoading(true); setLoadAttempt((n) => n + 1) }}>Try again</button></div>}
       {!catalogLoading && !catalogError && !ready && <p className="studio-catalog-note" role="status">Two available models and at least one perspective are required. Check your provider configuration.</p>}

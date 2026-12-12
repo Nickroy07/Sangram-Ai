@@ -11,6 +11,11 @@ from app.schemas.model import ModelProfile
 
 logger = logging.getLogger(__name__)
 
+FREE_MODELS = {
+    "ember": "meta/muse-ember-1.1:free",
+    "nemotron": "nvidia/nemotron-3-ultra-550b-a55b:free",
+}
+
 MODEL_MAP = {
     "chatgpt": ("openai", "gpt-4o-mini"),
     "gemini": ("google", "gemini-3.5-flash"),
@@ -37,19 +42,17 @@ class ModelGatewayService:
         self.settings = get_settings()
 
     def provider_for(self, model_id: str) -> tuple[str, str, str]:
+        if self.settings.FREE_ONLY:
+            api_model = FREE_MODELS.get(model_id, "")
+            if not api_model.endswith(":free") or not self.settings.OPENROUTER_API_KEY.strip():
+                raise ValidationError("Selected free provider is not configured. Choose an available free model.")
+            return "openrouter", api_model, self.settings.OPENROUTER_API_KEY
         model = MODEL_MAP.get(model_id)
         if not model:
             raise ValidationError(f"Unsupported model '{model_id}'. Choose a model in the catalog.")
         provider, api_model = model
         if model_id == "gemini":
             api_model = self.settings.GEMINI_MODEL or api_model
-
-        # OpenRouter smart routing for frontier combatants
-        if self.settings.OPENROUTER_API_KEY:
-            if model_id == "chatgpt":
-                return "openrouter", "openai/gpt-4o-mini", self.settings.OPENROUTER_API_KEY
-            if model_id == "llama" and not getattr(self.settings, "GROQ_API_KEY", ""):
-                return "openrouter", "meta-llama/llama-3.3-70b-instruct", self.settings.OPENROUTER_API_KEY
 
         key = getattr(self.settings, KEY_ATTR[provider])
         if not key:
@@ -65,17 +68,18 @@ class ModelGatewayService:
 
         result = []
         for model in MODELS_CATALOG:
+            if self.settings.FREE_ONLY:
+                if model.id in FREE_MODELS:
+                    result.append(model.model_copy(update={
+                        "is_available": bool(self.settings.OPENROUTER_API_KEY.strip())
+                    }))
+                continue
+            if model.id in FREE_MODELS:
+                continue
             provider, api_model = MODEL_MAP[model.id]
             if model.id == "gemini":
                 api_model = self.settings.GEMINI_MODEL or api_model
             configured = bool(getattr(self.settings, KEY_ATTR[provider]))
-            if self.settings.OPENROUTER_API_KEY:
-                if model.id == "chatgpt":
-                    configured = True
-                    api_model = "gpt-4o-mini"
-                elif model.id == "llama" and not bool(getattr(self.settings, KEY_ATTR[provider])):
-                    configured = True
-                    api_model = "llama-3.3-70b"
             result.append(
                 model.model_copy(
                     update={"apiModel": api_model, "modelLabel": api_model, "is_available": configured}
@@ -244,6 +248,9 @@ class ModelGatewayService:
                         base,
                         headers=headers,
                         json={
+                            **({"provider": {"allow_fallbacks": False,
+                                             "max_price": {"prompt": 0, "completion": 0, "request": 0}}}
+                               if provider == "openrouter" else {}),
                             "model": api_model,
                             "temperature": 0.6,
                             "max_tokens": 1200,

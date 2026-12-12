@@ -16,6 +16,7 @@ from app.schemas.battle import (
     Battle, BattleAgreement, BattleCreateRequest, BattleCreateResponse, BattleFighter,
     BattleInsights, BattleMessage, BattleSummaryCard,
 )
+from app.services.free_budget import charge_dispatch, lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -37,10 +38,17 @@ async def collect_round(gateway, fighters, systems, question, histories):
     return [task.result() for task in tasks]
 
 
+class BudgetedGateway(ModelGatewayService):
+    async def complete(self, model_id, system_prompt, user_message, history=""):
+        self.provider_for(model_id)
+        await charge_dispatch()
+        return await super().complete(model_id, system_prompt, user_message, history)
+
+
 class BattleService(IBattleService):
     def __init__(self, db: AsyncSession):
         self.db = db
-        self.gateway = ModelGatewayService()
+        self.gateway = BudgetedGateway()
 
     async def create_battle(self, user_id: str, payload: BattleCreateRequest) -> BattleCreateResponse:
         if payload.modelA == payload.modelB:
@@ -48,6 +56,7 @@ class BattleService(IBattleService):
         # Validate the selections and credentials before recording a successful-looking run.
         self.gateway.provider_for(payload.modelA)
         self.gateway.provider_for(payload.modelB)
+        now = await lock_budget(self.db)
         if payload.clientBattleId:
             old = (await self.db.execute(select(BattleRow).where(
                 BattleRow.user_id == user_id, BattleRow.client_battle_id == payload.clientBattleId
@@ -55,6 +64,7 @@ class BattleService(IBattleService):
             if old:
                 return BattleCreateResponse(battleId=old.id, streamUrl=f"/api/battles/{old.id}/events")
 
+        await reserve_battle(self.db, user_id, now)
         battle_id = str(uuid.uuid4())
         row = BattleRow(
             id=battle_id, user_id=user_id, client_battle_id=payload.clientBattleId,
