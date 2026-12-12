@@ -8,7 +8,7 @@ Provides dependencies for:
 
 import logging
 from typing import AsyncGenerator, Optional
-from fastapi import Cookie, Depends, Header, Query
+from fastapi import Cookie, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppException, AuthenticationError, ModuleNotImplementedError
@@ -61,22 +61,18 @@ def get_user_service(db: AsyncSession = Depends(get_db_session)) -> IUserService
 def extract_token(
     authorization: Optional[str],
     session_cookie: Optional[str],
-    query_token: Optional[str] = None,
 ) -> Optional[str]:
-    """Bearer header wins; then query parameter; otherwise the HttpOnly session cookie."""
+    """Bearer header wins; otherwise the HttpOnly session cookie."""
     if authorization:
         parts = authorization.strip().split()
         if len(parts) == 2 and parts[0].lower() == "bearer":
             return parts[1]
-    if query_token and query_token.strip():
-        return query_token.strip()
     return session_cookie or None
 
 
 async def get_current_principal(
     authorization: Optional[str] = Header(None, alias="Authorization"),
     session_cookie: Optional[str] = Cookie(None, alias="sangram_session"),
-    query_token: Optional[str] = Query(None, alias="token"),
     auth_service: IAuthService = Depends(get_auth_service),
 ) -> CurrentPrincipal:
     """Authenticates caller identity (fails closed).
@@ -85,7 +81,7 @@ async def get_current_principal(
     revoked/expired and that the user is active. Any failure is a 401 AUTH_FAILED.
     Tests inject principals via app.dependency_overrides[get_current_principal].
     """
-    token = extract_token(authorization, session_cookie, query_token)
+    token = extract_token(authorization, session_cookie)
     if not token:
         raise AuthenticationError(
             message="Authentication credentials were not provided. Please log in.",
