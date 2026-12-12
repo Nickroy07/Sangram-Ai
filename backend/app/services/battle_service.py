@@ -40,8 +40,7 @@ async def collect_round(gateway, fighters, systems, question, histories):
 
 class BudgetedGateway(ModelGatewayService):
     async def complete(self, model_id, system_prompt, user_message, history=""):
-        if self.settings.FREE_ONLY:
-            raise ValidationError("Free routing is not enabled.")
+        self.provider_for(model_id)
         await charge_dispatch()
         return await super().complete(model_id, system_prompt, user_message, history)
 
@@ -54,8 +53,6 @@ class BattleService(IBattleService):
     async def create_battle(self, user_id: str, payload: BattleCreateRequest) -> BattleCreateResponse:
         if payload.modelA == payload.modelB:
             raise ValidationError("Choose two different AI models for a battle.")
-        if self.gateway.settings.FREE_ONLY:
-            raise ValidationError("Live battles are paused until a free provider is approved.")
         # Validate the selections and credentials before recording a successful-looking run.
         self.gateway.provider_for(payload.modelA)
         self.gateway.provider_for(payload.modelB)
