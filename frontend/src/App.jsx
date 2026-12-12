@@ -10,7 +10,6 @@ import { DashboardLayout } from './layouts/DashboardLayout';
 
 // Auth Pages
 import { LoginRootPage } from './pages/auth/LoginRootPage';
-import { LoginPage } from './pages/auth/LoginPage';
 import { SignupPage } from './pages/auth/SignupPage';
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
@@ -65,10 +64,10 @@ export default function App() {
           <Routes>
             {/* Root Route: Branded Sangram AI Login Experience with Animated Arena & Form Reveal */}
             <Route path="/" element={<LoginRootPage />} />
+            <Route path="/auth/login" element={<LoginRootPage />} />
 
             {/* Standard Auth Routes (Wrapped in AuthLayout) */}
             <Route element={<AuthLayout />}>
-              <Route path="/auth/login" element={<LoginPage />} />
               <Route path="/auth/signup" element={<SignupPage />} />
               <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
               <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />

@@ -57,3 +57,9 @@ type LedgerEntry = {
 - Refunds/adjustments are backend-only; the client may *display* them.
 - Usage display strings ("~X credits this battle") must come from the
   `estimatedCost` field, not from frontend arithmetic.
+
+## Sangram Studio cinematic homepage motion
+
+- **Video:** [Abstract Purple and Blue Digital Wave Motion](https://www.pexels.com/video/abstract-purple-and-blue-digital-wave-motion-29306492/) by Nicola Narracci. The source page marks the clip free under the [Pexels License](https://www.pexels.com/license/), which permits edited use on websites and commercial projects.
+- **Edits:** Shortened to a silent 4.75-second sequence, lightly regraded, and encoded as locally hosted WebM and MP4 with static WebP posters.
+- **Design reference only:** [Pinterest on line and flow](https://guide.pinterest.com/design/line/). No Pinterest imagery is redistributed.

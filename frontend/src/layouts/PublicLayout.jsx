@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Button } from '../components/common/Button';
+import { StudioIcon } from '../components/ArenaStudio';
 import { Logo } from '../components/common/Logo';
 
 export const PublicLayout = () => {
@@ -14,11 +14,6 @@ export const PublicLayout = () => {
 
   return (
     <div className="public-layout">
-      <div className="public-top-banner">
-        <span>✦ Sangram AI — Different Minds. One Arena. Compare models. Make better decisions.</span>
-        <Link to="/app/arena/new" className="banner-link">Try Live Arena →</Link>
-      </div>
-
       {/* Main Public Navigation */}
       <header className="public-nav-header">
         <div className="nav-container">
@@ -37,9 +32,7 @@ export const PublicLayout = () => {
           {/* Action CTAs */}
           <div className="nav-actions">
             <Link to="/auth/login" className="login-link">Log In</Link>
-            <Link to="/app/arena/new">
-              <Button variant="primary" size="sm">Enter the Arena</Button>
-            </Link>
+            <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>
             <button
               className="mobile-toggle-btn"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -67,9 +60,7 @@ export const PublicLayout = () => {
               <Link to="/contact" className="mobile-link">Contact</Link>
               <hr className="mobile-nav-divider" />
               <Link to="/auth/login" className="mobile-link">Log In</Link>
-              <Link to="/app/arena/new" className="mobile-cta-wrapper">
-                <Button variant="primary" className="w-full">Enter the Arena</Button>
-              </Link>
+              <Link to="/app/arena/new" className="studio-primary">Open Arena <StudioIcon name="arrow" size={16} /></Link>
             </nav>
           </div>
         )}
