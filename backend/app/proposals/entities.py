@@ -217,3 +217,15 @@ class UsageLedger(Base, TimestampMixin):
     __table_args__ = (
         Index("ix_usage_user_period", "user_id", "billing_period", unique=True),
     )
+
+
+class FreeBudgetEvent(Base):
+    """Short-lived admission and dispatch receipts, independent of battle deletion."""
+
+    __tablename__ = "free_budget_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    user_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
