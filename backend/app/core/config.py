@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     )
     # Provider credentials stay on the server and are never exposed to the browser.
     OPENAI_API_KEY: str = ""
+    FREE_ONLY: bool = True
     OPENROUTER_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     GOOGLE_API_KEY: str = ""
