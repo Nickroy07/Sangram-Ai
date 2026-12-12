@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { battlesApi, savedApi } from '../../services/api';
-import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
 import { Card } from '../../components/common/Card';
 
 export const DashboardHome = () => {
@@ -35,74 +35,43 @@ export const DashboardHome = () => {
     loadData();
   }, []);
 
-  const handleCopy = (text) => {
-    navigator.clipboard?.writeText(text);
-    showToast('Copied synthesis verdict to clipboard!', 'success');
+  const handleCopy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Synthesis copied.', 'success');
+    } catch {
+      showToast('Could not copy the synthesis.', 'error');
+    }
   };
 
   return (
     <div className="dashboard-home-view">
-      {/* 1. Header & Primary Action */}
-      <div className="dashboard-header-block">
-        <div>
-          <h1 className="dash-heading">Welcome back, {user?.name || 'Explorer'}</h1>
-          <p className="dash-sub">
-            Your multi-model arena is primed. Compare reasoning, expose blind spots, and synthesize unified truth.
-          </p>
+      <header className="studio-dashboard-intro">
+        <p className="studio-kicker"><span /> Your workspace</p>
+        <h1>Welcome back, {user?.name?.trim().split(/\s+/)[0] || 'Explorer'}</h1>
+        <p>Bring your next decision to the arena, or pick up an earlier debate.</p>
+        <div className="studio-actions">
+          <Link to="/app/arena" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>
+          <Link to="/app/war-room" className="studio-secondary">Open War Room</Link>
         </div>
-        <div className="dash-cta-actions">
-          <Link to="/app/war-room">
-            <Button variant="outline" size="md" icon="⚡">
-              War Room
-            </Button>
-          </Link>
-          <Link to="/app/arena">
-            <Button variant="primary" size="md" icon="⚔">
-              Start New Battle
-            </Button>
-          </Link>
-        </div>
-      </div>
-
-      {/* 2. Three Clean Summary Cards (No Clutter) */}
-      <div className="dashboard-metrics-row">
-        <div className="metric-box">
-          <span className="metric-box-label">Battles Conducted</span>
-          <div className="metric-box-val">{totalBattles}</div>
-          <span className="metric-box-sub">Total battles in your account</span>
-        </div>
-
-        <div className="metric-box">
-          <span className="metric-box-label">Average Consensus</span>
-          <div className="metric-box-val text-cyan">—</div>
-          <span className="metric-box-sub">Agreement is not calculated yet</span>
-        </div>
-
-        <div className="metric-box">
-          <span className="metric-box-label">Monthly Credits</span>
-          <div className="metric-box-val">{user?.tier || 'free'}</div>
-          <span className="metric-box-sub">Current account plan</span>
-        </div>
-      </div>
+      </header>
 
       {/* 3. Main Workspace: Recent Activity & Saved ADRs */}
       <div className="dashboard-split-grid mt-6">
-        {/* Left Column: Recent Dialectic Battles */}
+        {/* Left Column: Recent debates */}
         <div className="dash-column">
           <div className="column-title-bar">
-            <h3 className="column-title">Recent Dialectic Battles</h3>
+            <h3 className="column-title">Recent debates</h3>
             <Link to="/app/history" className="text-link-sm">View All ({totalBattles}) →</Link>
           </div>
 
           <div className="battles-clean-list">
             {loadError && <p className="auth-alert error-alert" role="alert">{loadError}</p>}
             {loading && <p className="text-muted">Loading account activity…</p>}
-            {recentBattles.length === 0 ? (
+            {!loading && !loadError && recentBattles.length === 0 ? (
               <Card className="empty-panel text-center py-6">
                 <p className="text-muted">No battles recorded yet.</p>
-                <Link to="/app/arena" className="mt-3 inline-block">
-                  <Button variant="primary" size="sm">Start Battle</Button>
-                </Link>
+                <Link to="/app/arena" className="text-link-sm mt-3 inline-block">Start a debate →</Link>
               </Card>
             ) : (
               recentBattles.map((b) => (
@@ -124,9 +93,7 @@ export const DashboardHome = () => {
                     {b.consensusScore && (
                       <span className="consensus-pill">★ {b.consensusScore}%</span>
                     )}
-                    <Link to={`/app/arena/${b.id}`}>
-                      <Button variant="outline" size="sm">Review →</Button>
-                    </Link>
+                    <Link to={`/app/arena/${b.id}`} className="text-link-sm">Review →</Link>
                   </div>
                 </div>
               ))
@@ -137,14 +104,14 @@ export const DashboardHome = () => {
         {/* Right Column: Saved Consensus Answers */}
         <div className="dash-column">
           <div className="column-title-bar">
-            <h3 className="column-title">Saved Consensus ADRs</h3>
+            <h3 className="column-title">Saved answers</h3>
             <Link to="/app/saved" className="text-link-sm">All Records ({savedAnswers.length}) →</Link>
           </div>
 
           <div className="saved-clean-list">
-            {savedAnswers.length === 0 ? (
+            {!loading && !loadError && savedAnswers.length === 0 ? (
               <Card className="empty-panel text-center py-6">
-                <p className="text-muted">No saved answers yet. In any debate, click "Save to ADR".</p>
+                <p className="text-muted">No saved answers yet. Save a synthesis from any completed debate.</p>
               </Card>
             ) : (
               savedAnswers.map((s) => (

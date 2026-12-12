@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { faqs } from '../../data/faqs';
 import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
+import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
 
 export const HomePage = () => {
   const [activeFaq, setActiveFaq] = useState(0);
@@ -32,19 +33,19 @@ export const HomePage = () => {
     {
       num: '01',
       title: 'Multiple Perspectives',
-      desc: 'Never rely on a single model’s blind spots. Compare answers from different frontier architectures side by side in real time.',
+      desc: 'Compare what each model recommends and see where their reasoning diverges.',
       icon: '✦'
     },
     {
       num: '02',
       title: 'Structured Cross-Examination',
-      desc: 'Models actively critique each other’s claims across multiple rounds, exposing omissions, hallucinations, and unverified assumptions.',
+      desc: 'Model critiques can surface assumptions and missing context before you act.',
       icon: '⚔'
     },
     {
       num: '03',
       title: 'One Consolidated Answer',
-      desc: 'Our Dialectic Synthesis engine extracts points of agreement, resolves legitimate trade-offs, and delivers one clear, actionable conclusion.',
+      desc: 'Read a single synthesis that brings the strongest points and trade-offs together.',
       icon: '⚡'
     }
   ];
@@ -52,8 +53,8 @@ export const HomePage = () => {
   const steps = [
     {
       step: '01',
-      title: 'Select Combatants',
-      desc: 'Choose two frontier AI models (e.g. Claude 3.5 Sonnet vs GPT-4o) and assign distinct cognitive perspectives.'
+      title: 'Choose two models',
+      desc: 'Pick two available models and give each a perspective to argue from.'
     },
     {
       step: '02',
@@ -74,156 +75,18 @@ export const HomePage = () => {
 
   return (
     <div className="home-page-view">
-      {/* SECTION 1: Restored Motion Series Hero with Looping Fibre-Optic Light Video & Glassmorphism */}
-      <section className="home-hero-section hero" id="top">
-        {/* Looping Fibre-Optic Light-Painting Video Background */}
-        <video
-          className="hero-art-video"
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="auto"
-          aria-hidden="true"
-          poster="https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/130837c4-0244-4f37-9c61-8d801d93fd29.jpg"
-          src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260912_104303_0c6d60b2-9353-408e-9449-585108a22fb5.mp4"
-        />
-
-        {/* Motion Series Multi-Gradient Veil for High-Contrast Text Legibility */}
-        <div className="hero-veil" aria-hidden="true" />
-
-        <div className="hero-content-container">
-          <div className="hero-badge">
-            <span className="hero-badge-dot"></span>
-            <span>DIALECTIC AI WORKSPACE</span>
-          </div>
-
-          <h1 className="hero-main-title">
-            Different Minds.<br />
-            <span className="hero-glow-text">One Arena.</span>
-          </h1>
-
-          <p className="hero-supporting-title">
-            What Happens When AI Challenges AI?
-          </p>
-
-          <p className="hero-description-text">
-            Bring different AI models into one arena. Compare their reasoning, challenge their answers, and discover one consolidated response.
-          </p>
-
-          {/* Motion Series Glassmorphism CTA Actions */}
-          <div className="hero-actions-row">
-            <Link to="/app/arena">
-              <button type="button" className="btn btn-primary btn-lg btn-glass-cta hero-primary-btn">
-                <span>Enter the Arena</span>
-                <span className="btn-icon">⚔</span>
-              </button>
-            </Link>
-            <a href="#how-it-works">
-              <button type="button" className="btn btn-secondary btn-lg hero-secondary-btn">
-                <span>Explore How It Works ↓</span>
-              </button>
-            </a>
-          </div>
-
-          {/* Product availability */}
-          <div className="hero-meta-row">
-            <span className="hero-proto-label">
-              <span className="demo-dot" aria-hidden="true" />
-              Live model debates, with provider availability shown in your workspace
-            </span>
-            <Link to="/features" className="neural-link-pill" title="Explore Sangram AI features"><span>Explore features</span><span aria-hidden="true">?</span></Link>
-          </div>
-
-          <div className="hero-trust-row mt-6">
-            <span className="trust-label">Compatible with leading foundational model profiles:</span>
-            <div className="trust-model-chips">
-              {models.map((model) => <span className="t-chip" key={model.id}>{model.name}</span>)}
+      <section className="studio-hero" id="top">
+        <div className="studio-hero-inner">
+          <div className="studio-hero-copy">
+            <p className="studio-kicker"><span /> The multi-model workspace</p>
+            <h1>Good answers<br />welcome <em>pushback.</em></h1>
+            <p className="studio-hero-sub">Put two AI models on the same question. See where they disagree, what survives the debate, and how it shapes the final answer.</p>
+            <div className="studio-actions">
+              <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>
+              <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* SECTION 2: Clean Arena Demonstration Visual */}
-      <section className="section-arena-visual">
-        <div className="section-container">
-          <div className="section-header text-center">
-            <span className="section-tag">HOW THE ARENA WORKS</span>
-            <h2 className="section-title">The Dialectic Arena in Action</h2>
-            <p className="section-desc">
-              Two models examine: <em>"Should an early-stage B2B SaaS adopt Microservices or a Modular Monolith?"</em>
-            </p>
-          </div>
-
-          <div className="arena-interactive-card">
-            {/* Top Bar */}
-            <div className="arena-card-topbar">
-              <div className="arena-status-group">
-                <span className="status-live-dot"></span>
-                <span className="status-live-text">EXAMPLE DEBATE · CROSS-EXAMINATION</span>
-              </div>
-              <div className="arena-model-pills">
-                <span className="model-pill pill-gpt">ChatGPT (GPT-4o)</span>
-                <span className="vs-connector">VS</span>
-                <span className="model-pill pill-claude">Claude (Sonnet 3.5)</span>
-              </div>
-            </div>
-
-            {/* Clash Stream */}
-            <div className="arena-clash-body">
-              <div className="clash-column col-left">
-                <div className="fighter-badge fighter-gpt">
-                  <span className="f-icon">✦</span>
-                  <span className="f-name">ChatGPT</span>
-                  <span className="f-role">Initial Thesis</span>
-                </div>
-                <div className="clash-speech-bubble">
-                  <p>
-                    "Microservices allow independent deployment velocity and isolate domain failures. If your startup anticipates rapid scaling, establishing network boundaries early prevents painful monolithic refactors later."
-                  </p>
-                </div>
-              </div>
-
-              <div className="clash-center-dialectic">
-                <span className="dialectic-vs">VS</span>
-              </div>
-
-              <div className="clash-column col-right">
-                <div className="fighter-badge fighter-claude">
-                  <span className="f-icon">🛡</span>
-                  <span className="f-name">Claude</span>
-                  <span className="f-role">Cross-Examination</span>
-                </div>
-                <div className="clash-speech-bubble">
-                  <p>
-                    "That advice ignores distributed systems tax. A seed team with 6 engineers will waste 40% of sprint capacity managing gRPC interfaces, network latency, and distributed traces. A Modular Monolith yields identical boundaries with zero operational overhead."
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Synthesis Verdict */}
-            <div className="arena-synthesis-verdict">
-              <div className="verdict-header">
-                <div className="verdict-title-group">
-                  <span className="verdict-star">★</span>
-                  <h4 className="verdict-heading">Consolidated Dialectic Verdict</h4>
-                </div>
-                <span className="confidence-pill">Synthesis preview</span>
-              </div>
-              <div className="verdict-body">
-                <p className="verdict-takeaway">
-                  <strong>Unified Conclusion:</strong> Build a <strong>Modular Monolith</strong> now with strict directory-level boundary enforcement. Only bifurcate a component into an independent microservice when that specific module experiences 10x differential traffic or requires dedicated hardware acceleration.
-                </p>
-              </div>
-              <div className="verdict-footer">
-                <span className="tensions-tag">Resolved: Operational Tax vs Domain Isolation</span>
-                <Link to="/app/arena" className="try-arena-link">
-                  Launch Custom Battle with this Prompt →
-                </Link>
-              </div>
-            </div>
-          </div>
+          <ArenaStudio />
         </div>
       </section>
 
@@ -232,9 +95,9 @@ export const HomePage = () => {
         <div className="section-container">
           <div className="section-header text-center">
             <span className="section-tag">WHY SANGRAM AI</span>
-            <h2 className="section-title">Rethinking How We Reason With AI</h2>
+            <h2 className="section-title">See how the answer changes</h2>
             <p className="section-desc">
-              Moving beyond the echo-chamber of single-model chatbots.
+              Compare the reasoning, not just the final response.
             </p>
           </div>
 
@@ -258,8 +121,8 @@ export const HomePage = () => {
         <div className="section-container">
           <div className="section-header text-center">
             <span className="section-tag">WORKFLOW</span>
-            <h2 className="section-title">From Question to Consolidated Truth</h2>
-            <p className="section-desc">Four structured stages designed to extract high-conviction answers.</p>
+            <h2 className="section-title">From question to synthesis</h2>
+            <p className="section-desc">Follow the argument and review the trade-offs before you decide.</p>
           </div>
 
           <div className="steps-connected-grid">
@@ -278,10 +141,10 @@ export const HomePage = () => {
       <section className="section-models-showcase">
         <div className="section-container">
           <div className="section-header text-center">
-            <span className="section-tag">THE COMBATANTS</span>
-            <h2 className="section-title">Six World-Class Model Architectures</h2>
+            <span className="section-tag">MODEL CATALOG</span>
+            <h2 className="section-title">Choose the models for your question</h2>
             <p className="section-desc">
-              Each tuned with distinct epistemic traits, strengths, and reasoning styles.
+              Availability depends on the providers configured in the workspace.
             </p>
           </div>
 

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { battlesApi, savedApi, subscribeBattle } from '../../services/api'
 import { useToast } from '../../context/ToastContext'
 import { Button } from '../../components/common/Button'
+import { StudioIcon } from '../../components/ArenaStudio'
 
 export const ArenaViewPage = () => {
   const { id } = useParams()
@@ -11,9 +12,14 @@ export const ArenaViewPage = () => {
   const [error, setError] = useState('')
   const [round, setRound] = useState(1)
   const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     let active = true
+    setError('')
+    setBattle(null)
+    setRound(1)
+    setSaved(false)
     let closeStream = () => {}
     const load = async () => {
       try {
@@ -55,34 +61,79 @@ export const ArenaViewPage = () => {
   }, [id])
 
   const saveToLibrary = async () => {
+    if (saving || !battle?.finalAnswer) return
     try {
+      setSaving(true)
       await savedApi.save({
         battleId: battle.id, question: battle.question, finalAnswer: battle.finalAnswer,
         fighters: battle.fighters.map((fighter) => fighter.modelId)
       })
       setSaved(true)
       showToast('Saved to your account.', 'success')
-    } catch (err) { showToast(err.message, 'error') }
+    } catch (err) { showToast(err.message, 'error') } finally { setSaving(false) }
   }
 
-  if (error) return <div className="arena-loading-screen py-16 text-center"><p className="auth-alert error-alert">{error}</p><Link to="/app/arena"><Button variant="primary">Start another battle</Button></Link></div>
-  if (!battle) return <div className="arena-loading-screen py-16 text-center"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the battle…</p></div>
+  if (error) return <div className="arena-loading-screen py-16 text-center">
+    <p className="auth-alert error-alert" role="alert">{error}</p>
+    <Link to="/app/arena" className="studio-primary">Start another debate</Link>
+  </div>
+  if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
 
+  const running = battle.status !== 'completed'
   const visibleMessages = battle.messages.filter((message) => message.round === round)
-  return <div className="war-room-view">
+  const copyAnswer = async () => {
+    try {
+      await navigator.clipboard.writeText(battle.finalAnswer)
+      showToast('Synthesis copied.', 'success')
+    } catch {
+      showToast('Could not copy the synthesis.', 'error')
+    }
+  }
+
+  return <div className="war-room-view studio-battle">
     <div className="war-room-header-bar">
-      <div className="header-bar-left"><div className="status-indicator-pill"><span className="live-dot" /><span>COMPLETED</span></div><h1 className="war-room-heading">{battle.question}</h1></div>
-      <Link to="/app/arena"><Button variant="primary" size="sm">New Battle</Button></Link>
+      <div className="header-bar-left">
+        <div className="status-indicator-pill" role="status" data-running={running}>
+          <span className="live-dot" aria-hidden="true" /><span>{running ? 'In progress' : 'Complete'}</span>
+        </div>
+        <h1 className="war-room-heading">{battle.question}</h1>
+      </div>
+      <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
     </div>
-      {battle.status !== 'completed' && <p className="text-muted">Generating with the selected providers…</p>}
-      <nav className="stage-nav-pillbox" aria-label="Battle rounds">
-      {['Opening', 'Counterarguments', 'Rebuttals', 'Final Positions'].map((label, index) => <button key={label} type="button" className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setRound(index + 1)}>{index + 1}. {label}</button>)}
+    <nav className="stage-nav-pillbox" aria-label="Debate rounds">
+      {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
+        <button key={label} type="button" aria-pressed={round === index + 1} className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setRound(index + 1)}>
+          {index + 1}. {label}
+        </button>
+      ))}
     </nav>
     <div className="war-room-content-grid mt-6">
-      <section className="debate-stream-column"><div className="column-title-bar"><h3 className="column-title">Round {round} · {visibleMessages.length} responses</h3></div>
-        <div className="debate-rounds-stack">{visibleMessages.map((message) => <article key={message.id} className="debate-round-box"><div className="round-box-header"><div className="speaker-identity"><span className="speaker-name">{message.modelName}</span><span className="speaker-role-tag">{message.provider} · {message.stageLabel}</span></div></div><p className="round-speech-text">{message.text}</p>{message.challenges && <p className="text-muted">Responding to: {message.challenges}</p>}</article>)}</div>
+      <section className="debate-stream-column" aria-labelledby="studio-round-title">
+        <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+        <div className="debate-rounds-stack">
+          {!visibleMessages.length && <p className="studio-catalog-note">{running ? 'No responses yet for this round.' : 'No responses were recorded for this round.'}</p>}
+          {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
+            <div className="round-box-header"><div className="speaker-identity">
+              <span className="speaker-name">{message.modelName}</span>
+              <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
+            </div></div>
+            <p className="round-speech-text">{message.text || 'Waiting for response…'}</p>
+            {message.challenges && <p className="text-muted">Responding to: {message.challenges}</p>}
+          </article>)}
+        </div>
       </section>
-      <aside className="synthesis-column"><div className="synthesis-verdict-card"><div className="verdict-card-top"><span className="verdict-tag">CONSOLIDATED SYNTHESIS</span></div><h3 className="verdict-card-title">Recommendation</h3><div className="verdict-text-box"><p>{battle.finalAnswer}</p></div><p className="text-muted">Agreement score: {battle.agreement?.score ?? 'Not calculated'}{battle.agreement?.note ? ` · ${battle.agreement.note}` : ''}</p><div className="verdict-actions-row"><Button variant="primary" className="w-full" onClick={saveToLibrary} disabled={saved}>{saved ? 'Saved' : 'Save to Library'}</Button><Button variant="outline" className="w-full mt-2" onClick={() => navigator.clipboard?.writeText(battle.finalAnswer)}>Copy recommendation</Button></div></div></aside>
+      <aside className="synthesis-column" aria-labelledby="studio-synthesis-title">
+        <div className="synthesis-verdict-card">
+          <div className="verdict-card-top"><span className="verdict-tag">Synthesis</span></div>
+          <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
+          <div className="verdict-text-box"><p>{battle.finalAnswer || (running ? 'The recommendation will appear once the models finish.' : 'No recommendation was returned.')}</p></div>
+          {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
+          <div className="verdict-actions-row">
+            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
+            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
+          </div>
+        </div>
+      </aside>
     </div>
   </div>
 }

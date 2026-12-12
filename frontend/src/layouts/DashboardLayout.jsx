@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Button } from '../components/common/Button';
+import { StudioIcon } from '../components/ArenaStudio';
 import { Logo } from '../components/common/Logo';
 
 export const DashboardLayout = () => {
@@ -10,12 +10,25 @@ export const DashboardLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    document.getElementById('dashboard-close-menu')?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setSidebarOpen(false);
+        document.getElementById('dashboard-menu-toggle')?.focus();
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [sidebarOpen]);
+
   const handleLogout = async () => {
     try { await logout(); } finally { navigate('/auth/login'); }
   };
 
   if (loading) return <div className="arena-loading-screen py-16 text-center"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Loading your workspace…</p></div>;
-  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
 
   const getBreadcrumb = () => {
     const parts = location.pathname.split('/').filter(Boolean);
@@ -23,17 +36,17 @@ export const DashboardLayout = () => {
     const sub = parts[1];
     switch (sub) {
       case 'arena':
-        return 'Chamber / AI Arena';
+        return 'Workspace / Arena';
       case 'war-room':
-        return 'Chamber / War Room';
+        return 'Workspace / War Room';
       case 'history':
         return 'Workspace / Battle History';
       case 'saved':
         return 'Workspace / Saved Answers';
       case 'models':
-        return 'Library / Model Matrix';
+        return 'Workspace / Models';
       case 'usage':
-        return 'Telemetry / Token Usage';
+        return 'Account / Usage';
       case 'billing':
         return 'Account / Billing & Plans';
       case 'settings':
@@ -44,15 +57,15 @@ export const DashboardLayout = () => {
   };
 
   const navItems = [
-    { label: 'AI Arena', path: '/app/arena', icon: '⚔' },
-    { label: 'War Room', path: '/app/war-room', icon: '⚡' },
-    { label: 'Dashboard', path: '/app', icon: '⊞', end: true },
-    { label: 'Battle History', path: '/app/history', icon: '📜' },
-    { label: 'Saved Answers', path: '/app/saved', icon: '💾' },
-    { label: 'Model Library', path: '/app/models', icon: '🧠' },
-    { label: 'Token Usage', path: '/app/usage', icon: '📊' },
-    { label: 'Billing & Plans', path: '/app/billing', icon: '💳' },
-    { label: 'Settings', path: '/app/settings/profile', icon: '⚙' }
+    { label: 'AI Arena', path: '/app/arena', icon: 'arena' },
+    { label: 'War Room', path: '/app/war-room', icon: 'war' },
+    { label: 'Dashboard', path: '/app', icon: 'dashboard', end: true },
+    { label: 'History', path: '/app/history', icon: 'history' },
+    { label: 'Saved Answers', path: '/app/saved', icon: 'saved' },
+    { label: 'Models', path: '/app/models', icon: 'models' },
+    { label: 'Usage', path: '/app/usage', icon: 'usage' },
+    { label: 'Billing', path: '/app/billing', icon: 'billing' },
+    { label: 'Settings', path: '/app/settings/profile', icon: 'settings' }
   ];
 
   return (
@@ -67,7 +80,7 @@ export const DashboardLayout = () => {
       )}
 
       {/* Modern Compact Sidebar */}
-      <aside className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      <aside id="workspace-nav" className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-inner">
           {/* Header Brand */}
           <div className="sidebar-brand">
@@ -75,6 +88,7 @@ export const DashboardLayout = () => {
             <button
               type="button"
               className="sidebar-close-btn"
+              id="dashboard-close-menu"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
             >
@@ -84,10 +98,8 @@ export const DashboardLayout = () => {
 
           {/* Primary Action */}
           <div className="sidebar-cta-block">
-            <Link to="/app/arena" onClick={() => setSidebarOpen(false)} className="w-full">
-              <Button variant="primary" className="new-battle-btn w-full" icon="⚔">
-                New Battle
-              </Button>
+            <Link to="/app/arena" onClick={() => setSidebarOpen(false)} className="studio-new-debate">
+              <StudioIcon name="plus" /> New debate
             </Link>
           </div>
 
@@ -102,7 +114,7 @@ export const DashboardLayout = () => {
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
                 >
-                  <span className="sidebar-nav-icon" aria-hidden="true">{item.icon}</span>
+                  <span className="sidebar-nav-icon"><StudioIcon name={item.icon} size={18} /></span>
                   <span className="sidebar-nav-label">{item.label}</span>
                 </NavLink>
               ))}
@@ -148,6 +160,9 @@ export const DashboardLayout = () => {
             <button
               type="button"
               className="topbar-hamburger"
+              id="dashboard-menu-toggle"
+              aria-expanded={sidebarOpen}
+              aria-controls="workspace-nav"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation menu"
             >
