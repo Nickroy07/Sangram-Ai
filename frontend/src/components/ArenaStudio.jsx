@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react'
+import { Link, createSearchParams } from 'react-router-dom'
 
 const paths = {
   arena: <><path d="m4 7 5 5-5 5M20 7l-5 5 5 5"/><path d="M9 12h6"/></>,
@@ -24,37 +25,83 @@ export function StudioIcon({ name, size = 18 }) {
 export const debateExamples = [
   {
     label: 'Engineering',
-    question: 'Should a small team start with microservices?',
-    a: 'Separate services make isolated deployments easier as teams grow.',
-    b: 'A small team would take on network failures and more infrastructure before it needs either.',
-    result: 'Start with a modular monolith. Split out a service once there is a specific scaling or ownership need.',
+    question: 'When should a startup split into microservices?',
+    a: 'A modular monolith keeps deployments and data transactions simple.',
+    b: 'A separate service lets a team release without coordinating every deployment.',
+    cases: [
+      {
+        label: 'One team',
+        context: 'One engineering team owns the whole product and can deploy together.',
+        result: 'Start with a modular monolith.',
+        reason: 'One shared release schedule keeps the cost of running separate services higher than the benefit.',
+        priority: 'a',
+      },
+      {
+        label: 'Independent teams',
+        context: 'Two teams own separate product domains, need independent releases, and can operate their own services.',
+        result: 'Extract one independently deployed service.',
+        reason: 'An independent release schedule justifies separating that domain. Keep the rest together.',
+        priority: 'b',
+      },
+    ],
   },
   {
     label: 'Product',
     question: 'Should a new tool launch with a free plan?',
-    a: 'A free plan reduces friction and lets users discover value before paying.',
-    b: 'An unlimited free tier can hide weak willingness to pay and make support costs harder to manage.',
-    result: 'Offer a limited free tier with one complete workflow, then measure activation and paid conversion.',
+    a: 'A free plan gives people time to see the value before they commit.',
+    b: 'An uncapped free tier can rack up costs before anyone pays.',
+    cases: [
+      {
+        label: 'Low cost per use',
+        context: 'Serving each free user is inexpensive and an activation event can be measured.',
+        result: 'Test a capped free plan.',
+        reason: 'Users can finish a meaningful task, and the cap limits ongoing cost.',
+        priority: 'a',
+      },
+      {
+        label: 'High cost per use',
+        context: 'Each completed task uses expensive inference. The team needs to validate willingness to pay early.',
+        result: 'Offer a trial with a fixed usage allowance.',
+        reason: 'A fixed allowance puts a ceiling on trial cost while users decide whether to pay.',
+        priority: 'b',
+      },
+    ],
   },
   {
     label: 'Research',
     question: 'Is agreement between AI models enough to trust an answer?',
-    a: 'Agreement can be a useful signal when models reach it independently.',
-    b: 'Models can share the same blind spots or repeat the same unsupported claim.',
-    result: 'Use agreement to prioritize checks. Verify consequential claims against independent evidence.',
+    a: 'Agreement can help prioritize promising leads when models reason independently.',
+    b: 'Models can share training data and repeat the same unverified claim.',
+    cases: [
+      {
+        label: 'Exploratory draft',
+        context: 'This is an early brainstorm. No important decision will rely on the draft.',
+        result: 'Use agreement to shortlist ideas.',
+        reason: 'For a reversible brainstorm, a rough signal can save time. Treat factual claims as unverified.',
+        priority: 'a',
+      },
+      {
+        label: 'Consequential decision',
+        context: 'A consequential decision depends on factual accuracy. Primary sources are available.',
+        result: 'Verify the key claims before deciding.',
+        reason: 'An error can survive both models. Check the decisive claims against independent evidence.',
+        priority: 'b',
+      },
+    ],
   },
 ]
 
-function DebateMotion({ id }) {
+function DebateMotion({ id, priority }) {
+  const a = 'M154 0 C154 39 312 31 312 64'
+  const b = 'M470 0 C470 39 312 31 312 64'
   return (
-    <svg className="studio-motion" viewBox="0 0 624 70" preserveAspectRatio="none" aria-hidden="true">
+    <svg className="studio-motion studio-decision-motion" data-priority={priority} viewBox="0 0 624 70" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <linearGradient id={id} x1="0" x2="1">
-          <stop stopColor="#a6a8ff"/><stop offset="1" stopColor="#f3bda8"/>
-        </linearGradient>
+        <radialGradient id={id}><stop stopColor="white"/><stop offset="1" stopColor={priority === 'a' ? '#a6a8ff' : '#f3bda8'}/></radialGradient>
       </defs>
-      <path className="studio-motion-path studio-motion-a" pathLength="1" d="M154 0 C154 37 312 29 312 64"/>
-      <path className="studio-motion-path studio-motion-b" pathLength="1" d="M470 0 C470 37 312 29 312 64"/>
+      <path className="studio-decision-track studio-decision-a" pathLength="1" d={a}/>
+      <path className="studio-decision-track studio-decision-b" pathLength="1" d={b}/>
+      <path className="studio-decision-signal" pathLength="1" d={priority === 'a' ? a : b}/>
       <circle cx="312" cy="64" r="4" fill={`url(#${id})`} className="studio-motion-node"/>
     </svg>
   )
@@ -62,22 +109,33 @@ function DebateMotion({ id }) {
 
 export function ArenaStudio({ interactive = true }) {
   const [index, setIndex] = useState(0)
+  const [caseIndex, setCaseIndex] = useState(0)
   const id = useId()
   const example = debateExamples[index]
+  const scenario = example.cases[caseIndex]
+  const target = `/app/arena/new?${createSearchParams({ q: example.question, context: scenario.context })}`
 
   return (
-    <section className="studio-demo" aria-label="Illustrative debate">
+    <section className={`studio-demo studio-decision ${interactive ? 'studio-decision-interactive' : ''}`} aria-label="Illustrative debate">
       <div className="studio-demo-bar">
         <span className="studio-window-dots" aria-hidden="true"><i /><i /><i /></span>
-        <span className="studio-demo-title">Arena preview</span>
+        <span className="studio-demo-title">Decision Lab</span>
         <span className="studio-demo-label">Example</span>
       </div>
       {interactive && <div className="studio-demo-controls" role="group" aria-label="Choose a sample debate">
-        {debateExamples.map((item, i) => <button key={item.label} type="button" aria-pressed={i === index} onClick={() => setIndex(i)}>{item.label}</button>)}
+        {debateExamples.map((item, i) => <button key={item.label} type="button" aria-pressed={i === index} onClick={() => {
+          if (i !== index) { setIndex(i); setCaseIndex(0) }
+        }}>{item.label}</button>)}
       </div>}
-      <div className="studio-demo-body" aria-live={interactive ? 'polite' : undefined}>
-        <div className="studio-demo-scene" key={index} data-testid="studio-example">
-          <p className="studio-demo-question">{example.question}</p>
+      <div className="studio-demo-body">
+        <p className="studio-demo-question">{example.question}</p>
+        {interactive && <div className="studio-case-controls" role="group" aria-label="Change the assumption">
+          <span className="studio-case-label">Change the assumption</span>
+          <div className="studio-case-options">
+            {example.cases.map((item, i) => <button key={item.label} type="button" aria-pressed={i === caseIndex} onClick={() => setCaseIndex(i)}>{item.label}</button>)}
+          </div>
+        </div>}
+        <div className="studio-demo-scene" data-testid="studio-example" data-priority={scenario.priority}>
           <div className="studio-perspectives">
             <div className="studio-perspective studio-perspective-a">
               <span><i />Model A / Initial view</span>
@@ -88,9 +146,20 @@ export function ArenaStudio({ interactive = true }) {
               <p>{example.b}</p>
             </div>
           </div>
-          <DebateMotion id={id} />
-          <div className="studio-demo-synthesis"><StudioIcon name="spark" size={19}/><div><span>Synthesis</span><p>{example.result}</p></div></div>
+          <DebateMotion key={`${index}-${caseIndex}`} id={id} priority={scenario.priority} />
+          <div className="studio-demo-synthesis studio-decision-result" role={interactive ? 'status' : undefined} aria-atomic={interactive || undefined}>
+            <StudioIcon name="spark" size={19}/>
+            <div key={`${index}-${caseIndex}`} className="studio-decision-result-copy">
+              <span>Synthesis · {scenario.label}</span>
+              <strong>{scenario.result}</strong>
+              <p>{scenario.reason}</p>
+            </div>
+          </div>
         </div>
+        {interactive && <div className="studio-demo-footer">
+          <span>Illustrative, not live model output</span>
+          <Link to={target}>Try this question <StudioIcon name="arrow" size={15} /></Link>
+        </div>}
       </div>
     </section>
   )

@@ -33,7 +33,8 @@ export function ArenaNewPage() {
   const [archetypeA, setArchetypeA] = useState('')
   const [archetypeB, setArchetypeB] = useState('')
   const [prompt, setPrompt] = useState(() => search.get('q') || '')
-  const [context, setContext] = useState('')
+  const [context, setContext] = useState(() => search.get('context') || '')
+  const [contextVisible, setContextVisible] = useState(() => search.has('context'))
   const [loading, setLoading] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const promptRef = useRef(null)
@@ -108,7 +109,7 @@ export function ArenaNewPage() {
         <ModelPanel slot="a" models={models} archetypes={archetypes} model={modelA} otherModel={modelB} lens={archetypeA} setModel={setModelA} setLens={setArchetypeA} />
         <ModelPanel slot="b" models={models} archetypes={archetypes} model={modelB} otherModel={modelA} lens={archetypeB} setModel={setModelB} setLens={setArchetypeB} />
       </div>
-      <details className="studio-context">
+      <details className="studio-context" open={contextVisible} onToggle={(e) => setContextVisible(e.currentTarget.open)}>
         <summary>Add context <span>Optional</span><StudioIcon name="chevron" size={17}/></summary>
         <label className="studio-sr-only" htmlFor="context-input">Supporting context</label>
         <textarea id="context-input" rows={3} value={context} onChange={(e) => setContext(e.target.value)} placeholder="Share constraints, background, or how you’ll judge the answer." />

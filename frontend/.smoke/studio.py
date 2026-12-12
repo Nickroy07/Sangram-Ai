@@ -46,7 +46,7 @@ def mock(route):
         else:
             data={'items':[],'total':0}
     elif path=='/api/battles/mock-battle':
-        data={'id':'mock-battle','status':'running','question':'Should a small team start with microservices?','messages':[],'roundSummaries':[], 'fighters':[{'modelId':'alpha','name':'Alpha'},{'modelId':'beta','name':'Beta'}]}
+        data={'id':'mock-battle','status':'running','question':'When should a startup split into microservices?','messages':[],'roundSummaries':[], 'fighters':[{'modelId':'alpha','name':'Alpha'},{'modelId':'beta','name':'Beta'}]}
     elif path=='/api/battles/mock-battle/events':
         return route.fulfill(status=200,headers=headers,content_type='text/event-stream',body=sse)
     elif path=='/api/saved':
@@ -81,7 +81,11 @@ with sync_playwright() as p:
     expect(page.get_by_role('heading',name='Good answers welcome pushback.')).to_be_visible()
     expect(page.get_by_role('button',name='Engineering')).to_have_attribute('aria-pressed','true')
     page.get_by_role('button',name='Research').click()
-    expect(page.get_by_test_id('studio-example')).to_contain_text('Is agreement between AI models enough')
+    expect(page.get_by_text('Is agreement between AI models enough to trust an answer?', exact=True)).to_be_visible()
+    expect(page.get_by_test_id('studio-example')).to_contain_text('Use agreement to shortlist ideas.')
+    page.get_by_role('button',name='Consequential decision').click()
+    expect(page.get_by_test_id('studio-example')).to_contain_text('Verify the key claims before deciding.')
+    expect(page.get_by_role('button',name='Consequential decision')).to_have_attribute('aria-pressed','true')
     expect(page.get_by_role('button',name='Research')).to_have_attribute('aria-pressed','true')
     page.wait_for_timeout(850)
     no_horizontal(page)
@@ -95,14 +99,14 @@ with sync_playwright() as p:
     assert page.locator('#debate-model-a option[value=beta]').is_disabled()
     assert page.locator('#debate-model-b option[value=gamma]').is_disabled()
     page.get_by_role('button',name='Engineering').click()
-    expect(page.get_by_role('textbox',name='Debate question')).to_have_value('Should a small team start with microservices?')
+    expect(page.get_by_role('textbox',name='Debate question')).to_have_value('When should a startup split into microservices?')
     expect(run).to_be_enabled()
     page.get_by_text('Add context',exact=False).click()
     page.get_by_label('Supporting context').fill('Context for the smoke test.')
     no_horizontal(page)
     page.screenshot(path=snap/'Sangram debate composer.png')
     page.get_by_role('textbox',name='Debate question').press('Control+Enter')
-    expect(page.get_by_role('heading', name='Should a small team start with microservices?')).to_be_visible()
+    expect(page.get_by_role('heading', name='When should a startup split into microservices?')).to_be_visible()
     expect(page.get_by_role('status').filter(has_text='Complete')).to_be_visible()
     expect(page.get_by_text('Use a modular monolith.')).to_be_visible()
     expect(page.get_by_text('Start with the smallest option.')).to_be_visible()
@@ -111,7 +115,7 @@ with sync_playwright() as p:
     expect(page.get_by_text('No responses were recorded for this round.')).to_be_visible()
     page.get_by_role('button',name='Save answer').click()
     expect(page.get_by_role('button',name='Saved')).to_be_disabled()
-    assert payloads[0] == {'question':'Should a small team start with microservices?','modelA':'alpha','modelB':'beta','archetypeA':'a','archetypeB':'b','context':'Context for the smoke test.'},payloads
+    assert payloads[0] == {'question':'When should a startup split into microservices?','modelA':'alpha','modelB':'beta','archetypeA':'a','archetypeB':'b','context':'Context for the smoke test.'},payloads
     assert payloads[1]['battleId']=='mock-battle',payloads
 
     phone=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,device_scale_factor=1,has_touch=True,reduced_motion='reduce')
@@ -121,7 +125,8 @@ with sync_playwright() as p:
     mobile.goto(base+'/home')
     expect(mobile.get_by_role('heading',name='Good answers welcome pushback.')).to_be_visible()
     no_horizontal(mobile)
-    assert mobile.locator('.studio-motion-path').first.evaluate("el => parseFloat(getComputedStyle(el).animationDuration) < 0.01")
+    assert mobile.locator('.studio-decision-track').first.evaluate("el => parseFloat(getComputedStyle(el).animationDuration) < 0.01")
+    mobile.screenshot(path=snap/'Sangram mobile Decision Lab.png',full_page=False)
     mobile.get_by_role('button',name='Toggle navigation menu').click()
     expect(mobile.get_by_role('link',name='Open Arena').filter(visible=True)).to_be_visible()
     mobile.get_by_role('link',name='Open Arena').filter(visible=True).click()
@@ -159,4 +164,21 @@ with sync_playwright() as p:
     expect(visitor).to_have_url(base+'/app/arena/new?m1=beta')
     expect(visitor.get_by_label('Model',exact=True).first).to_have_value('beta')
     assert not page_errors,page_errors
-    print('PASS: responsive layout, homepage preview, reduced motion, Arena selectors, request payload, SSE rounds, save action, mobile navigation, sign-in return; mocked API.')
+    decision = desktop.new_page()
+    decision.on('pageerror',lambda e:page_errors.append(str(e)))
+    decision.goto(base+'/home')
+    expect(decision.get_by_role('status').filter(has_text='Start with a modular monolith.')).to_be_visible()
+    decision.get_by_role('button',name='Independent teams').focus()
+    decision.keyboard.press('Enter')
+    expect(decision.get_by_role('status').filter(has_text='Extract one independently deployed service.')).to_be_visible()
+    expect(decision.get_by_role('button',name='Independent teams')).to_be_focused()
+    no_horizontal(decision)
+    decision.wait_for_timeout(850)
+    decision.screenshot(path=snap/'Sangram Decision Lab.png')
+    decision.get_by_role('link',name='Try this question').click()
+    expect(decision.get_by_role('textbox',name='Debate question')).to_have_value('When should a startup split into microservices?')
+    expect(decision.get_by_label('Supporting context')).to_be_visible()
+    expect(decision.get_by_label('Supporting context')).to_have_value('Two teams own separate product domains, need independent releases, and can operate their own services.')
+    assert 'mock-battle' not in decision.url
+    assert not page_errors,page_errors
+    print('PASS: Decision Lab assumption toggle, keyboard and focus, prompt/context handoff, responsive layout, reduced motion, Arena selectors, request payload, SSE, save, mobile navigation, and sign-in return; mocked API.')

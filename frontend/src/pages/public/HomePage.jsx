@@ -82,7 +82,7 @@ export const HomePage = () => {
           <div className="studio-hero-copy">
             <p className="studio-kicker"><span /> The multi-model workspace</p>
             <h1>Good answers<br />welcome <em>pushback.</em></h1>
-            <p className="studio-hero-sub">Put two AI models on the same question. See where they disagree, what survives the debate, and how it shapes the final answer.</p>
+            <p className="studio-hero-sub">Ask two AI models the same question. See where they disagree, which assumption tips the decision, and what changes when that assumption changes.</p>
             <div className="studio-actions">
               <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>
               <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>

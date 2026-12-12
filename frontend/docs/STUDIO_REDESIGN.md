@@ -17,3 +17,7 @@ The test uses intercepted API responses, including a fixture SSE stream. It vali
 ## Cinematic homepage follow-up
 
 The public homepage uses a licensed, self-hosted motion layer with a static poster fallback. Video only loads on wider screens when motion is allowed and data-saving mode is off. The short clip plays once and offers pause, resume and replay. See [credits](CREDITS.md). Verify with `python .smoke/motion.py` against the preview server.
+
+## Decision Lab
+
+Each illustrative demo holds the question and the two viewpoints constant while letting visitors switch a scenario assumption. The highlighted argument and recommendation change together, and the rationale explains why. Cases are authored examples, clearly labeled as such. “Try this question” puts the sample question and selected constraint in the signed-in composer as editable text; no request is made until the user starts a debate. The browser smoke test checks keyboard activation, announced recommendation changes, preserved focus, and the context handoff.
