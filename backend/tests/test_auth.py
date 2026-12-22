@@ -35,14 +35,25 @@ async def test_protected_route_with_dummy_token_fails_closed(async_client: Async
 
 
 @pytest.mark.asyncio
-async def test_public_models_catalog_accessible_without_credentials(async_client: AsyncClient):
+@pytest.mark.parametrize("free_only,expected", [
+    (True, {"ember", "nemotron"}),
+    (False, {"chatgpt", "gemini", "claude", "llama", "mistral", "grok"}),
+])
+async def test_public_models_catalog_accessible_without_credentials(
+    async_client: AsyncClient, monkeypatch, free_only, expected
+):
     """Catalog endpoints do not require authentication."""
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "FREE_ONLY", free_only)
+    monkeypatch.setattr(get_settings(), "OPENROUTER_API_KEY", "")
     response = await async_client.get("/api/models")
     assert response.status_code == 200
     models = response.json()
     assert isinstance(models, list)
-    assert len(models) == 6
-    assert any(m["id"] == "chatgpt" for m in models)
+    assert len(models) == len(expected)
+    assert {m["id"] for m in models} == expected
+    if free_only:
+        assert all(m["is_available"] is False for m in models)
 
 
 @pytest.mark.asyncio
