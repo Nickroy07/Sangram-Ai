@@ -1,0 +1,29 @@
+# Run Caddy on the Linux host. Bind FastAPI to 127.0.0.1:8000.
+www.sangramai.tech {
+	redir https://sangramai.tech{uri} permanent
+}
+
+sangramai.tech {
+	root * /srv/sangram/dist
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+	}
+	@private path /.htaccess /.env /.git/*
+	respond @private 404
+	handle /assets/* {
+		file_server
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+api.sangramai.tech {
+	reverse_proxy 127.0.0.1:8000 {
+		flush_interval -1
+	}
+}
