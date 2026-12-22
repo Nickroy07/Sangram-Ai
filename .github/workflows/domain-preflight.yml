@@ -1,0 +1,45 @@
+name: Domain preflight
+on:
+  push:
+    branches: [ops/beta-domain]
+    paths: ['.github/workflows/domain-preflight.yml', 'deploy/Caddyfile']
+permissions:
+  contents: read
+jobs:
+  public-dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Report public DNS and HTTPS without credentials
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error, ssl, socket
+          from concurrent.futures import ThreadPoolExecutor
+          root = "sangramai.tech"
+          hosts = [root, "www."+root, "api."+root]
+          def lookup(pair):
+              host, kind = pair
+              try:
+                  with urllib.request.urlopen(f"https://dns.google/resolve?name={host}&type={kind}", timeout=8) as r:
+                      data = json.load(r)
+                  print("DNS", host, kind, data["Status"], [v["data"] for v in data.get("Answer", [])])
+              except Exception as e:
+                  print("DNS", host, kind, str(e))
+          with ThreadPoolExecutor(5) as pool:
+              list(pool.map(lookup, [(h, k) for h in hosts for k in ("A","AAAA","CNAME","CAA")] + [(root,"NS"),(root,"SOA")]))
+          for host in hosts:
+              try:
+                  with socket.create_connection((host,443),timeout=5) as conn:
+                      with ssl.create_default_context().wrap_socket(conn,server_hostname=host) as tls:
+                          print("TLS", host, tls.getpeercert()["notAfter"])
+              except Exception as e:
+                  print("TLS",host,str(e))
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate proxy syntax if present
+        run: |
+          if test -f deploy/Caddyfile; then
+            docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+          fi
