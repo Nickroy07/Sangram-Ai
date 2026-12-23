@@ -5,7 +5,7 @@ from sqlalchemy import delete, func, select, text
 
 from app.core.errors import ForbiddenError, RateLimitError
 from app.db.session import get_session_factory
-from app.proposals.entities import FreeBudgetEvent as Event, User
+from app.proposals.entities import Battle, FreeBudgetEvent as Event, User
 
 
 async def lock_budget(db):
@@ -41,8 +41,14 @@ async def count_dispatch(db):
     await db.flush()
 
 
-async def charge_dispatch():
+async def charge_dispatch(battle_id: str):
     # Commit before network I/O so failures and timeouts still consume budget.
     async with get_session_factory()() as db:
         async with db.begin():
+            # Cancellation and request admission must agree across workers.
+            status = await db.scalar(select(Battle.status).where(
+                Battle.id == battle_id
+            ).with_for_update())
+            if status != "running":
+                raise ForbiddenError("This battle is no longer running.")
             await count_dispatch(db)

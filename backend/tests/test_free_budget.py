@@ -67,7 +67,7 @@ async def test_dispatch_limits(db_factory):
 async def test_zero_price_request(monkeypatch):
     from unittest.mock import AsyncMock, MagicMock
     from app.services.battle_service import BudgetedGateway
-    gateway = BudgetedGateway()
+    gateway = BudgetedGateway("run")
     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
     charge = AsyncMock()
@@ -77,7 +77,7 @@ async def test_zero_price_request(monkeypatch):
     post = AsyncMock(return_value=response)
     monkeypatch.setattr("httpx.AsyncClient.post", post)
     assert await gateway.complete("ember", "system", "prompt") == "ok"
-    charge.assert_awaited_once()
+    charge.assert_awaited_once_with("run")
     body = post.await_args.kwargs["json"]
     assert body["model"].endswith(":free")
     assert body["provider"]["allow_fallbacks"] is False
