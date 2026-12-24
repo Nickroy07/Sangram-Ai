@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { catalogApi, battlesApi } from '../../services/api'
 import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
@@ -23,6 +24,7 @@ function ModelPanel({ slot, models, archetypes, model, otherModel, lens, setMode
 }
 
 export function ArenaNewPage() {
+  const { user } = useAuth()
   const [search] = useSearchParams()
   const [models, setModels] = useState([])
   const [archetypes, setArchetypes] = useState([])
@@ -58,6 +60,10 @@ export function ArenaNewPage() {
       .finally(() => { if (active) setCatalogLoading(false) })
     return () => { active = false }
   }, [preferredModel, loadAttempt])
+
+  if (user?.email_verified === false) {
+    return <Navigate to="/auth/verify-email" replace state={{ fromArena: true }} />
+  }
 
   const ready = Boolean(modelA && modelB && modelA !== modelB && archetypeA && archetypeB && !catalogError && !catalogLoading)
   const canSubmit = ready && !!prompt.trim() && !loading

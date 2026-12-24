@@ -1,42 +1,56 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { Input } from '../../components/common/Input';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
 
 export const VerifyEmailPage = () => {
-  const [code, setCode] = useState(['', '', '', '', '', '']);
+  const { user, setUser } = useAuth();
+  const { state } = useLocation();
+  const [code, setCode] = useState('');
+  const [resending, setResending] = useState(false);
+  const valid = /^[0-9]{6}$/.test(code);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const handleDigitChange = (index, val) => {
-    if (!/^\d*$/.test(val)) return;
-    const newCode = [...code];
-    newCode[index] = val.slice(-1);
-    setCode(newCode);
-
-    // Auto-focus next input
-    if (val && index < 5) {
-      const nextInput = document.getElementById(`digit-${index + 1}`);
-      if (nextInput) nextInput.focus();
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    if (!valid || loading || resending) return;
+    setError('');
+    setLoading(true);
+    try {
+      const result = await authApi.verifyEmail(code);
+      if (!result.verified) {
+        setError('Email not verified. Check your code and try again.');
+        return;
+      }
+      setUser(current => current && { ...current, email_verified: true });
+      showToast('Email verified successfully.', 'success');
+      navigate(state?.fromArena || user?.onboarding_completed ? '/app/arena' : '/onboarding', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleVerify = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try { await authApi.verifyEmail(code.join('')); showToast('Email verified successfully.', 'success'); navigate('/onboarding'); }
-    catch (err) { setError(err.message); }
-    finally { setLoading(false); }
-  };
-
   const handleResend = async () => {
-    try { await authApi.resendVerification(); showToast('A new verification code was sent.', 'success'); }
-    catch (err) { setError(err.message); }
+    setResending(true);
+    setError('');
+    try {
+      await authApi.resendVerification();
+      setCode('');
+      showToast('A new verification code was sent.', 'success');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setResending(false);
+    }
   };
 
   return (
@@ -53,20 +67,19 @@ export const VerifyEmailPage = () => {
 
       <form onSubmit={handleVerify} className="verify-form">
         {error && <div className="auth-alert error-alert" role="alert">{error}</div>}
-        <div className="digit-inputs-row">
-          {code.map((digit, idx) => (
-            <input
-              key={idx}
-              id={`digit-${idx}`}
-              type="text"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleDigitChange(idx, e.target.value)}
-              className="digit-box"
-              autoFocus={idx === 0}
-            />
-          ))}
-        </div>
+        <Input
+          id="verification-code"
+          label="6-digit verification code"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          required
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
+          disabled={loading || resending}
+        />
 
         <Button
           type="submit"
@@ -74,6 +87,7 @@ export const VerifyEmailPage = () => {
           size="lg"
           className="w-full mt-4"
           loading={loading}
+          disabled={!valid || resending}
         >
           Confirm & Continue
         </Button>
@@ -81,8 +95,8 @@ export const VerifyEmailPage = () => {
 
       <div className="resend-row text-center mt-4">
         <span>Didn't receive the email? </span>
-        <button type="button" onClick={handleResend} className="text-link-button">
-          Resend code
+        <button type="button" disabled={loading || resending} onClick={handleResend} className="text-link-button">
+          {resending ? 'Sending…' : 'Resend code'}
         </button>
       </div>
 
