@@ -8,6 +8,12 @@ from app.core.errors import AppErrorCode, AppException, ValidationError
 from app.services.model_gateway import ModelGatewayService
 
 
+@pytest.fixture(autouse=True)
+def direct_provider_mode(monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "FREE_ONLY", False)
+
+
 def test_gemini_settings_defaults():
     settings = Settings(
         SECRET_KEY="test-key-minimum-32-chars-long-for-testing!!",

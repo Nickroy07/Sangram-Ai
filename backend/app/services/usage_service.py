@@ -5,12 +5,14 @@ Provides real database-backed monthly battle telemetry and quota management.
 
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
+from app.proposals.entities import FreeBudgetEvent
 from app.core.errors import RateLimitError
 from app.interfaces.billing import IUsageService
 from app.proposals.entities import Battle, Subscription
@@ -25,6 +27,14 @@ class UsageService(IUsageService):
 
     async def get_user_usage(self, user_id: str) -> UsageResponse:
         now = datetime.now(timezone.utc)
+        if get_settings().FREE_ONLY:
+            used = await self.db.scalar(select(func.count()).select_from(FreeBudgetEvent).where(
+                FreeBudgetEvent.kind == "battle", FreeBudgetEvent.user_id == user_id,
+                FreeBudgetEvent.at > now - timedelta(hours=24),
+            ))
+            return UsageResponse(userId=user_id, billingPeriod="Rolling 24 hours",
+                                 quotaTotal=1, quotaUsed=used, quotaRemaining=max(0, 1 - used),
+                                 lastUpdated=now)
         billing_period = now.strftime("%Y-%m")
 
         # Determine user tier and quota

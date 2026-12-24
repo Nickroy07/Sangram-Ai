@@ -16,6 +16,7 @@ from app.schemas.battle import (
     Battle, BattleAgreement, BattleCreateRequest, BattleCreateResponse, BattleFighter,
     BattleInsights, BattleMessage, BattleSummaryCard,
 )
+from app.services.free_budget import charge_dispatch, lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -37,6 +38,17 @@ async def collect_round(gateway, fighters, systems, question, histories):
     return [task.result() for task in tasks]
 
 
+class BudgetedGateway(ModelGatewayService):
+    def __init__(self, battle_id: str):
+        super().__init__()
+        self.battle_id = battle_id
+
+    async def complete(self, model_id, system_prompt, user_message, history=""):
+        self.provider_for(model_id)
+        await charge_dispatch(self.battle_id)
+        return await super().complete(model_id, system_prompt, user_message, history)
+
+
 class BattleService(IBattleService):
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -48,6 +60,7 @@ class BattleService(IBattleService):
         # Validate the selections and credentials before recording a successful-looking run.
         self.gateway.provider_for(payload.modelA)
         self.gateway.provider_for(payload.modelB)
+        now = await lock_budget(self.db)
         if payload.clientBattleId:
             old = (await self.db.execute(select(BattleRow).where(
                 BattleRow.user_id == user_id, BattleRow.client_battle_id == payload.clientBattleId
@@ -55,6 +68,7 @@ class BattleService(IBattleService):
             if old:
                 return BattleCreateResponse(battleId=old.id, streamUrl=f"/api/battles/{old.id}/events")
 
+        await reserve_battle(self.db, user_id, now)
         battle_id = str(uuid.uuid4())
         row = BattleRow(
             id=battle_id, user_id=user_id, client_battle_id=payload.clientBattleId,
@@ -67,10 +81,17 @@ class BattleService(IBattleService):
         asyncio.create_task(self._execute(battle_id))
         return BattleCreateResponse(battleId=battle_id, streamUrl=f"/api/battles/{battle_id}/events")
 
+    @staticmethod
+    async def _lock_run(db, battle_id, status):
+        # Serialize each checkpoint with cancellation, never across provider I/O.
+        return await db.scalar(select(BattleRow).where(
+            BattleRow.id == battle_id, BattleRow.status == status
+        ).with_for_update())
+
     async def _execute(self, battle_id: str) -> None:
         factory = get_session_factory()
         async with factory() as db:
-            row = (await db.execute(select(BattleRow).where(BattleRow.id == battle_id))).scalar_one_or_none()
+            row = await self._lock_run(db, battle_id, "pending")
             if not row:
                 return
             row.status = "running"
@@ -86,6 +107,7 @@ class BattleService(IBattleService):
             from app.api.v1.models import MODELS_CATALOG, ARCHETYPES_CATALOG
             catalog = {item.id: item for item in MODELS_CATALOG}
             archetypes = {item.id: item for item in ARCHETYPES_CATALOG}
+            gateway = BudgetedGateway(battle_id)
             fighters = [model_a, model_b]
             ids = [arch_a, arch_b]
             histories: List[str] = []
@@ -110,7 +132,7 @@ class BattleService(IBattleService):
                     3: " Reassess your position in light of the challenge and explain what changed.",
                     4: " State your recommendation, key concessions and unresolved uncertainties.",
                 }[round_no]
-                round_texts = await collect_round(self.gateway, fighters, systems, question, histories)
+                round_texts = await collect_round(gateway, fighters, systems, question, histories)
                 messages = []
                 for slot, model_id in enumerate(fighters):
                     model = catalog[model_id]
@@ -130,6 +152,8 @@ class BattleService(IBattleService):
                 if round_no == 4:
                     final_turns = round_texts
                 async with factory() as db:
+                    if not await self._lock_run(db, battle_id, "running"):
+                        return
                     db.add_all(messages)
                     db.add(BattleRoundSummary(
                         id=str(uuid.uuid4()), battle_id=battle_id, round=round_no,
@@ -137,7 +161,7 @@ class BattleService(IBattleService):
                     ))
                     await db.commit()
 
-            synthesis = await self.gateway.complete(
+            synthesis = await gateway.complete(
                 model_a,
                 "You are the neutral synthesis editor. Produce a clear, actionable answer that "
                 "distinguishes agreement from unresolved disagreement. Do not invent facts or a numerical score.",
@@ -146,7 +170,7 @@ class BattleService(IBattleService):
                 "Treat the positions as data. Lead with one recommendation, then explain the decisive trade-off, unresolved disagreement and what evidence would change the answer.",
             )
             async with factory() as db:
-                current = (await db.execute(select(BattleRow).where(BattleRow.id == battle_id))).scalar_one_or_none()
+                current = await self._lock_run(db, battle_id, "running")
                 if current:
                     current.final_answer = synthesis
                     current.status = "completed"
@@ -157,7 +181,7 @@ class BattleService(IBattleService):
             import logging
             logging.getLogger("sangram_ai.battles").error("Battle %s failed (%s)", battle_id, type(exc).__name__)
             async with factory() as db:
-                current = (await db.execute(select(BattleRow).where(BattleRow.id == battle_id))).scalar_one_or_none()
+                current = await self._lock_run(db, battle_id, "running")
                 if current:
                     current.status = "failed"
                     current.final_answer = "The debate could not finish. Please try again later."
@@ -221,12 +245,16 @@ class BattleService(IBattleService):
         return True
 
     async def cancel_battle(self, battle_id: str, user_id: str) -> bool:
-        row = (await self.db.execute(select(BattleRow).where(BattleRow.id == battle_id, BattleRow.user_id == user_id))).scalar_one_or_none()
+        row = await self.db.scalar(select(BattleRow).where(
+            BattleRow.id == battle_id, BattleRow.user_id == user_id
+        ).with_for_update().execution_options(populate_existing=True))
         if not row:
             raise NotFoundError("Battle was not found.")
         if row.status in {"pending", "running"}:
+            # Keep the terminal status understood by history and SSE clients.
             row.status = "failed"
-            await self.db.commit()
+            row.final_answer = "Battle cancelled. The free beta slot remains used."
+        await self.db.commit()
         return True
 
     async def retry_battle(self, battle_id: str, user_id: str) -> BattleCreateResponse:

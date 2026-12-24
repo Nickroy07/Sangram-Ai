@@ -9,7 +9,7 @@ from fastapi import APIRouter
 
 from app.core.errors import NotFoundError
 from app.schemas.model import ArchetypeProfile, ModelAccent, ModelProfile
-from app.services.model_gateway import ModelGatewayService
+from app.services.model_gateway import FREE_MODELS, ModelGatewayService
 
 router = APIRouter(tags=["AI Model Catalog"])
 
@@ -100,6 +100,14 @@ MODELS_CATALOG: List[ModelProfile] = [
         is_available=True,
     ),
 ]
+
+for alias, title, index in (("ember", "Muse Ember 1.1", 0), ("nemotron", "Nemotron 3 Ultra", 1)):
+    MODELS_CATALOG.append(ModelProfile(
+        id=alias, name=title, provider="OpenRouter", modelLabel=FREE_MODELS[alias],
+        apiModel=FREE_MODELS[alias], accent=MODELS_CATALOG[index].accent,
+        desc="Free beta model via OpenRouter. Availability varies with capacity.",
+        is_available=False,
+    ))
 
 ARCHETYPES_CATALOG: List[ArchetypeProfile] = [
     ArchetypeProfile(

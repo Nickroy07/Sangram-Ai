@@ -52,8 +52,8 @@ export const SignupPage = () => {
     try {
       setLoading(true);
       await signup({ name, email, password });
-      showToast('Account created! Welcome to Sangram AI.', 'success');
-      navigate('/onboarding');
+      showToast('Check your email for the verification code.', 'success');
+      navigate('/auth/verify-email', { replace: true });
     } catch (err) {
       setError(err.message || 'Signup failed.');
     } finally {
