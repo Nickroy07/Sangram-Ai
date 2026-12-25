@@ -6,7 +6,7 @@ from typing import List
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import AppErrorCode, AppException, ValidationError
+from app.core.errors import AppErrorCode, AppException, ForbiddenError, ValidationError
 from app.schemas.model import ModelProfile
 
 logger = logging.getLogger(__name__)
@@ -41,12 +41,24 @@ class ModelGatewayService:
     def __init__(self) -> None:
         self.settings = get_settings()
 
-    def provider_for(self, model_id: str) -> tuple[str, str, str]:
+    def _generation_allowed(self) -> bool:
+        # Credentials and a zero price do not grant public serving rights.
+        # Keep production closed even if someone selects the legacy direct adapters.
+        if self.settings.ENVIRONMENT == "production":
+            return False
         if self.settings.FREE_ONLY:
-            api_model = FREE_MODELS.get(model_id, "")
-            if not api_model.endswith(":free") or not self.settings.OPENROUTER_API_KEY.strip():
+            return self.settings.INTERNAL_FREE_TRIAL_ENABLED
+        return True
+
+    def provider_for(self, model_id: str) -> tuple[str, str, str]:
+        if self.settings.FREE_ONLY and not FREE_MODELS.get(model_id, "").endswith(":free"):
+            raise ValidationError("Selected model is not configured for the free beta.")
+        if not self._generation_allowed():
+            raise ForbiddenError("Live debates are paused. The example is available in the Decision Lab.")
+        if self.settings.FREE_ONLY:
+            if not self.settings.OPENROUTER_API_KEY.strip():
                 raise ValidationError("Selected free provider is not configured. Choose an available free model.")
-            return "openrouter", api_model, self.settings.OPENROUTER_API_KEY
+            return "openrouter", FREE_MODELS[model_id], self.settings.OPENROUTER_API_KEY
         model = MODEL_MAP.get(model_id)
         if not model:
             raise ValidationError(f"Unsupported model '{model_id}'. Choose a model in the catalog.")
@@ -66,12 +78,13 @@ class ModelGatewayService:
         # Import at call time to avoid a module initialization cycle.
         from app.api.v1.models import MODELS_CATALOG
 
+        allowed = self._generation_allowed()
         result = []
         for model in MODELS_CATALOG:
             if self.settings.FREE_ONLY:
                 if model.id in FREE_MODELS:
                     result.append(model.model_copy(update={
-                        "is_available": bool(self.settings.OPENROUTER_API_KEY.strip())
+                        "is_available": allowed and bool(self.settings.OPENROUTER_API_KEY.strip())
                     }))
                 continue
             if model.id in FREE_MODELS:
@@ -79,7 +92,7 @@ class ModelGatewayService:
             provider, api_model = MODEL_MAP[model.id]
             if model.id == "gemini":
                 api_model = self.settings.GEMINI_MODEL or api_model
-            configured = bool(getattr(self.settings, KEY_ATTR[provider]))
+            configured = allowed and bool(getattr(self.settings, KEY_ATTR[provider]))
             result.append(
                 model.model_copy(
                     update={"apiModel": api_model, "modelLabel": api_model, "is_available": configured}

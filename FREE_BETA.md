@@ -1,11 +1,13 @@
 # Sangram free beta
 
-The approved free pair is Meta Muse Ember 1.1 and NVIDIA Nemotron 3 Ultra through OpenRouter. This supersedes the initial pause in the draft PR. No direct NVIDIA Inception billing or MongoDB integration is needed.
+**25 December 2026 • Hold live generation.** Both selected routes are under [provider review](SANGRAM_AUDIT.md#provider-review). For 1 January, use only the existing read-only synthetic example. Exclude provider trial responses and all prompt submission.
 
-1. Deploy this revision of both frontend and backend together to staging. Run python -m alembic upgrade head from backend against PostgreSQL before serving requests.
-2. Set FREE_ONLY=true (default) and OPENROUTER_API_KEY in the backend secret manager only. Leave other provider keys unset. Never put keys in Vite or commit them. Do not use the older main branch with this key.
-3. Restart the API. Check /api/models returns only ember and nemotron. Availability indicates key presence only. With no key both must be unavailable.
-4. Test a non-sensitive question from a verified account and check OpenRouter activity for the two :free IDs and zero cost. The question, context and debate text are sent to OpenRouter and the serving providers. Review their data policies before inviting users. Disable by removing the key and restarting.
+## Release checks
+
+1. Keep `FREE_ONLY=true` and `INTERNAL_FREE_TRIAL_ENABLED=false` (defaults). Leave all provider credentials unset. Production blocks generation even if an internal trial flag or legacy routing is selected.
+2. Check that `GET /api/models` lists Ember and Nemotron as unavailable in free mode. A verified user's valid battle submission must return 403 before reserving a slot. No provider call or request receipt should follow.
+3. From `backend`, run `python -m pytest -q tests/test_generation_hold.py tests/test_free_beta_journey.py`. The simulated journey enables the internal flag only inside the test and intercepts provider HTTP.
+4. Reserve the internal trial setting for isolated, authorized nonproduction evaluation. It grants no serving rights. Do not run a live test without secure staging configuration, approved limits and non-sensitive synthetic inputs. No paid fallback or provider substitution.
 
 ## Budget
 
