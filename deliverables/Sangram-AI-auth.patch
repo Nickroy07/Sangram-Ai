@@ -1,0 +1,3605 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 4463aeb9e12bcaef58ec08e8ed26083a2b08a35d..6f38d9f9eb06ab77c076159ed09d7ba49a78b4fe 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -54,7 +54,10 @@ COOKIE_SECURE=false
+ COOKIE_SAMESITE=lax
+ # COOKIE_DOMAIN=
+ FRONTEND_URL=http://localhost:3000
+-# Google OAuth Client ID (must match frontend VITE_GOOGLE_CLIENT_ID for ID token audience validation)
++# Google OAuth Client ID (must match frontend VITE_GOOGLE_CLIENT_ID for ID token audience validation).
++# Authorized local JavaScript origins in Google Cloud Console:
++#   http://localhost:3000
++#   http://127.0.0.1:3000
+ # GOOGLE_CLIENT_ID=
+ # GOOGLE_CLIENT_SECRET=
+ # Email: "console" prints codes/links to the server log (dev only); "smtp" for real delivery
+@@ -65,6 +68,19 @@ EMAIL_FROM="Sangram AI <no-reply@sangram.ai>"
+ # SMTP_USERNAME=
+ # SMTP_PASSWORD=
+ # SMTP_STARTTLS=true
++# Mobile OTP / SMS delivery:
++#   disabled = mobile login & linking safely disabled (default until SMS provider is approved)
++#   https = approved HTTPS relay only. POST JSON {to, code, expires_minutes} with a Bearer token.
++# SMS_GATEWAY_URL=
++# SMS_GATEWAY_TOKEN=
++SMS_BACKEND=disabled
++SMS_OTP_EXPIRE_MINUTES=5
++SMS_OTP_MAX_ATTEMPTS=5
++SMS_RESEND_COOLDOWN_SECONDS=60
++SMS_PHONE_RATE_LIMIT_MAX=5
++SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES=60
++SMS_IP_RATE_LIMIT_MAX=10
++SMS_IP_RATE_LIMIT_WINDOW_MINUTES=60
+ 
+ # Developer 3: AI Model Gateway
+ # OPENAI_API_KEY=
+diff --git a/backend/alembic/versions/2026_12_25_auth_google_mobile.py b/backend/alembic/versions/2026_12_25_auth_google_mobile.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0f9cb8402b1b76c6d0f456cd0b3aecf261bf9e2
+--- /dev/null
++++ b/backend/alembic/versions/2026_12_25_auth_google_mobile.py
+@@ -0,0 +1,76 @@
++"""Add Google subject identity, verified mobile fields, and SMS OTP tables.
++
++Revision ID: a7c3e91b2d04
++Revises: f4ee12002601
++Create Date: 2026-12-25 15:30:00.000000+00:00
++"""
++
++from typing import Sequence, Union
++
++from alembic import op
++import sqlalchemy as sa
++
++
++revision: str = "a7c3e91b2d04"
++down_revision: Union[str, None] = "f4ee12002601"
++branch_labels: Union[str, Sequence[str], None] = None
++depends_on: Union[str, Sequence[str], None] = None
++
++
++def upgrade() -> None:
++    with op.batch_alter_table("users") as batch_op:
++        batch_op.add_column(sa.Column("google_sub", sa.String(length=255), nullable=True))
++        batch_op.add_column(sa.Column("phone_e164", sa.String(length=20), nullable=True))
++        batch_op.add_column(sa.Column("phone_verified_at", sa.DateTime(timezone=True), nullable=True))
++        batch_op.create_index("ix_users_google_sub", ["google_sub"], unique=True)
++        batch_op.create_index("ix_users_phone_e164", ["phone_e164"], unique=True)
++
++    op.create_table(
++        "otp_challenges",
++        sa.Column("id", sa.String(length=36), nullable=False),
++        sa.Column("purpose", sa.String(length=32), nullable=False),
++        sa.Column("user_id", sa.String(length=36), nullable=True),
++        sa.Column("phone_hash", sa.String(length=64), nullable=False),
++        sa.Column("code_hash", sa.String(length=64), nullable=False),
++        sa.Column("attempts", sa.Integer(), nullable=False),
++        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
++        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
++        sa.PrimaryKeyConstraint("id"),
++    )
++    op.create_index("ix_otp_challenges_purpose", "otp_challenges", ["purpose"], unique=False)
++    op.create_index("ix_otp_challenges_user_id", "otp_challenges", ["user_id"], unique=False)
++    op.create_index("ix_otp_challenges_phone_hash", "otp_challenges", ["phone_hash"], unique=False)
++
++    op.create_table(
++        "otp_throttle_events",
++        sa.Column("id", sa.String(length=36), nullable=False),
++        sa.Column("purpose", sa.String(length=32), nullable=False),
++        sa.Column("phone_hash", sa.String(length=64), nullable=True),
++        sa.Column("ip_hash", sa.String(length=64), nullable=True),
++        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
++        sa.PrimaryKeyConstraint("id"),
++    )
++    op.create_index("ix_otp_throttle_events_phone_hash", "otp_throttle_events", ["phone_hash"], unique=False)
++    op.create_index("ix_otp_throttle_events_ip_hash", "otp_throttle_events", ["ip_hash"], unique=False)
++    op.create_index("ix_otp_throttle_events_created_at", "otp_throttle_events", ["created_at"], unique=False)
++
++
++def downgrade() -> None:
++    op.drop_index("ix_otp_throttle_events_created_at", table_name="otp_throttle_events")
++    op.drop_index("ix_otp_throttle_events_ip_hash", table_name="otp_throttle_events")
++    op.drop_index("ix_otp_throttle_events_phone_hash", table_name="otp_throttle_events")
++    op.drop_table("otp_throttle_events")
++
++    op.drop_index("ix_otp_challenges_phone_hash", table_name="otp_challenges")
++    op.drop_index("ix_otp_challenges_user_id", table_name="otp_challenges")
++    op.drop_index("ix_otp_challenges_purpose", table_name="otp_challenges")
++    op.drop_table("otp_challenges")
++
++    with op.batch_alter_table("users") as batch_op:
++        batch_op.drop_index("ix_users_phone_e164")
++        batch_op.drop_index("ix_users_google_sub")
++        batch_op.drop_column("phone_verified_at")
++        batch_op.drop_column("phone_e164")
++        batch_op.drop_column("google_sub")
+diff --git a/backend/app/api/deps.py b/backend/app/api/deps.py
+index a1fa9750ac824431e5a1cd7be0a24b89c1d79f44..7cb4448666a231b7d31e98159ae36dcb7fa00ffd 100644
+--- a/backend/app/api/deps.py
++++ b/backend/app/api/deps.py
+@@ -8,7 +8,7 @@ Provides dependencies for:
+ 
+ import logging
+ from typing import AsyncGenerator, Optional
+-from fastapi import Cookie, Depends, Header
++from fastapi import BackgroundTasks, Cookie, Depends, Header
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.core.errors import AppException, AuthenticationError, ModuleNotImplementedError
+@@ -25,6 +25,7 @@ from app.interfaces.model_gateway import IModelGatewayService
+ from app.schemas.auth import CurrentPrincipal
+ from app.services.auth_service import AuthService
+ from app.services.email import IEmailSender, build_email_sender
++from app.services.sms import ISmsSender, build_sms_sender
+ from app.services.user_service import UserService
+ from app.services.model_gateway import ModelGatewayService
+ from app.services.battle_service import BattleService
+@@ -45,12 +46,19 @@ def get_email_sender() -> IEmailSender:
+     return build_email_sender()
+ 
+ 
++def get_sms_sender() -> ISmsSender:
++    """SMS OTP delivery backend (disabled unless configured; test sender blocked in production)."""
++    return build_sms_sender()
++
++
+ def get_auth_service(
++    tasks: BackgroundTasks,
+     db: AsyncSession = Depends(get_db_session),
+     email_sender: IEmailSender = Depends(get_email_sender),
++    sms_sender: ISmsSender = Depends(get_sms_sender),
+ ) -> IAuthService:
+     """Developer 2: authentication & sessions."""
+-    return AuthService(db, email_sender)
++    return AuthService(db, email_sender, sms_sender, tasks.add_task)
+ 
+ 
+ def get_user_service(db: AsyncSession = Depends(get_db_session)) -> IUserService:
+diff --git a/backend/app/api/v1/auth.py b/backend/app/api/v1/auth.py
+index e89dada154f49e1121412563c78b5c1e60e8acde..f4cc4ea2be68c3f593d13f39daabf73bbdafdeca 100644
+--- a/backend/app/api/v1/auth.py
++++ b/backend/app/api/v1/auth.py
+@@ -11,18 +11,25 @@ from typing import List, Optional
+ 
+ from fastapi import APIRouter, Cookie, Depends, Header, Request, Response, status
+ 
+-from app.api.deps import get_auth_service, get_current_principal
++from app.api.deps import get_auth_service, get_current_principal, get_sms_sender
+ from app.core.config import get_settings
+ from app.core.errors import AuthenticationError
+ from app.interfaces.auth import IAuthService
+ from app.schemas.auth import (
++    AuthConfigResponse,
+     ChangeEmailRequest,
+     ChangePasswordRequest,
+     ConfirmEmailChangeRequest,
+     CurrentPrincipal,
+     ForgotPasswordRequest,
++    GoogleLinkRequest,
+     GoogleLoginRequest,
+     LoginRequest,
++    MobileActionResponse,
++    MobileLinkSendRequest,
++    MobileLinkVerifyRequest,
++    MobileSendRequest,
++    MobileVerifyRequest,
+     RegisterRequest,
+     ResetPasswordRequest,
+     SessionInfo,
+@@ -30,6 +37,8 @@ from app.schemas.auth import (
+     UserProfileResponse,
+     VerifyEmailRequest,
+ )
++from app.services.auth_service import google_available
++from app.services.sms import ISmsSender
+ 
+ router = APIRouter(prefix="/auth", tags=["Authentication & Identity"])
+ 
+@@ -102,6 +111,18 @@ async def login(
+     return _set_auth_cookies(response, tokens)
+ 
+ 
++@router.get("/config", response_model=AuthConfigResponse, summary="Public Auth Capabilities")
++async def get_auth_config(sms_sender: ISmsSender = Depends(get_sms_sender)) -> AuthConfigResponse:
++    """Returns non-secret capability flags so the UI reflects server auth configuration safely."""
++    s = get_settings()
++    return AuthConfigResponse(
++        google_enabled=google_available(),
++        sms_enabled=bool(sms_sender.enabled),
++        otp_expire_minutes=s.SMS_OTP_EXPIRE_MINUTES,
++        otp_resend_cooldown_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
++    )
++
++
+ @router.post("/google", response_model=TokenResponse, summary="Google Sign-In")
+ async def google_login(
+     payload: GoogleLoginRequest,
+@@ -114,6 +135,99 @@ async def google_login(
+     return _set_auth_cookies(response, tokens)
+ 
+ 
++@router.post("/google/link", summary="Link Google Account (authenticated)")
++async def google_link(
++    payload: GoogleLinkRequest,
++    principal: CurrentPrincipal = Depends(get_current_principal),
++    auth_service: IAuthService = Depends(get_auth_service),
++) -> dict:
++    """Links a Google identity after verifying current account password."""
++    await auth_service.link_google(
++        user_id=principal.user_id,
++        credential=payload.credential,
++        password=payload.password,
++    )
++    return {"success": True, "message": "Google account linked."}
++
++
++@router.post("/mobile/link/send", response_model=MobileActionResponse, summary="Send SMS OTP to Link Mobile")
++async def mobile_link_send(
++    payload: MobileLinkSendRequest,
++    request: Request,
++    principal: CurrentPrincipal = Depends(get_current_principal),
++    auth_service: IAuthService = Depends(get_auth_service),
++) -> MobileActionResponse:
++    s = get_settings()
++    masked = await auth_service.send_mobile_link_code(
++        user_id=principal.user_id,
++        country_code=payload.country_code,
++        number=payload.number,
++        password=payload.password,
++        google_credential=payload.google_credential,
++        ip_address=_client_meta(request)["ip_address"],
++    )
++    return MobileActionResponse(
++        success=True,
++        message="We sent a 6-digit verification code to your mobile number.",
++        resend_after_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
++        phone_masked=masked,
++    )
++
++
++@router.post("/mobile/link/verify", response_model=MobileActionResponse, summary="Verify SMS OTP and Link Mobile")
++async def mobile_link_verify(
++    payload: MobileLinkVerifyRequest,
++    principal: CurrentPrincipal = Depends(get_current_principal),
++    auth_service: IAuthService = Depends(get_auth_service),
++) -> MobileActionResponse:
++    masked = await auth_service.verify_mobile_link_code(
++        user_id=principal.user_id,
++        country_code=payload.country_code,
++        number=payload.number,
++        code=payload.code,
++    )
++    return MobileActionResponse(
++        success=True,
++        message="Mobile number verified and linked to your account.",
++        phone_masked=masked,
++    )
++
++
++@router.post("/mobile/login/send", response_model=MobileActionResponse, summary="Send SMS OTP for Mobile Login")
++async def mobile_login_send(
++    payload: MobileSendRequest,
++    request: Request,
++    auth_service: IAuthService = Depends(get_auth_service),
++) -> MobileActionResponse:
++    s = get_settings()
++    await auth_service.send_mobile_login_code(
++        country_code=payload.country_code,
++        number=payload.number,
++        ip_address=_client_meta(request)["ip_address"],
++    )
++    return MobileActionResponse(
++        success=True,
++        message="If this mobile number is linked to an account, we sent a 6-digit verification code.",
++        resend_after_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
++    )
++
++
++@router.post("/mobile/login/verify", response_model=TokenResponse, summary="Verify SMS OTP and Sign In")
++async def mobile_login_verify(
++    payload: MobileVerifyRequest,
++    request: Request,
++    response: Response,
++    auth_service: IAuthService = Depends(get_auth_service),
++) -> TokenResponse:
++    tokens = await auth_service.verify_mobile_login_code(
++        country_code=payload.country_code,
++        number=payload.number,
++        code=payload.code,
++        **_client_meta(request),
++    )
++    return _set_auth_cookies(response, tokens)
++
++
+ @router.post("/logout", summary="User Logout")
+ async def logout(
+     response: Response,
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+index 13c2da5b8a40b9dac8b8b601014656f4b5924a86..35e87a1fe979b87c05c9f044e3ca4d34b1c86ef5 100644
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -7,7 +7,7 @@ Enforces strict production security validation.
+ import json
+ from functools import lru_cache
+ from typing import List, Literal, Union
+-from pydantic import Field, field_validator, model_validator
++from pydantic import SecretStr, Field, field_validator, model_validator
+ from pydantic_settings import BaseSettings, SettingsConfigDict
+ 
+ 
+@@ -66,6 +66,18 @@ class Settings(BaseSettings):
+     SMTP_PASSWORD: str = ""
+     SMTP_STARTTLS: bool = True
+ 
++    # Mobile OTP / SMS delivery (disabled by default until a provider is approved)
++    SMS_BACKEND: Literal["disabled", "https"] = "disabled"
++    SMS_GATEWAY_URL: str = ""
++    SMS_GATEWAY_TOKEN: SecretStr = SecretStr("")
++    SMS_OTP_EXPIRE_MINUTES: int = Field(5, ge=1, le=10)
++    SMS_OTP_MAX_ATTEMPTS: int = Field(5, ge=1, le=10)
++    SMS_RESEND_COOLDOWN_SECONDS: int = Field(60, ge=1, le=600)
++    SMS_PHONE_RATE_LIMIT_MAX: int = Field(5, ge=1, le=100)
++    SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES: int = Field(60, ge=1, le=1440)
++    SMS_IP_RATE_LIMIT_MAX: int = Field(10, ge=1, le=500)
++    SMS_IP_RATE_LIMIT_WINDOW_MINUTES: int = Field(60, ge=1, le=1440)
++
+     # CORS Allowed Origins
+     ALLOWED_ORIGINS: List[str] = Field(
+         default=["http://localhost:3000", "http://127.0.0.1:3000"],
+diff --git a/backend/app/db/auth_models.py b/backend/app/db/auth_models.py
+index e5d20794ef261fca1901ef8520dd84738091a348..6714f9b62038c01d263152aa7fd69ce1b52096a7 100644
+--- a/backend/app/db/auth_models.py
++++ b/backend/app/db/auth_models.py
+@@ -1,8 +1,9 @@
+ """Authentication persistence models (Developer 2).
+ 
+-Sessions, email-verification codes and password-reset tokens. Only keyed hashes
+-of secrets are stored; raw refresh tokens, codes and reset tokens never touch
+-the database. All rows cascade-delete with their user.
++Sessions, email-verification codes, password-reset tokens, email changes, and
++SMS OTP challenges/throttling. Only keyed hashes of secrets are stored; raw
++refresh tokens, codes and reset tokens never touch the database. All user-scoped
++rows cascade-delete with their user.
+ """
+ 
+ import uuid
+@@ -87,3 +88,33 @@ class EmailChange(Base):
+     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+     used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
++
++
++class OtpChallenge(Base):
++    """Purpose-bound, hashed 6-digit SMS OTP challenge with single-use consumption."""
++
++    __tablename__ = "otp_challenges"
++
++    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
++    purpose: Mapped[str] = mapped_column(String(32), index=True, nullable=False)  # 'phone_link' | 'phone_login'
++    user_id: Mapped[Optional[str]] = mapped_column(
++        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
++    )
++    phone_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
++    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
++    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
++    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
++    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
++    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
++
++
++class OtpThrottleEvent(Base):
++    """Keyed per-number and per-IP OTP send events for rolling server-side rate limiting."""
++
++    __tablename__ = "otp_throttle_events"
++
++    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
++    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
++    phone_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
++    ip_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
++    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True, nullable=False)
+diff --git a/backend/app/db/session.py b/backend/app/db/session.py
+index 90b60f0a8f3ebb862814d21b1279a8db9d3c7815..e1ce5a4cc9499de12d396ffbf3bba4da573966dd 100644
+--- a/backend/app/db/session.py
++++ b/backend/app/db/session.py
+@@ -31,6 +31,7 @@ def get_engine() -> AsyncEngine:
+         settings = get_settings()
+         kwargs = {
+             "echo": settings.DEBUG,
++            "hide_parameters": True,  # Never include phone numbers or auth values in SQL logs.
+             "pool_pre_ping": True,
+         }
+         is_sqlite = "sqlite" in settings.DATABASE_URL
+diff --git a/backend/app/interfaces/auth.py b/backend/app/interfaces/auth.py
+index 4d31f68caaa6935d21bb13b435eb53ecb7fe8249..7b42ddc3be6f1d1c4df4a105ef99e2b23a4d0488 100644
+--- a/backend/app/interfaces/auth.py
++++ b/backend/app/interfaces/auth.py
+@@ -44,9 +44,56 @@ class IAuthService(Protocol):
+ 
+         Raises:
+             AuthenticationError: If token is invalid or verification fails.
++            ConflictError: If an unlinked account with the same email already exists.
+         """
+         ...
+ 
++    async def link_google(self, user_id: str, credential: str, password: str) -> bool:
++        """Links a verified Google subject ID to an authenticated account after password confirmation."""
++        ...
++
++    async def send_mobile_link_code(
++        self,
++        user_id: str,
++        country_code: str,
++        number: str,
++        password: Optional[str] = None,
++        google_credential: Optional[str] = None,
++        ip_address: Optional[str] = None,
++    ) -> str:
++        """Sends a 6-digit SMS OTP to link a unique mobile number to a verified user. Returns masked phone."""
++        ...
++
++    async def verify_mobile_link_code(
++        self,
++        user_id: str,
++        country_code: str,
++        number: str,
++        code: str,
++    ) -> str:
++        """Verifies a phone_link OTP and binds the mobile number to the account. Returns masked phone."""
++        ...
++
++    async def send_mobile_login_code(
++        self,
++        country_code: str,
++        number: str,
++        ip_address: Optional[str] = None,
++    ) -> bool:
++        """Enforces throttling and sends a phone_login OTP if the number belongs to an active user."""
++        ...
++
++    async def verify_mobile_login_code(
++        self,
++        country_code: str,
++        number: str,
++        code: str,
++        user_agent: Optional[str] = None,
++        ip_address: Optional[str] = None,
++    ) -> TokenResponse:
++        """Verifies a phone_login OTP and issues a session without creating or merging accounts."""
++        ...
++
+     async def register(self, payload: RegisterRequest) -> UserProfileResponse:
+         """Registers a new user account, creates default profile, sends verification code.
+         
+diff --git a/backend/app/proposals/entities.py b/backend/app/proposals/entities.py
+index 92e4adf91ca30415a8c996eb7c3e68fcd346f7ee..cc37c2e77fdf5bfcf61101109c192b8f87c5d6df 100644
+--- a/backend/app/proposals/entities.py
++++ b/backend/app/proposals/entities.py
+@@ -35,6 +35,9 @@ class User(Base, TimestampMixin):
+     role: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
+     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
++    google_sub: Mapped[Optional[str]] = mapped_column(String(255), unique=True, index=True, nullable=True)
++    phone_e164: Mapped[Optional[str]] = mapped_column(String(20), unique=True, index=True, nullable=True)
++    phone_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+ 
+     # Relationships
+     profile: Mapped[Optional["Profile"]] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan", passive_deletes=True)
+diff --git a/backend/app/schemas/auth.py b/backend/app/schemas/auth.py
+index 99cf40127fcc10cbee3a28aab5a57e11944de9c3..02a80bc931d295fc46f7895dbfd8f816ce97b3ad 100644
+--- a/backend/app/schemas/auth.py
++++ b/backend/app/schemas/auth.py
+@@ -70,6 +70,9 @@ class UserProfileResponse(BaseSchema):
+     avatar: Optional[str] = Field(None, description="Avatar image URL")
+     occupation: Optional[str] = Field(None, description="Role chosen during onboarding")
+     email_verified: bool = Field(False, description="Whether the email has been confirmed")
++    google_linked: bool = Field(False, description="Whether a Google identity is linked")
++    phone_verified: bool = Field(False, description="Whether a mobile number has been verified")
++    phone_masked: Optional[str] = Field(None, description="Masked E.164 mobile number if linked")
+     onboarding_completed: bool = Field(False, description="Whether onboarding has been finished")
+     preferences: UserPreferences = Field(default_factory=UserPreferences)
+     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+@@ -142,4 +145,61 @@ class ConfirmEmailChangeRequest(BaseSchema):
+ class GoogleLoginRequest(BaseSchema):
+     """Google Sign-In credential issued by Google Identity Services."""
+ 
+-    credential: str = Field(..., min_length=10, description="Google ID Token (JWT)")
++    credential: str = Field(..., min_length=10, max_length=8192, description="Google ID Token (JWT)")
++
++
++class GoogleLinkRequest(BaseSchema):
++    """Link a Google account to the currently authenticated account."""
++
++    credential: str = Field(..., min_length=10, max_length=8192, description="Google ID Token (JWT)")
++    password: str = Field(..., min_length=1, max_length=128, description="Current Sangram password for ownership proof")
++
++
++class AuthConfigResponse(BaseSchema):
++    """Public authentication capability flags (no secrets)."""
++
++    google_enabled: bool = Field(False)
++    sms_enabled: bool = Field(False)
++    otp_expire_minutes: int = Field(5)
++    otp_resend_cooldown_seconds: int = Field(60)
++
++
++class MobileSendRequest(BaseSchema):
++    """Request an SMS OTP for mobile login."""
++
++    country_code: str = Field(..., min_length=1, max_length=5)
++    number: str = Field(..., min_length=4, max_length=20)
++
++
++class MobileVerifyRequest(BaseSchema):
++    """Verify an SMS OTP to sign in with mobile."""
++
++    country_code: str = Field(..., min_length=1, max_length=5)
++    number: str = Field(..., min_length=4, max_length=20)
++    code: str = Field(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
++
++
++class MobileLinkSendRequest(BaseSchema):
++    """Request an SMS OTP to link a mobile number after confirming account ownership."""
++
++    country_code: str = Field(..., min_length=1, max_length=5)
++    number: str = Field(..., min_length=4, max_length=20)
++    password: Optional[str] = Field(None, min_length=1, max_length=128)
++    google_credential: Optional[str] = Field(None, min_length=10, max_length=8192)
++
++
++class MobileLinkVerifyRequest(BaseSchema):
++    """Verify an SMS OTP to finalize linking a mobile number."""
++
++    country_code: str = Field(..., min_length=1, max_length=5)
++    number: str = Field(..., min_length=4, max_length=20)
++    code: str = Field(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
++
++
++class MobileActionResponse(BaseSchema):
++    """Generic response for SMS OTP send/link operations."""
++
++    success: bool = True
++    message: str
++    resend_after_seconds: Optional[int] = None
++    phone_masked: Optional[str] = None
+diff --git a/backend/app/services/auth_service.py b/backend/app/services/auth_service.py
+index 3891f61d68ee2216f4f700cf4ff51bb0df49c221..60174c7338449ec3cfb137cba2202d5fdefd41d3 100644
+--- a/backend/app/services/auth_service.py
++++ b/backend/app/services/auth_service.py
+@@ -7,14 +7,15 @@ Security rules enforced here:
+ - password change/reset revokes sessions; logout revokes the session server-side.
+ """
+ 
++import asyncio
+ import hmac
+ import logging
+-from datetime import timedelta
+-from typing import List, Optional
++from datetime import datetime, timedelta, timezone
++from typing import Callable, List, Optional
+ 
+-import httpx
+ import jwt
+-from sqlalchemy import select, update
++from email_validator import EmailNotValidError, validate_email
++from sqlalchemy import delete, func, select, text, update
+ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+@@ -23,11 +24,20 @@ from app.core.config import get_settings
+ from app.core.errors import (
+     AuthenticationError,
+     ConflictError,
++    ForbiddenError,
+     NotFoundError,
+     RateLimitError,
++    ServiceUnavailableError,
+     ValidationError,
+ )
+-from app.db.auth_models import EmailChange, EmailVerification, PasswordReset, UserSession
++from app.db.auth_models import (
++    EmailChange,
++    EmailVerification,
++    OtpChallenge,
++    OtpThrottleEvent,
++    PasswordReset,
++    UserSession,
++)
+ from app.proposals.entities import Profile, User
+ from app.schemas.auth import (
+     CurrentPrincipal,
+@@ -39,6 +49,18 @@ from app.schemas.auth import (
+ )
+ from app.services.common import aware, build_profile, get_tier, normalize_email, utcnow
+ from app.services.email import IEmailSender
++from app.services.sms import DisabledSmsSender, ISmsSender, mask_phone, normalize_e164
++
++try:
++    from google.auth.transport import requests as google_requests
++    from google.oauth2 import id_token as google_id_token
++except ImportError:  # Minimal installs must still support email/password.
++    google_id_token = None
++
++
++def google_available() -> bool:
++    return google_id_token is not None and bool(get_settings().GOOGLE_CLIENT_ID.strip())
++
+ 
+ logger = logging.getLogger("sangram_ai.auth")
+ 
+@@ -60,11 +82,260 @@ def validate_password_policy(password: str, email: str, name: str = "") -> None:
+ 
+ 
+ class AuthService:
+-    def __init__(self, db: AsyncSession, email_sender: IEmailSender) -> None:
++    def __init__(
++        self,
++        db: AsyncSession,
++        email_sender: IEmailSender,
++        sms_sender: Optional[ISmsSender] = None,
++        enqueue: Optional[Callable] = None,
++    ) -> None:
+         self.db = db
+         self.email = email_sender
++        self.enqueue = enqueue
++        self.sms: ISmsSender = sms_sender if sms_sender is not None else DisabledSmsSender()
+         self.settings = get_settings()
+ 
++    # ------------------------------------------------------------------ google verifier
++    async def _verify_google_id_token(self, credential: str) -> dict:
++        """Cryptographically verifies a Google ID token using google-auth."""
++        client_id = (self.settings.GOOGLE_CLIENT_ID or "").strip()
++        if not client_id or google_id_token is None:
++            raise ServiceUnavailableError("Google sign-in is not configured on this server.")
++        token = (credential or "").strip()
++        if not token:
++            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
++
++        def _verify() -> dict:
++            request = google_requests.Request()
++
++            def bounded_request(*args, **kwargs):
++                kwargs["timeout"] = 5
++                return request(*args, **kwargs)
++
++            return google_id_token.verify_oauth2_token(token, bounded_request, audience=client_id)
++
++        try:
++            claims = await asyncio.to_thread(_verify)
++        except ValueError:
++            logger.warning("Google ID token verification rejected.")
++            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
++        except Exception:
++            logger.error("Google ID token verification failed due to verifier error.")
++            raise AuthenticationError("Could not verify Google sign-in right now. Please try again.")
++
++        if not isinstance(claims, dict):
++            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
++
++        iss = claims.get("iss")
++        if iss not in ("accounts.google.com", "https://accounts.google.com"):
++            raise AuthenticationError("Invalid Google credential issuer.")
++
++        if claims.get("aud") != client_id:
++            raise AuthenticationError("Google credential was not issued for this application.")
++
++        exp = claims.get("exp")
++        now_ts = int(datetime.now(timezone.utc).timestamp())
++        if type(exp) is not int or exp <= now_ts:
++            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
++
++        sub = claims.get("sub")
++        if not isinstance(sub, str) or not sub.strip() or len(sub) > 255 or sub != sub.strip():
++            raise AuthenticationError("Google credential is missing a valid subject identifier.")
++
++        raw_email = claims.get("email")
++        if not isinstance(raw_email, str) or not raw_email.strip() or claims.get("email_verified") is not True:
++            raise AuthenticationError("Google account does not contain a verified email address.")
++
++        try:
++            validate_email(raw_email, check_deliverability=False)
++        except EmailNotValidError:
++            raise AuthenticationError("Invalid Google email address.") from None
++
++        return {
++            "iat": claims.get("iat"),
++            "sub": sub,
++            "email": normalize_email(raw_email),
++            "name": claims["name"] if isinstance(claims.get("name"), str) else None,
++            "picture": claims["picture"][:512] if isinstance(claims.get("picture"), str) else None,
++        }
++
++    # ------------------------------------------------------------------ otp helpers
++    def _ensure_sms_enabled(self) -> None:
++        if not self.sms.enabled:
++            raise ServiceUnavailableError(
++                "Mobile sign-in is currently unavailable because SMS delivery is not configured."
++            )
++
++    def _phone_hash(self, phone_e164: str) -> str:
++        return security.digest(phone_e164, "otp-phone")
++
++    def _ip_hash(self, ip_address: Optional[str]) -> Optional[str]:
++        if not ip_address:
++            return None
++        return security.digest(ip_address.strip(), "otp-ip")
++
++    def _otp_code_hash(self, purpose: str, phone_e164: str, code: str, user_id: Optional[str] = None) -> str:
++        scope = f"{purpose}:{user_id or ''}:{phone_e164}:{code}"
++        return security.digest(scope, "sms-otp")
++
++    async def _enforce_otp_throttle(
++        self, purpose: str, phone_hash: str, ip_hash: Optional[str]
++    ) -> None:
++        s = self.settings
++        now = utcnow()
++
++        # Serialize admission and invalidation across workers, releasing before network I/O.
++        if self.db.get_bind().dialect.name == "postgresql":
++            await self.db.execute(text("SELECT pg_advisory_xact_lock(90871227)"))
++        retention = max(s.SMS_RESEND_COOLDOWN_SECONDS, 60 * s.SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES,
++                        60 * s.SMS_IP_RATE_LIMIT_WINDOW_MINUTES)
++        # The first write also obtains the SQLite writer lock before the counts.
++        await self.db.execute(delete(OtpThrottleEvent).where(
++            OtpThrottleEvent.created_at < now - timedelta(seconds=retention)
++        ))
++        await self.db.execute(delete(OtpChallenge).where(OtpChallenge.expires_at <= now))
++        cooldown_cutoff = now - timedelta(seconds=s.SMS_RESEND_COOLDOWN_SECONDS)
++        recent_phone = (
++            await self.db.execute(
++                select(OtpThrottleEvent.created_at)
++                .where(
++                    OtpThrottleEvent.purpose == purpose,
++                    OtpThrottleEvent.phone_hash == phone_hash,
++                    OtpThrottleEvent.created_at > cooldown_cutoff,
++                )
++                .order_by(OtpThrottleEvent.created_at.desc())
++                .limit(1)
++            )
++        ).scalar_one_or_none()
++        if recent_phone is not None:
++            raise RateLimitError("Please wait before requesting another verification code.")
++
++        phone_window = now - timedelta(minutes=s.SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES)
++        phone_count = (
++            await self.db.execute(
++                select(func.count(OtpThrottleEvent.id)).where(
++                    OtpThrottleEvent.phone_hash == phone_hash,
++                    OtpThrottleEvent.created_at > phone_window,
++                )
++            )
++        ).scalar_one()
++        if phone_count >= s.SMS_PHONE_RATE_LIMIT_MAX:
++            raise RateLimitError("Too many verification code requests for this number. Try again later.")
++
++        if ip_hash:
++            ip_window = now - timedelta(minutes=s.SMS_IP_RATE_LIMIT_WINDOW_MINUTES)
++            ip_count = (
++                await self.db.execute(
++                    select(func.count(OtpThrottleEvent.id)).where(
++                        OtpThrottleEvent.ip_hash == ip_hash,
++                        OtpThrottleEvent.created_at > ip_window,
++                    )
++                )
++            ).scalar_one()
++            if ip_count >= s.SMS_IP_RATE_LIMIT_MAX:
++                raise RateLimitError("Too many verification code requests from this network. Try again later.")
++
++        self.db.add(OtpThrottleEvent(purpose=purpose, phone_hash=phone_hash, ip_hash=ip_hash))
++        await self.db.flush()
++
++    async def _create_and_send_otp(
++        self,
++        purpose: str,
++        phone_e164: str,
++        phone_hash: str,
++        user_id: Optional[str],
++    ) -> None:
++        s = self.settings
++        invalidate_stmt = (
++            update(OtpChallenge)
++            .where(
++                OtpChallenge.purpose == purpose,
++                OtpChallenge.phone_hash == phone_hash,
++                OtpChallenge.used_at.is_(None),
++            )
++            .values(used_at=utcnow())
++        )
++        await self.db.execute(invalidate_stmt)
++        if user_id and purpose == "phone_link":
++            await self.db.execute(
++                update(OtpChallenge)
++                .where(
++                    OtpChallenge.purpose == purpose,
++                    OtpChallenge.user_id == user_id,
++                    OtpChallenge.used_at.is_(None),
++                )
++                .values(used_at=utcnow())
++            )
++
++        code = security.new_numeric_code(6)
++        self.db.add(
++            OtpChallenge(
++                purpose=purpose,
++                user_id=user_id,
++                phone_hash=phone_hash,
++                code_hash=self._otp_code_hash(purpose, phone_e164, code, user_id),
++                expires_at=utcnow() + timedelta(minutes=s.SMS_OTP_EXPIRE_MINUTES),
++            )
++        )
++        await self.db.commit()
++        if purpose == "phone_login" and self.enqueue:
++            # Do not expose the gateway round trip or failures to anonymous callers.
++            self.enqueue(self._deliver_login_code, phone_e164, code, s.SMS_OTP_EXPIRE_MINUTES)
++        else:
++            await self.sms.send_otp(phone_e164, code, s.SMS_OTP_EXPIRE_MINUTES)
++
++    async def _deliver_login_code(self, phone: str, code: str, minutes: int) -> None:
++        try:
++            await self.sms.send_otp(phone, code, minutes)
++        except ServiceUnavailableError:
++            logger.warning("SMS login delivery failed.")
++
++    async def _consume_otp(
++        self,
++        purpose: str,
++        phone_e164: str,
++        code: str,
++        user_id: Optional[str] = None,
++    ) -> OtpChallenge:
++        phone_hash = self._phone_hash(phone_e164)
++        stmt = (
++            select(OtpChallenge)
++            .where(
++                OtpChallenge.purpose == purpose,
++                OtpChallenge.phone_hash == phone_hash,
++                OtpChallenge.used_at.is_(None),
++            )
++            .order_by(OtpChallenge.created_at.desc())
++            .limit(1)
++        )
++        if user_id is not None:
++            stmt = stmt.where(OtpChallenge.user_id == user_id)
++
++        record = (await self.db.execute(stmt)).scalar_one_or_none()
++        invalid = "This code is invalid or has expired. Request a new one."
++        if record is None or aware(record.expires_at) <= utcnow():
++            raise ValidationError(invalid)
++
++        expected = self._otp_code_hash(purpose, phone_e164, code, record.user_id)
++        correct = hmac.compare_digest(expected, record.code_hash)
++        # Compare-and-set on the database row prevents lost attempts and concurrent replay.
++        now = utcnow()
++        changed = await self.db.execute(
++            update(OtpChallenge)
++            .where(
++                OtpChallenge.id == record.id,
++                OtpChallenge.used_at.is_(None),
++                OtpChallenge.expires_at > now,
++                OtpChallenge.attempts < self.settings.SMS_OTP_MAX_ATTEMPTS,
++            )
++            .values(**({"used_at": now} if correct else {"attempts": OtpChallenge.attempts + 1}))
++            .execution_options(synchronize_session=False)
++        )
++        if changed.rowcount != 1 or not correct:
++            await self.db.commit()
++            raise ValidationError(invalid)
++        return record
++
+     # ------------------------------------------------------------------ helpers
+     async def _issue_session(
+         self, user: User, user_agent: Optional[str], ip_address: Optional[str]
+@@ -169,66 +440,228 @@ class AuthService:
+         user_agent: Optional[str] = None,
+         ip_address: Optional[str] = None,
+     ) -> TokenResponse:
+-        """Verifies Google ID Token via Google's tokeninfo endpoint, creates or resolves user account, and issues session."""
+-        try:
+-            async with httpx.AsyncClient(timeout=10.0) as client:
+-                res = await client.get(
+-                    "https://oauth2.googleapis.com/tokeninfo",
+-                    params={"id_token": credential.strip()},
+-                )
+-                if res.status_code != 200:
+-                    logger.warning(f"Google tokeninfo validation failed with status {res.status_code}: {res.text}")
+-                    raise AuthenticationError("Google authentication failed. Invalid or expired token.")
+-                data = res.json()
+-        except httpx.RequestError as exc:
+-            logger.error(f"Network error contacting Google OAuth tokeninfo: {exc}")
+-            raise AuthenticationError("Could not reach Google authentication services. Please try again.")
+-
+-        # Validate issuer
+-        iss = data.get("iss", "")
+-        if iss not in ("accounts.google.com", "https://accounts.google.com"):
+-            logger.warning(f"Invalid Google token issuer: {iss}")
+-            raise AuthenticationError("Invalid Google credential issuer.")
+-
+-        # Validate audience if GOOGLE_CLIENT_ID is configured and aud is present
+-        client_id = self.settings.GOOGLE_CLIENT_ID
+-        if client_id and data.get("aud") and data.get("aud") != client_id:
+-            logger.warning(f"Google token audience mismatch: {data.get('aud')} != {client_id}")
+-            raise AuthenticationError("Google credential was not issued for this application.")
+-
+-        raw_email = data.get("email")
+-        if not raw_email:
+-            raise AuthenticationError("Google account does not contain a verified email address.")
+-        email = normalize_email(raw_email)
++        """Verifies a Google ID token cryptographically and resolves or creates the account.
++
++        Returning users match by Google subject ID (`google_sub`). Existing email accounts
++        without a linked `google_sub` are NEVER auto-linked or auto-verified; the caller must
++        sign in with their password and explicitly link Google after proving ownership.
++        """
++        claims = await self._verify_google_id_token(credential)
++        sub = claims["sub"]
++        email = claims["email"]
++
++        user = (await self.db.execute(select(User).where(User.google_sub == sub))).scalar_one_or_none()
++        if user is not None:
++            if not user.is_active:
++                raise AuthenticationError("This account is disabled.")
++            return await self._issue_session(user, user_agent, ip_address)
+ 
+-        # Lookup or create user
+-        user = (await self.db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+-        if user is None:
+-            # Create user and profile
+-            user = User(
+-                email=email,
+-                password_hash=security.hash_password(security.new_opaque_token()),
+-                role="user",
+-                is_active=True,
+-                is_verified=True,
++        existing_email_user = (
++            await self.db.execute(select(User).where(User.email == email))
++        ).scalar_one_or_none()
++        if existing_email_user is not None:
++            raise ConflictError(
++                "An account with this email already exists. Sign in with your email and password, "
++                "then link Google from Security Settings.",
++                details={"reason": "ACCOUNT_LINK_REQUIRED"},
+             )
+-            self.db.add(user)
+-            await self.db.flush()
+ 
+-            name = data.get("name") or data.get("given_name") or email.split("@")[0]
++        user = User(
++            email=email,
++            password_hash=security.hash_password(security.new_opaque_token()),
++            role="user",
++            is_active=True,
++            is_verified=True,
++            google_sub=sub,
++        )
++        self.db.add(user)
++        try:
++            await self.db.flush()
++            name = (claims.get("name") or email.split("@")[0])[:100]
+             profile = Profile(
+                 user_id=user.id,
+-                name=name[:100],
+-                avatar_url=data.get("picture"),
++                name=name,
++                avatar_url=claims.get("picture"),
+             )
+             self.db.add(profile)
+             await self.db.commit()
++        except IntegrityError:
++            await self.db.rollback()
++            raise ConflictError("An account with this Google identity or email already exists.")
++
++        return await self._issue_session(user, user_agent, ip_address)
++
++    async def link_google(self, user_id: str, credential: str, password: str) -> bool:
++        """Links a verified Google subject ID to an authenticated account after password proof."""
++        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
++        if user is None:
++            raise NotFoundError("User not found.")
++        if not user.is_active:
++            raise AuthenticationError("This account is disabled.")
++        if not security.verify_password(password, user.password_hash):
++            # 422, not 401: keep the active session alive.
++            raise ValidationError("Current password is incorrect.", details=[{"loc": ["password"]}])
++
++        claims = await self._verify_google_id_token(credential)
++        sub = claims["sub"]
++
++        if not user.is_verified or claims["email"] != user.email:
++            raise ForbiddenError("Verify your email and choose the matching Google account.")
++        if user.google_sub and user.google_sub != sub:
++            raise ConflictError("A Google account is already linked.")
++
++        other = (await self.db.execute(select(User.id).where(User.google_sub == sub))).scalar_one_or_none()
++        if other is not None and other != user.id:
++            raise ConflictError("This Google account is already linked to another Sangram account.")
++
++        user.google_sub = sub
++        try:
++            await self.db.commit()
++        except IntegrityError:
++            await self.db.rollback()
++            raise ConflictError("This Google account is already linked to another Sangram account.")
++        return True
++
++    async def send_mobile_link_code(
++        self,
++        user_id: str,
++        country_code: str,
++        number: str,
++        password: Optional[str] = None,
++        google_credential: Optional[str] = None,
++        ip_address: Optional[str] = None,
++    ) -> str:
++        """Confirms identity, checks phone uniqueness, and sends a phone_link OTP."""
++        self._ensure_sms_enabled()
++        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
++        if user is None:
++            raise NotFoundError("User not found.")
++        if not user.is_active:
++            raise AuthenticationError("This account is disabled.")
++        if not user.is_verified:
++            raise ForbiddenError("Verify your email address before linking a mobile number.")
++
++        # Require fresh proof of account ownership before linking a phone number.
++        if password:
++            if not security.verify_password(password, user.password_hash):
++                raise ValidationError("Current password is incorrect.", details=[{"loc": ["password"]}])
++        elif google_credential:
++            if not user.google_sub:
++                raise ValidationError("Use your current password to confirm your identity.")
++            claims = await self._verify_google_id_token(google_credential)
++            issued = claims["iat"]
++            if type(issued) is not int or not 0 <= utcnow().timestamp() - issued <= 300:
++                raise ValidationError("Sign in with Google again to confirm your identity.")
++            if claims["sub"] != user.google_sub:
++                raise ValidationError("Google account does not match this Sangram account.")
+         else:
+-            if not user.is_active:
+-                raise AuthenticationError("This account is disabled.")
+-            if not user.is_verified:
+-                user.is_verified = True
+-                await self.db.commit()
++            raise ValidationError(
++                "Confirm your identity with your current password or Google sign-in before linking a mobile number."
++            )
++
++        phone_e164 = normalize_e164(country_code, number)
++        existing = (await self.db.execute(select(User.id).where(User.phone_e164 == phone_e164))).scalar_one_or_none()
++        if existing is not None:
++            if existing == user.id:
++                raise ValidationError("This mobile number is already linked to your account.")
++            raise ConflictError("This mobile number is already linked to another account.")
++
++        phone_hash = self._phone_hash(phone_e164)
++        await self._enforce_otp_throttle("phone_link", phone_hash, self._ip_hash(ip_address))
++        await self._create_and_send_otp("phone_link", phone_e164, phone_hash, user_id=user.id)
++        return mask_phone(phone_e164)
++
++    async def verify_mobile_link_code(
++        self,
++        user_id: str,
++        country_code: str,
++        number: str,
++        code: str,
++    ) -> str:
++        """Consumes a phone_link OTP and stores the unique verified E.164 mobile number."""
++        self._ensure_sms_enabled()
++        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
++        if user is None:
++            raise NotFoundError("User not found.")
++        if not user.is_active:
++            raise AuthenticationError("This account is disabled.")
++        if not user.is_verified:
++            raise ForbiddenError("Verify your email address before linking a mobile number.")
++
++        phone_e164 = normalize_e164(country_code, number)
++        await self._consume_otp("phone_link", phone_e164, code, user_id=user.id)
++
++        existing = (await self.db.execute(select(User.id).where(User.phone_e164 == phone_e164))).scalar_one_or_none()
++        if existing is not None and existing != user.id:
++            await self.db.rollback()
++            raise ConflictError("This mobile number is already linked to another account.")
++
++        user.phone_e164 = phone_e164
++        user.phone_verified_at = utcnow()
++        # Intentionally never modifies user.is_verified (email verification is separate).
++        try:
++            await self.db.commit()
++        except IntegrityError:
++            await self.db.rollback()
++            raise ConflictError("This mobile number is already linked to another account.")
++        return mask_phone(phone_e164)
++
++    async def send_mobile_login_code(
++        self,
++        country_code: str,
++        number: str,
++        ip_address: Optional[str] = None,
++    ) -> bool:
++        """Sends a phone_login OTP if matched to an active verified phone; response is always generic."""
++        self._ensure_sms_enabled()
++        phone_e164 = normalize_e164(country_code, number)
++        phone_hash = self._phone_hash(phone_e164)
++        await self._enforce_otp_throttle("phone_login", phone_hash, self._ip_hash(ip_address))
++
++        user = (
++            await self.db.execute(
++                select(User).where(
++                    User.phone_e164 == phone_e164,
++                    User.phone_verified_at.is_not(None),
++                )
++            )
++        ).scalar_one_or_none()
++        if user is not None and user.is_active and user.is_verified:
++            await self._create_and_send_otp("phone_login", phone_e164, phone_hash, user_id=user.id)
++        else:
++            # Apply the same quota to unknown numbers.
++            await self.db.commit()
++        return True
++
++    async def verify_mobile_login_code(
++        self,
++        country_code: str,
++        number: str,
++        code: str,
++        user_agent: Optional[str] = None,
++        ip_address: Optional[str] = None,
++    ) -> TokenResponse:
++        """Verifies a phone_login OTP and issues a session without creating or merging accounts."""
++        self._ensure_sms_enabled()
++        phone_e164 = normalize_e164(country_code, number)
++        record = await self._consume_otp("phone_login", phone_e164, code, user_id=None)
++
++        user = (
++            await self.db.execute(
++                select(User).where(
++                    User.id == record.user_id,
++                    User.is_verified.is_(True),
++                    User.phone_e164 == phone_e164,
++                    User.phone_verified_at.is_not(None),
++                )
++            )
++        ).scalar_one_or_none()
++        if user is None:
++            await self.db.commit()
++            raise AuthenticationError("Invalid or expired verification code.")
++        if not user.is_active:
++            await self.db.commit()
++            raise AuthenticationError("This account is disabled.")
+ 
+         return await self._issue_session(user, user_agent, ip_address)
+ 
+diff --git a/backend/app/services/common.py b/backend/app/services/common.py
+index 8fbb396c702b0dffabf5325d373a83fa43f825e7..5645ebd5952aab7ffc21b443856a924b84f04263 100644
+--- a/backend/app/services/common.py
++++ b/backend/app/services/common.py
+@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.proposals.entities import Profile, Subscription, User
+ from app.schemas.auth import UserPreferences, UserProfileResponse
++from app.services.sms import mask_phone
+ 
+ VALID_THEMES = {"obsidian", "navy"}
+ VALID_MOTIONS = {"full", "reduced"}
+@@ -52,6 +53,9 @@ def build_profile(user: User, profile: Optional[Profile], tier: str) -> UserProf
+         avatar=profile.avatar_url if profile else None,
+         occupation=profile.occupation if profile else None,
+         email_verified=user.is_verified,
++        google_linked=bool(user.google_sub),
++        phone_verified=bool(user.phone_e164 and user.phone_verified_at),
++        phone_masked=mask_phone(user.phone_e164) if (user.phone_e164 and user.phone_verified_at) else None,
+         onboarding_completed=profile.onboarding_completed if profile else False,
+         preferences=UserPreferences(
+             theme=profile.theme if profile else "obsidian",
+diff --git a/backend/app/services/sms.py b/backend/app/services/sms.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..59840d54febaad2cb4209bb71697e3a804ac91d8
+--- /dev/null
++++ b/backend/app/services/sms.py
+@@ -0,0 +1,93 @@
++"""SMS delivery via an approved HTTPS relay. Test senders live only in tests."""
++
++import re
++from typing import Protocol
++
++import httpx
++
++from app.core.config import get_settings
++from app.core.errors import ServiceUnavailableError, ValidationError
++
++# Countries shown by the two phone forms. Strip only a local trunk prefix,
++# never significant zeros or international dial-out prefixes.
++_NATIONAL_LENGTHS = {
++    "1": (10, 10), "44": (9, 10), "49": (10, 11), "61": (9, 9),
++    "65": (8, 8), "91": (10, 10), "971": (9, 9),
++}
++
++
++def normalize_e164(country_code: str, national_number: str) -> str:
++    """Normalize a country code + national number into strict E.164 format."""
++    cc = country_code.strip().removeprefix("+")
++    if cc not in _NATIONAL_LENGTHS:
++        raise ValidationError("Select a supported country code.")
++    digits = re.sub(r"[\s().-]", "", national_number)
++    if cc in {"44", "49", "61", "91", "971"}:
++        digits = digits.removeprefix("0")
++    minimum, maximum = _NATIONAL_LENGTHS[cc]
++    if not re.fullmatch(r"[1-9][0-9]+", digits) or not minimum <= len(digits) <= maximum:
++        raise ValidationError("Check the mobile number and selected country code.")
++    return f"+{cc}{digits}"
++
++
++def mask_phone(phone_e164: str) -> str:
++    """Return a privacy-safe masked phone string keeping only the last 4 digits."""
++    if not phone_e164:
++        return ""
++    digits = phone_e164.lstrip("+")
++    if len(digits) <= 4:
++        return "****"
++    visible_tail = digits[-4:]
++    return f"+{'*' * (len(digits) - 4)}{visible_tail}"
++
++
++class ISmsSender(Protocol):
++    @property
++    def enabled(self) -> bool: ...
++
++    async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None: ...
++
++
++class DisabledSmsSender:
++    """Safe default when no SMS provider is configured."""
++
++    enabled: bool = False
++
++    async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
++        raise ServiceUnavailableError(
++            "Mobile verification is temporarily unavailable because SMS delivery is not configured."
++        )
++
++
++class GatewaySmsSender:
++    enabled = True
++
++    def __init__(self, url: httpx.URL, token: str):
++        self._url = url
++        self._token = token
++
++    async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
++        try:
++            async with httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False) as client:
++                response = await client.post(
++                    self._url,
++                    headers={"Authorization": f"Bearer {self._token}"},
++                    json={"to": to_e164, "code": code, "expires_minutes": expires_minutes},
++                )
++                response.raise_for_status()
++        except (httpx.HTTPError, ValueError):
++            # Provider response bodies and HTTP errors may contain personal data.
++            raise ServiceUnavailableError("SMS delivery failed. Try again later.") from None
++
++
++def build_sms_sender() -> ISmsSender:
++    s = get_settings()
++    token = s.SMS_GATEWAY_TOKEN.get_secret_value().strip()
++    if s.SMS_BACKEND == "https" and token and token.isascii() and token.isprintable():
++        try:
++            url = httpx.URL(s.SMS_GATEWAY_URL)
++        except httpx.InvalidURL:
++            return DisabledSmsSender()
++        if url.scheme == "https" and url.host and not (url.userinfo or url.query or url.fragment):
++            return GatewaySmsSender(url, token)
++    return DisabledSmsSender()
+diff --git a/backend/tests/test_auth_google.py b/backend/tests/test_auth_google.py
+index a24302ecd48cfea37eeb5c2a68c1b9de8b825e3d..7cf5d8fcbc27d8309e078fd22130f2dc2b805370 100644
+--- a/backend/tests/test_auth_google.py
++++ b/backend/tests/test_auth_google.py
+@@ -1,12 +1,29 @@
+-"""Tests for Google Sign-In Authentication Flow."""
++"""Tests for hardened Google Sign-In and explicit account linking."""
+ 
++import time
+ import pytest
+-from httpx import Response
+ from sqlalchemy import select
+ 
+-from app.db.auth_models import UserSession
++from app.core.config import get_settings
+ from app.proposals.entities import Profile, User
+ 
++TEST_CLIENT_ID = "test-google-client-id.apps.googleusercontent.com"
++
++
++def _claims(**overrides):
++    base = {
++        "iss": "https://accounts.google.com",
++        "aud": TEST_CLIENT_ID,
++        "sub": "google-sub-12345",
++        "email": "new_google_user@sangram.ai",
++        "email_verified": True,
++        "name": "Arya Stark",
++        "picture": "https://example.com/photo.jpg",
++        "exp": int(time.time()) + 3600,
++    }
++    base.update(overrides)
++    return base
++
+ 
+ @pytest.mark.asyncio
+ async def test_google_login_rejects_empty_payload(client):
+@@ -15,93 +32,227 @@ async def test_google_login_rejects_empty_payload(client):
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_google_login_invalid_token(client, monkeypatch):
+-    # Mock httpx returning 400 from Google tokeninfo
+-    async def mock_get(*args, **kwargs):
+-        return Response(400, json={"error_description": "Invalid Value"})
++async def test_google_login_rejects_missing_client_id_config(client, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", "")
++    response = await client.post("/api/auth/google", json={"credential": "some-google-id-token"})
++    assert response.status_code == 503
++    assert "not configured" in response.json()["message"].lower()
++
++
++@pytest.mark.asyncio
++async def test_google_login_rejects_invalid_token_signature(client, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
+ 
+-    monkeypatch.setattr("httpx.AsyncClient.get", mock_get)
++    def _bad_verify(token, req, audience=None):
++        raise ValueError("Invalid token signature")
++
++    monkeypatch.setattr("app.services.auth_service.google_id_token.verify_oauth2_token", _bad_verify)
+ 
+     response = await client.post("/api/auth/google", json={"credential": "invalid-token-12345"})
+     assert response.status_code == 401
+     assert "Invalid or expired token" in response.json()["message"]
+ 
+ 
++@pytest.mark.asyncio
++@pytest.mark.parametrize(
++    "override",
++    [
++        {"iss": "https://evil.example.com"},
++        {"aud": "other-app.apps.googleusercontent.com"},
++        {"sub": ""},
++        {"email": ""},
++        {"email": "not-an-address"},
++        {"sub": "x" * 256},
++        {"exp": None},
++        {"email_verified": False},
++        {"email_verified": "true"},
++        {"exp": int(time.time()) - 10},
++    ],
++)
++async def test_google_login_rejects_invalid_claims(client, monkeypatch, override):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(**override),
++    )
++
++    response = await client.post("/api/auth/google", json={"credential": "bad-claims-token"})
++    assert response.status_code == 401
++
++
+ @pytest.mark.asyncio
+ async def test_google_login_creates_new_user_and_sets_cookies(client, db_factory, monkeypatch):
+-    google_email = "new_google_user@sangram.ai"
+-    google_name = "Arya Stark"
+-
+-    async def mock_get(*args, **kwargs):
+-        return Response(
+-            200,
+-            json={
+-                "iss": "accounts.google.com",
+-                "aud": "",  # no specific client id configured
+-                "email": google_email,
+-                "email_verified": "true",
+-                "name": google_name,
+-                "picture": "https://example.com/photo.jpg",
+-                "sub": "google-uid-12345",
+-            },
+-        )
+-
+-    monkeypatch.setattr("httpx.AsyncClient.get", mock_get)
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(),
++    )
+ 
+     response = await client.post("/api/auth/google", json={"credential": "valid-simulated-token"})
+     assert response.status_code == 200
+     data = response.json()
+     assert "access_token" in data
+     assert data["token_type"] == "bearer"
+-    # Ensure refresh_token is not leaked in body
+     assert data["refresh_token"] is None
+-    # Ensure cookies set
+     assert "sangram_session" in response.cookies
++    assert "sangram_refresh" in response.cookies
+ 
+-    # Verify database record
+     async with db_factory() as db_session:
+-        user = (await db_session.execute(select(User).where(User.email == google_email))).scalar_one_or_none()
++        user = (
++            await db_session.execute(select(User).where(User.email == "new_google_user@sangram.ai"))
++        ).scalar_one_or_none()
+         assert user is not None
++        assert user.google_sub == "google-sub-12345"
+         assert user.is_verified is True
+         assert user.is_active is True
+ 
+         profile = (await db_session.execute(select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+         assert profile is not None
+-        assert profile.name == google_name
++        assert profile.name == "Arya Stark"
+         assert profile.avatar_url == "https://example.com/photo.jpg"
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_google_login_existing_user_signs_in(client, db_factory, monkeypatch):
+-    # Pre-create an account
+-    existing_email = "preexisting@sangram.ai"
++async def test_google_returning_user_matches_by_subject_id(client, db_factory, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(sub="stable-sub-999", email="first@sangram.ai"),
++    )
++    first = await client.post("/api/auth/google", json={"credential": "token-first-login"})
++    assert first.status_code == 200
++
++    # Same Google subject ID, different email claim -> resolves the SAME user.
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(sub="stable-sub-999", email="renamed@sangram.ai"),
++    )
++    second = await client.post("/api/auth/google", json={"credential": "token-second-login"})
++    assert second.status_code == 200
++
+     async with db_factory() as db_session:
+-        u = User(email=existing_email, password_hash="dummy", is_verified=False)
++        users = (await db_session.execute(select(User))).scalars().all()
++        assert len(users) == 1
++        assert users[0].google_sub == "stable-sub-999"
++
++
++@pytest.mark.asyncio
++async def test_google_login_rejects_disabled_returning_user(client, db_factory, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(sub="disabled-sub", email="disabled@sangram.ai"),
++    )
++    async with db_factory() as db_session:
++        u = User(email="disabled@sangram.ai", password_hash="dummy", is_active=False, is_verified=True, google_sub="disabled-sub")
+         db_session.add(u)
+         await db_session.flush()
+-        p = Profile(user_id=u.id, name="Original Name")
+-        db_session.add(p)
++        db_session.add(Profile(user_id=u.id, name="Disabled User"))
+         await db_session.commit()
+ 
+-    async def mock_get(*args, **kwargs):
+-        return Response(
+-            200,
+-            json={
+-                "iss": "https://accounts.google.com",
+-                "email": existing_email,
+-                "email_verified": True,
+-                "name": "Updated Google Name",
+-                "sub": "google-uid-67890",
+-            },
+-        )
++    response = await client.post("/api/auth/google", json={"credential": "token-for-disabled"})
++    assert response.status_code == 401
++    assert "disabled" in response.json()["message"].lower()
++
+ 
+-    monkeypatch.setattr("httpx.AsyncClient.get", mock_get)
++@pytest.mark.asyncio
++async def test_google_login_does_not_auto_link_or_verify_existing_email_account(client, db_factory, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    existing_email = "preexisting@sangram.ai"
++
++    reg = await client.post(
++        "/api/auth/register",
++        json={"name": "Existing User", "email": existing_email, "password": "StrongPassword!1"},
++    )
++    assert reg.status_code == 201
++
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(email=existing_email, sub="google-uid-67890"),
++    )
+ 
+     response = await client.post("/api/auth/google", json={"credential": "token-for-existing"})
+-    assert response.status_code == 200
+-    assert "sangram_session" in response.cookies
++    assert response.status_code == 409
++    assert response.json()["details"]["reason"] == "ACCOUNT_LINK_REQUIRED"
+ 
+-    # Email verified should now be True
+     async with db_factory() as db_session:
+         user = (await db_session.execute(select(User).where(User.email == existing_email))).scalar_one()
+-        assert user.is_verified is True
++        assert user.is_verified is False
++        assert user.google_sub is None
++
++
++@pytest.mark.asyncio
++async def test_google_link_requires_password_proof_then_enables_google_login(client, client_b, outbox, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    email = "owner@sangram.ai"
++    password = "OwnerPassword!1"
++
++    reg = await client.post("/api/auth/register", json={"name": "Owner", "email": email, "password": password})
++    assert reg.status_code == 201
++
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _claims(email=email, sub="linked-sub-42"),
++    )
++
++    # Wrong password -> 422 (keeps session alive)
++    bad = await client.post("/api/auth/google/link", json={"credential": "token-link", "password": "WrongPassword!9"})
++    assert bad.status_code == 422
++
++    payload = {"credential": "token-link", "password": password}
++    assert (await client.post("/api/auth/google/link", json=payload)).status_code == 403
++    assert (await client.post("/api/auth/verify-email", json={"code": outbox.last_code()})).status_code == 200
++
++    # Correct password links google_sub
++    ok = await client.post("/api/auth/google/link", json={"credential": "token-link", "password": password})
++    assert ok.status_code == 200
++
++    # Only an already verified owner may link.
++    profile = await client.get("/api/users/me/profile")
++    assert profile.status_code == 200
++    assert profile.json()["google_linked"] is True
++    assert profile.json()["email_verified"] is True
++
++    # Now client_b can sign in with Google directly without a Sangram password
++    login_res = await client_b.post("/api/auth/google", json={"credential": "token-link"})
++    assert login_res.status_code == 200
++    assert "sangram_session" in login_res.cookies
++
++
++async def test_google_library_unavailable_keeps_password_routes(client, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr("app.services.auth_service.google_id_token", None)
++    assert not (await client.get("/api/auth/config")).json()["google_enabled"]
++    response = await client.post("/api/auth/google", json={"credential": "test-token"})
++    assert response.status_code == 503
++    registration = {"name": "User", "email": "user@example.org", "password": "TestPass2026!"}
++    assert (await client.post("/api/auth/register", json=registration)).status_code == 201
++
++
++async def test_real_google_verifier_with_offline_public_key(client, monkeypatch):
++    """Use ephemeral keys and stub only Google's certificate endpoint."""
++    import json
++    from types import SimpleNamespace
++    import jwt
++    from cryptography.hazmat.primitives import serialization
++    from cryptography.hazmat.primitives.asymmetric import rsa
++
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
++    public = key.public_key().public_bytes(
++        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
++    ).decode()
++    response = SimpleNamespace(status=200, data=json.dumps({"mock-key": public}).encode())
++
++    def fake_request(*args, **kwargs):
++        assert kwargs["timeout"] == 5
++        return response
++
++    monkeypatch.setattr("app.services.auth_service.google_requests.Request", lambda: fake_request)
++    claims = _claims(iat=int(time.time()))
++    token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "mock-key"})
++    valid = await client.post("/api/auth/google", json={"credential": token})
++    assert valid.status_code == 200
++    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
++    wrong = jwt.encode(claims, other, algorithm="RS256", headers={"kid": "mock-key"})
++    assert (await client.post("/api/auth/google", json={"credential": wrong})).status_code == 401
+diff --git a/backend/tests/test_auth_mobile.py b/backend/tests/test_auth_mobile.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f05cf867696a6fc1c7912c34f876756adec088c
+--- /dev/null
++++ b/backend/tests/test_auth_mobile.py
+@@ -0,0 +1,463 @@
++"""Tests for mobile OTP linking, login, throttling, SMS isolation, and reversible migration."""
++
++import logging
++import httpx
++from pydantic import SecretStr
++import subprocess
++import tempfile
++import sys
++import time
++from datetime import timedelta
++from pathlib import Path
++
++import pytest
++from sqlalchemy import select, update
++
++from app.api.deps import get_sms_sender
++from app.core.config import Settings, get_settings
++from app.core.errors import ServiceUnavailableError, ValidationError
++from app.db.auth_models import OtpChallenge
++from app.proposals.entities import User
++from app.services.common import utcnow
++from app.services.sms import build_sms_sender, DisabledSmsSender, mask_phone, normalize_e164
++
++TEST_CLIENT_ID = "test-google-client-id.apps.googleusercontent.com"
++
++
++class FakeSmsOutbox:
++    """In-memory test SMS double confined to tests/."""
++
++    enabled: bool = True
++
++    def __init__(self) -> None:
++        self.sent = []
++
++    async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
++        self.sent.append({"to": to_e164, "code": code, "expires_minutes": expires_minutes})
++
++    def last_code(self) -> str:
++        return self.sent[-1]["code"]
++
++
++@pytest.fixture
++def sms_outbox(real_app):
++    box = FakeSmsOutbox()
++    real_app.dependency_overrides[get_sms_sender] = lambda: box
++    yield box
++    real_app.dependency_overrides.pop(get_sms_sender, None)
++
++
++def _google_claims(sub="g-sub-mobile-1", email="guser@sangram.ai"):
++    return {
++        "iss": "https://accounts.google.com",
++        "aud": TEST_CLIENT_ID,
++        "sub": sub,
++        "email": email,
++        "email_verified": True,
++        "name": "Google Mobile User",
++        "iat": int(time.time()),
++        "exp": int(time.time()) + 3600,
++    }
++
++
++def test_normalize_e164_and_masking():
++    assert normalize_e164("+91", "98765 43210") == "+919876543210"
++    assert normalize_e164("91", "098765-43210") == "+919876543210"
++    assert normalize_e164("+1", "(415) 555-2671") == "+14155552671"
++    assert mask_phone("+919876543210") == "+********3210"
++
++    for cc, num in [("", "9876543210"), ("+0", "9876543210"), ("+91", "abc123"), ("+1", "12")]:
++        with pytest.raises(ValidationError):
++            normalize_e164(cc, num)
++
++
++@pytest.mark.parametrize("url", ["", "http://example.org", "https://user:pw@example.org", "https://example.org?t=1"])
++def test_incomplete_or_unsafe_sms_gateway(monkeypatch, url):
++    settings = get_settings()
++    monkeypatch.setattr(settings, "SMS_BACKEND", "https")
++    monkeypatch.setattr(settings, "SMS_GATEWAY_URL", url)
++    monkeypatch.setattr(settings, "SMS_GATEWAY_TOKEN", SecretStr("unit-test-key"))
++    assert not build_sms_sender().enabled
++
++
++async def test_sms_gateway_contract_and_failure_redaction(monkeypatch, caplog):
++    settings = get_settings()
++    monkeypatch.setattr(settings, "SMS_BACKEND", "https")
++    monkeypatch.setattr(settings, "SMS_GATEWAY_URL", "https://sms.example.org/send")
++    monkeypatch.setattr(settings, "SMS_GATEWAY_TOKEN", SecretStr(""))
++    assert not build_sms_sender().enabled
++    monkeypatch.setattr(settings, "SMS_GATEWAY_TOKEN", SecretStr("unit-test-key"))
++    sender = build_sms_sender()
++    assert sender.enabled
++    number, code = "+14155552671", "045678"
++    status = 202
++
++    async def post(self, url, headers, json):
++        assert headers["Authorization"] == "Bearer unit-test-key"
++        assert json == {"to": number, "code": code, "expires_minutes": 5}
++        return httpx.Response(status, request=httpx.Request("POST", url), text=number + code)
++
++    monkeypatch.setattr(httpx.AsyncClient, "post", post)
++    with caplog.at_level(logging.INFO):
++        await sender.send_otp(number, code, 5)
++        status = 503
++        with pytest.raises(ServiceUnavailableError) as exc:
++            await sender.send_otp(number, code, 5)
++    for value in [number, code, "unit-test-key"]:
++        assert value not in caplog.text + str(exc.value)
++
++
++def test_production_config_rejects_console_sms_backend():
++    with pytest.raises(ValueError) as exc:
++        Settings(
++            ENVIRONMENT="production",
++            DEBUG=False,
++            SECRET_KEY="a-very-strong-and-cryptographically-secure-production-key-2026",
++            ALLOWED_ORIGINS=["https://sangram.ai"],
++            DATABASE_URL="postgresql+asyncpg://prod_user:strong_password@db.prod.internal:5432/sangram",
++            COOKIE_SECURE=True,
++            EMAIL_BACKEND="smtp",
++            SMS_BACKEND="console",
++        )
++    assert "SMS_BACKEND" in str(exc.value)
++
++
++@pytest.mark.asyncio
++async def test_auth_config_and_disabled_sms_fail_safely(client, real_app, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", "")
++    real_app.dependency_overrides[get_sms_sender] = lambda: DisabledSmsSender()
++
++    cfg = await client.get("/api/auth/config")
++    assert cfg.status_code == 200
++    assert cfg.json()["google_enabled"] is False
++    assert cfg.json()["sms_enabled"] is False
++
++    send = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9876543210"})
++    assert send.status_code == 503
++
++
++async def _register_and_verify(client, outbox, email="mobile@sangram.ai", password="StrongPassword!1"):
++    reg = await client.post("/api/auth/register", json={"name": "Mobile User", "email": email, "password": password})
++    assert reg.status_code == 201
++    code = outbox.last_code()
++    ver = await client.post("/api/auth/verify-email", json={"code": code})
++    assert ver.status_code == 200
++    return password
++
++
++@pytest.mark.asyncio
++async def test_mobile_link_requires_verified_email_and_identity_proof(client, outbox, sms_outbox):
++    # Unverified user blocked
++    await client.post(
++        "/api/auth/register",
++        json={"name": "Unverified", "email": "unv@sangram.ai", "password": "StrongPassword!1"},
++    )
++    res_unv = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9876543210", "password": "StrongPassword!1"},
++    )
++    assert res_unv.status_code == 403
++    assert len(sms_outbox.sent) == 0
++
++    # Verify email
++    await client.post("/api/auth/verify-email", json={"code": outbox.last_code()})
++
++    # Missing identity confirmation -> 422
++    res_no_proof = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9876543210"},
++    )
++    assert res_no_proof.status_code == 422
++
++    # Wrong password -> 422
++    res_bad_pw = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9876543210", "password": "WrongPassword!9"},
++    )
++    assert res_bad_pw.status_code == 422
++
++    # Correct password sends OTP
++    res_ok = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9876543210", "password": "StrongPassword!1"},
++    )
++    assert res_ok.status_code == 200
++    assert res_ok.json()["phone_masked"] == "+********3210"
++    assert len(sms_outbox.sent) == 1
++
++    # Verify OTP links phone
++    res_ver = await client.post(
++        "/api/auth/mobile/link/verify",
++        json={"country_code": "+91", "number": "9876543210", "code": sms_outbox.last_code()},
++    )
++    assert res_ver.status_code == 200
++
++    profile = await client.get("/api/users/me/profile")
++    assert profile.json()["phone_verified"] is True
++    assert profile.json()["phone_masked"] == "+********3210"
++    assert "9876543210" not in str(profile.json())
++
++
++@pytest.mark.asyncio
++async def test_google_only_user_can_link_mobile_with_fresh_google_token(client, sms_outbox, monkeypatch):
++    monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", TEST_CLIENT_ID)
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _google_claims(sub="g-sub-1", email="g1@sangram.ai"),
++    )
++    assert (await client.post("/api/auth/google", json={"credential": "mock-google-token-1"})).status_code == 200
++
++    # Wrong Google subject rejected
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _google_claims(sub="other-sub", email="other@sangram.ai"),
++    )
++    wrong = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-other"},
++    )
++    assert wrong.status_code == 422
++
++    # A valid but stale login token is not fresh confirmation.
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: {**_google_claims(sub="g-sub-1"), "iat": int(time.time()) - 600},
++    )
++    stale = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-stale"},
++    )
++    assert stale.status_code == 422
++    assert not sms_outbox.sent
++
++    # Matching Google subject succeeds
++    monkeypatch.setattr(
++        "app.services.auth_service.google_id_token.verify_oauth2_token",
++        lambda token, req, audience=None: _google_claims(sub="g-sub-1", email="g1@sangram.ai"),
++    )
++    ok = await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-match"},
++    )
++    assert ok.status_code == 200
++    assert len(sms_outbox.sent) == 1
++
++
++@pytest.mark.asyncio
++async def test_duplicate_phone_number_rejected(client, client_b, outbox, sms_outbox):
++    pw = await _register_and_verify(client, outbox, email="first_phone@sangram.ai")
++    assert (
++        await client.post(
++            "/api/auth/mobile/link/send",
++            json={"country_code": "+91", "number": "9999900001", "password": pw},
++        )
++    ).status_code == 200
++    assert (
++        await client.post(
++            "/api/auth/mobile/link/verify",
++            json={"country_code": "+91", "number": "9999900001", "code": sms_outbox.last_code()},
++        )
++    ).status_code == 200
++
++    pw2 = await _register_and_verify(client_b, outbox, email="second_phone@sangram.ai")
++    dup = await client_b.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9999900001", "password": pw2},
++    )
++    assert dup.status_code == 409
++
++
++@pytest.mark.asyncio
++async def test_mobile_login_generic_for_unknown_and_no_account_created(client, db_factory, sms_outbox):
++    res = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000000001"})
++    assert res.status_code == 200
++    assert "If this mobile number is linked" in res.json()["message"]
++    assert len(sms_outbox.sent) == 0
++
++    async with db_factory() as db_session:
++        users = (await db_session.execute(select(User))).scalars().all()
++        assert len(users) == 0
++
++
++@pytest.mark.asyncio
++async def test_mobile_login_full_lifecycle_wrong_expired_reused_resend_and_purpose(
++    client, client_b, outbox, sms_outbox, db_factory, monkeypatch
++):
++    s = get_settings()
++    monkeypatch.setattr(s, "SMS_RESEND_COOLDOWN_SECONDS", 0)
++    monkeypatch.setattr(s, "SMS_PHONE_RATE_LIMIT_MAX", 20)
++    monkeypatch.setattr(s, "SMS_IP_RATE_LIMIT_MAX", 20)
++
++    pw = await _register_and_verify(client, outbox, email="login_otp@sangram.ai")
++    await client.post(
++        "/api/auth/mobile/link/send",
++        json={"country_code": "+91", "number": "9876501234", "password": pw},
++    )
++    link_code = sms_outbox.last_code()
++
++    # Purpose binding: phone_link code cannot log in
++    bad_purpose = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9876501234", "code": link_code},
++    )
++    assert bad_purpose.status_code == 422
++
++    # Finish linking
++    assert (
++        await client.post(
++            "/api/auth/mobile/link/verify",
++            json={"country_code": "+91", "number": "9876501234", "code": link_code},
++        )
++    ).status_code == 200
++
++    # Send login OTP #1, then resend OTP #2 -> OTP #1 must be invalidated
++    assert (await client_b.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9876501234"})).status_code == 200
++    code1 = sms_outbox.last_code()
++    assert (await client_b.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9876501234"})).status_code == 200
++    code2 = sms_outbox.last_code()
++
++    if code1 != code2:
++        superseded = await client_b.post(
++            "/api/auth/mobile/login/verify",
++            json={"country_code": "+91", "number": "9876501234", "code": code1},
++        )
++        assert superseded.status_code == 422
++
++    # Wrong code increments attempts
++    wrong = "000000" if code2 != "000000" else "999999"
++    assert (
++        await client_b.post(
++            "/api/auth/mobile/login/verify",
++            json={"country_code": "+91", "number": "9876501234", "code": wrong},
++        )
++    ).status_code == 422
++
++    # Valid code signs in and sets HttpOnly cookies
++    ok = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9876501234", "code": code2},
++    )
++    assert ok.status_code == 200
++    assert ok.json()["refresh_token"] is None
++    assert "sangram_session" in ok.cookies
++    assert "sangram_refresh" in ok.cookies
++
++    # Reused code rejected
++    reused = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9876501234", "code": code2},
++    )
++    assert reused.status_code == 422
++
++    # Expired code rejected
++    assert (await client_b.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9876501234"})).status_code == 200
++    code3 = sms_outbox.last_code()
++    async with db_factory() as db_session:
++        await db_session.execute(
++            update(OtpChallenge)
++            .where(OtpChallenge.purpose == "phone_login")
++            .values(expires_at=utcnow() - timedelta(minutes=1))
++        )
++        await db_session.commit()
++    expired = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9876501234", "code": code3},
++    )
++    assert expired.status_code == 422
++
++
++@pytest.mark.asyncio
++async def test_mobile_login_attempt_limit_and_disabled_account(
++    client, client_b, outbox, sms_outbox, db_factory, monkeypatch
++):
++    s = get_settings()
++    monkeypatch.setattr(s, "SMS_RESEND_COOLDOWN_SECONDS", 0)
++    monkeypatch.setattr(s, "SMS_OTP_MAX_ATTEMPTS", 2)
++
++    pw = await _register_and_verify(client, outbox, email="limit_otp@sangram.ai")
++    await client.post("/api/auth/mobile/link/send", json={"country_code": "+91", "number": "9811122233", "password": pw})
++    await client.post(
++        "/api/auth/mobile/link/verify",
++        json={"country_code": "+91", "number": "9811122233", "code": sms_outbox.last_code()},
++    )
++
++    await client_b.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9811122233"})
++    real_code = sms_outbox.last_code()
++    wrong = "111111" if real_code != "111111" else "222222"
++
++    assert (await client_b.post("/api/auth/mobile/login/verify", json={"country_code": "+91", "number": "9811122233", "code": wrong})).status_code == 422
++    assert (await client_b.post("/api/auth/mobile/login/verify", json={"country_code": "+91", "number": "9811122233", "code": wrong})).status_code == 422
++    # Even the real code is blocked once max attempts reached
++    locked = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9811122233", "code": real_code},
++    )
++    assert locked.status_code == 422
++    assert "invalid" in locked.json()["message"].lower()
++
++    # Fresh code, then account disabled before verify
++    await client_b.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9811122233"})
++    code_before_disable = sms_outbox.last_code()
++    async with db_factory() as db_session:
++        await db_session.execute(
++            update(User).where(User.email == "limit_otp@sangram.ai").values(is_active=False)
++        )
++        await db_session.commit()
++
++    disabled = await client_b.post(
++        "/api/auth/mobile/login/verify",
++        json={"country_code": "+91", "number": "9811122233", "code": code_before_disable},
++    )
++    assert disabled.status_code == 401
++
++
++@pytest.mark.asyncio
++async def test_mobile_otp_cooldown_per_number_and_per_ip_throttling(client, sms_outbox, monkeypatch):
++    s = get_settings()
++    monkeypatch.setattr(s, "SMS_RESEND_COOLDOWN_SECONDS", 60)
++    monkeypatch.setattr(s, "SMS_PHONE_RATE_LIMIT_MAX", 2)
++    monkeypatch.setattr(s, "SMS_IP_RATE_LIMIT_MAX", 3)
++
++    # Cooldown enforced even for unknown number
++    assert (await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000011111"})).status_code == 200
++    cool = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000011111"})
++    assert cool.status_code == 429
++
++    # Disable cooldown to test per-number & per-IP rolling limits
++    monkeypatch.setattr(s, "SMS_RESEND_COOLDOWN_SECONDS", 0)
++    assert (await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000011111"})).status_code == 200
++    per_num = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000011111"})
++    assert per_num.status_code == 429
++    assert "this number" in per_num.json()["message"].lower()
++
++    # Different number still hits IP limit (already at 2 events from this IP)
++    assert (await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000022222"})).status_code == 200
++    per_ip = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9000033333"})
++    assert per_ip.status_code == 429
++    assert "this network" in per_ip.json()["message"].lower()
++
++
++def test_alembic_migration_upgrade_and_downgrade():
++    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as database:
++        path = Path(database.name)
++    try:
++        _check_migrations(path)
++    finally:
++        path.unlink(missing_ok=True)
++
++
++def _check_migrations(db_path):
++    backend_dir = Path(__file__).resolve().parent.parent
++    env = {"DATABASE_URL": f"sqlite+aiosqlite:///{db_path.as_posix()}"}
++    import os
++
++    full_env = {**os.environ, **env}
++    for args in (["upgrade", "head"], ["downgrade", "f4ee12002601"], ["upgrade", "head"]):
++        proc = subprocess.run(
++            [sys.executable, "-m", "alembic", *args],
++            cwd=str(backend_dir),
++            env=full_env,
++            capture_output=True,
++            text=True,
++        )
++        assert proc.returncode == 0, f"alembic {args} failed:\n{proc.stdout}\n{proc.stderr}"
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 0f4dca47f9e4f6fe7e58d1c3f53681999b9012b2..25beea12b42a04054f667cfbd6970f3bab7bae89 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -10,7 +10,10 @@
+ #
+ # Google Sign-In:
+ #   Create an OAuth 2.0 Client ID in Google Cloud Console (Web application).
+-#   Add https://sangramai.tech and http://localhost:3000 to Authorized JavaScript origins.
++#   Add these Authorized JavaScript origins for local dev (plus your production origin):
++#     http://localhost:3000
++#     http://127.0.0.1:3000
++#   Must match backend GOOGLE_CLIENT_ID.
+ #   VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+ #
+ # IMPORTANT:
+diff --git a/frontend/.smoke/auth-case.html b/frontend/.smoke/auth-case.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..7075e8359bd96f609ba2bd2bdb416d081c89b2ba
+--- /dev/null
++++ b/frontend/.smoke/auth-case.html
+@@ -0,0 +1,139 @@
++<!doctype html>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
++<link rel="stylesheet" href="/app.css">
++<div id="root"></div>
++<script>
++// Only serve this fixture with the test bundle. No provider scripts or real API requests.
++const flow = location.search.slice(1)
++const draft = '/app/arena/new?q=Should+we+go%3F&context=A%26B&m1=nemotron&m2=ember#draft'
++history.replaceState(null, '', flow === 'link' ? '/app/settings/security' : draft)
++let signedIn = flow === 'link', verified = flow !== 'email', linked = false
++let callback, tries = 0
++const profile = () => ({
++  id:'test', name:'Test User', email:'user@example.org', email_verified:verified,
++  google_linked:true, phone_verified:linked, phone_masked:linked ? '***2671' : null,
++  tier:'free', preferences:{}, onboarding_completed: flow !== 'email'
++})
++if (flow !== 'blocked') window.google = {accounts:{id:{
++  initialize(opts) { callback = opts.callback },
++  renderButton(el, opts) {
++    if (opts.text !== 'continue_with') throw new Error('Google button label')
++    const b = document.createElement('button')
++    b.textContent = 'Continue with Google'
++    b.type = 'button'
++    b.id = 'mock-google'
++    b.onclick = () => callback(flow === 'google' && !tries++ ? {} : {credential:'mock-credential'})
++    el.append(b)
++  }
++}}}
++window.fetch = async (url, opts) => {
++  const path = new URL(url).pathname.slice(4)
++  const ok = (data, status=200) => Response.json(data, {status})
++  if (path === '/auth/config') return ok({google_enabled:flow !== 'disabled', sms_enabled:flow !== 'disabled'})
++  if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
++  if (path === '/auth/refresh') return ok({},401)
++  if (path === '/auth/sessions') return ok([])
++  if (path.endsWith('/send')) return ok({resend_after_seconds:30,phone_masked:'***2671'})
++  if (path === '/auth/mobile/link/verify') { linked=true; return ok({success:true}) }
++  if (path === '/auth/google' || path === '/auth/mobile/login/verify' || path === '/auth/register') {
++    if (path === '/auth/google' && tries === 2) return ok({message:'Retry test'},401)
++    signedIn = true
++    return ok(profile())
++  }
++  if (path === '/auth/verify-email') {verified = true; return ok({verified})}
++  if (path === '/users/me/onboarding') return ok({...profile(),onboarding_completed:true})
++  if (path === '/models') return ok(['other','ember','nemotron'].map(id => ({
++    id,name:id,provider:'test',accent:{color:'#aaa'},is_available:true
++  })))
++  if (path === '/archetypes') return ok([{id:'a',name:'A'},{id:'b',name:'B'}])
++  throw Error('Unexpected route '+path)
++}
++</script>
++<script src="/app.js"></script>
++<script>
++const $ = s => document.querySelector(s)
++const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
++const check = (v, msg) => { if (!v) throw Error(msg) }
++async function wait(selector, condition = el => true) {
++  for (let i=0; i<200; i++) {
++    const el = $(selector)
++    if (el && condition(el)) return el
++    await pause(75)
++  }
++  throw Error('Waiting for '+selector+' at '+location.pathname)
++}
++async function click(selector) {
++  const el = await wait(selector, el => !el.disabled && el.offsetWidth)
++  el.click()
++  await pause(70)
++}
++async function fill(selector, value) {
++  const el = await wait(selector)
++  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value)
++  el.dispatchEvent(new Event('input',{bubbles:true}))
++  await pause(35)
++}
++function fits() {
++  check(document.documentElement.scrollWidth <= innerWidth + 1, 'horizontal overflow')
++}
++async function run() {
++  if (flow === 'link') {
++    await fill('#link-mobile-number','9876543210')
++    await click('#mock-google')
++    await fill('#link-mobile-otp','123456')
++    fits()
++    await click('.mobile-otp-form button[type=submit]')
++    await wait('.settings-panel-card strong', e => e.textContent === '***2671')
++    return
++  }
++  await wait('.mobile-auth-btn')
++  fits()
++  if (flow === 'disabled' || flow === 'blocked') {
++    if (flow === 'disabled') check($('.mobile-auth-btn').disabled, 'SMS enabled')
++    else await wait('.google-auth-wrapper [role=status]')
++    await click('.google-auth-btn')
++    await wait('.google-auth-wrapper [role=status]')
++    check(!$('input[type=email]').disabled,'email unavailable')
++    return
++  }
++  if (flow === 'signup' || flow === 'email') await click('a[href="/auth/signup"]')
++  if (flow === 'email') {
++    await fill('#full-name','Test Person')
++    await fill('#work-email','test@example.org')
++    await fill('#password','ExamplePassword123!')
++    await fill('#confirm-password','ExamplePassword123!')
++    await click('input[type=checkbox]')
++    await click('form button[type=submit]')
++    await fill('#verification-code','123456')
++    await click('.verify-form button[type=submit]')
++    for (let step=0; step<3; step++) await click('.onboarding-actions .btn-primary')
++  } else if (flow === 'mobile') {
++    await click('.mobile-auth-btn')
++    await fill('#mobile-login-number','9876543210')
++    await click('.mobile-otp-form button[type=submit]')
++    await wait('.mobile-resend-row [role=status]')
++    await click('.mobile-edit-row button')
++    await wait('#mobile-login-number')
++    await click('.mobile-otp-form button[type=submit]')
++    await fill('#mobile-login-otp','123456')
++    fits()
++    await click('.mobile-otp-form button[type=submit]')
++  } else {
++    if (flow === 'google') {
++      await click('#mock-google')
++      await wait('.google-auth-wrapper [role=status]', el => el.textContent.includes('cancelled'))
++      await click('#mock-google')
++      await wait('.google-auth-wrapper [role=status]', el => el.textContent.includes('Retry test'))
++    }
++    await click('#mock-google')
++  }
++  await wait('#debate-model-b', el => !!el.value)
++  check(location.pathname + location.search + location.hash === draft, 'route changed')
++  check($('#prompt-input').value === 'Should we go?' && $('#context-input').value === 'A&B','draft lost')
++  check($('#debate-model-a').value === 'nemotron' && $('#debate-model-b').value === 'ember','models lost')
++}
++run().then(() => parent.postMessage('PASS',location.origin),
++  e => parent.postMessage('FAIL '+e.message,location.origin))
++</script>
+diff --git a/frontend/.smoke/auth.html b/frontend/.smoke/auth.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..969b07efc14ef959d759ecc4342bdbd3ef2231f7
+--- /dev/null
++++ b/frontend/.smoke/auth.html
+@@ -0,0 +1,30 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Sangram offline sign-in checks</title>
++<style>body{font:16px system-ui}iframe{border:0}summary{padding:6px}li{margin:6px}</style>
++<h1>Offline sign-in checks</h1>
++<ol id="results"></ol>
++<script>
++const cases = ['google', 'mobile', 'signup', 'email', 'blocked', 'disabled', 'link']
++for (const width of [390, 1280]) {
++  for (const flow of cases) {
++    const row = document.createElement('li')
++    const frame = document.createElement('iframe')
++    const details = document.createElement('details')
++    const label = document.createElement('summary')
++    frame.width = width
++    frame.height = width === 390 ? 844 : 800
++    frame.src = './auth-case.html?' + flow
++    label.textContent = width + ' ' + flow + ' running'
++    details.open = true
++    details.append(label, frame)
++    row.append(details)
++    document.querySelector('ol').append(row)
++    window.addEventListener('message', e => {
++      if (e.source !== frame.contentWindow || e.origin !== location.origin) return
++      label.textContent = width + ' ' + flow + ' ' + e.data
++      details.open = !e.data.startsWith('PASS')
++    })
++  }
++}
++</script>
+diff --git a/frontend/src/components/common/GoogleSignInButton.jsx b/frontend/src/components/common/GoogleSignInButton.jsx
+index f3a3a2d3cb167d351bd249615934e0b15b30aedc..9c47b3e417952f31f79b357becdab5b112758557 100644
+--- a/frontend/src/components/common/GoogleSignInButton.jsx
++++ b/frontend/src/components/common/GoogleSignInButton.jsx
+@@ -3,31 +3,47 @@ import { useAuth } from '../../context/AuthContext';
+ import { useToast } from '../../context/ToastContext';
+ import { useNavigate } from 'react-router-dom';
+ 
+-export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess }) => {
++const GIS_LOAD_TIMEOUT_MS = 6000;
++
++export const GoogleSignInButton = ({
++  text = 'Continue with Google',
++  onSuccess,
++  disabled = false,
++  autoRedirect = true,
++}) => {
++  const wrapperRef = useRef(null);
+   const buttonRef = useRef(null);
+-  const { loginWithGoogle } = useAuth();
++  const onSuccessRef = useRef(onSuccess);
++  const { loginWithGoogle, authConfig } = useAuth();
+   const { showToast } = useToast();
+   const navigate = useNavigate();
+   const [loading, setLoading] = useState(false);
++  const [scriptStatus, setScriptStatus] = useState('checking'); // checking | ready | blocked | missing_config
++  const [notice, setNotice] = useState('');
++
++  onSuccessRef.current = onSuccess;
+ 
+-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
++  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
++  const configured = Boolean(googleClientId && authConfig?.google_enabled);
+ 
+   const handleCredentialResponse = async (response) => {
+     if (!response || !response.credential) {
+-      showToast('Google authentication failed. Please try again.', 'error');
++      setNotice('Google sign-in was cancelled. You can try again or use email login.');
+       return;
+     }
+ 
++    setNotice('');
+     try {
+       setLoading(true);
+-      if (onSuccess) {
+-        await onSuccess(response.credential);
++      if (onSuccessRef.current) {
++        await onSuccessRef.current(response.credential);
+       } else {
+         await loginWithGoogle(response.credential);
+-        showToast('Successfully signed in with Google!', 'success');
+-        navigate('/app');
++        showToast('Signed in with Google.', 'success');
++        if (autoRedirect) navigate('/app');
+       }
+     } catch (err) {
++      setNotice(err.message || 'Google sign-in failed. You can still sign in with email.');
+       showToast(err.message || 'Google sign-in failed.', 'error');
+     } finally {
+       setLoading(false);
+@@ -35,75 +51,110 @@ export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess })
+   };
+ 
+   useEffect(() => {
+-    if (!googleClientId) return;
+-
+-    const checkGSI = () => {
+-      if (window.google?.accounts?.id && buttonRef.current) {
+-        try {
+-          window.google.accounts.id.initialize({
+-            client_id: googleClientId,
+-            callback: handleCredentialResponse,
+-            auto_select: false,
+-            cancel_on_tap_outside: true,
+-          });
+-
+-          window.google.accounts.id.renderButton(buttonRef.current, {
+-            type: 'standard',
+-            theme: 'filled_black',
+-            size: 'large',
+-            text: 'continue_with',
+-            shape: 'rectangular',
+-            logo_alignment: 'left',
+-            width: '100%',
+-          });
+-        } catch (e) {
+-          console.warn('Google Identity Services initialization notice:', e);
+-        }
++    if (!configured) {
++      setScriptStatus('missing_config');
++      return undefined;
++    }
++
++    setNotice('');
++    let cancelled = false;
++    let pollTimer = null;
++    let timeoutTimer = null;
++
++    const renderGsi = () => {
++      if (cancelled || !window.google?.accounts?.id || !buttonRef.current) return;
++      try {
++        window.google.accounts.id.initialize({
++          client_id: googleClientId,
++          callback: (response) => { if (!cancelled) handleCredentialResponse(response); },
++          auto_select: false,
++          cancel_on_tap_outside: true,
++        });
++
++        const containerWidth = wrapperRef.current?.clientWidth || 320;
++        const clampedWidth = Math.max(200, Math.min(400, Math.floor(containerWidth)));
++        buttonRef.current.innerHTML = '';
++        window.google.accounts.id.renderButton(buttonRef.current, {
++          type: 'standard',
++          theme: 'filled_black',
++          size: 'large',
++          text: 'continue_with',
++          shape: 'rectangular',
++          logo_alignment: 'left',
++          width: clampedWidth,
++        });
++        setScriptStatus('ready');
++      } catch {
++        setScriptStatus('blocked');
++        setNotice('Google sign-in could not be initialized. Please use email login instead.');
+       }
+     };
+ 
++    const gsiScript = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
++    const handleScriptError = () => {
++      if (cancelled) return;
++      setScriptStatus('blocked');
++      setNotice('Google sign-in script was blocked or failed to load. Email login remains available.');
++    };
++    if (gsiScript) gsiScript.addEventListener('error', handleScriptError);
++
+     if (window.google?.accounts?.id) {
+-      checkGSI();
++      renderGsi();
+     } else {
+-      const timer = setInterval(() => {
++      setScriptStatus('checking');
++      pollTimer = setInterval(() => {
+         if (window.google?.accounts?.id) {
+-          clearInterval(timer);
+-          checkGSI();
++          clearInterval(pollTimer);
++          clearTimeout(timeoutTimer);
++          renderGsi();
+         }
+       }, 200);
+-      return () => clearInterval(timer);
++
++      timeoutTimer = setTimeout(() => {
++        if (!cancelled && !window.google?.accounts?.id) {
++          clearInterval(pollTimer);
++          setScriptStatus('blocked');
++          setNotice('Google sign-in is unavailable (script blocked or offline). Please continue with email.');
++        }
++      }, GIS_LOAD_TIMEOUT_MS);
+     }
+-  }, [googleClientId]);
++
++    return () => {
++      cancelled = true;
++      if (pollTimer) clearInterval(pollTimer);
++      if (timeoutTimer) clearTimeout(timeoutTimer);
++      if (gsiScript) gsiScript.removeEventListener('error', handleScriptError);
++    };
++  }, [googleClientId, configured]);
+ 
+   const handleFallbackClick = () => {
+-    if (!googleClientId) {
+-      showToast(
+-        'Google OAuth is not configured. Set VITE_GOOGLE_CLIENT_ID in your environment to enable real Google Sign-In.',
+-        'warn'
+-      );
++    if (!configured) {
++      setNotice('Google sign-in is not configured on this environment. Please use email login.');
+       return;
+     }
+-    if (window.google?.accounts?.id) {
+-      window.google.accounts.id.prompt();
+-    } else {
+-      showToast('Google Sign-In is initializing. Please wait a moment...', 'info');
++    if (scriptStatus === 'blocked') {
++      setNotice('Google sign-in could not load (blocked by browser or network). Please continue with email.');
++      return;
+     }
++    setNotice('Google sign-in is still loading. Please try again in a moment.');
+   };
+ 
+   return (
+-    <div className="google-auth-wrapper w-full my-3">
+-      {googleClientId && <div ref={buttonRef} className="gis-rendered-container w-full" />}
++    <div ref={wrapperRef} className="google-auth-wrapper w-full my-3">
++      {configured && scriptStatus !== 'blocked' && (
++        <div ref={buttonRef} className="gis-rendered-container w-full"
++          style={{ display: loading || disabled || scriptStatus !== 'ready' ? 'none' : 'flex' }} />
++      )}
+ 
+-      {/* Styled Fallback / Default Button */}
+-      {(!googleClientId || loading) && (
++      {(!configured || scriptStatus === 'blocked' || scriptStatus === 'checking' || disabled || loading) && (
+         <button
+           type="button"
+           onClick={handleFallbackClick}
+           className="google-auth-btn w-full"
+-          disabled={loading}
++          disabled={loading || disabled}
+           aria-label={text}
+         >
+-          <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20">
++          <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+             <path
+               fill="#4285F4"
+               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+@@ -124,6 +175,12 @@ export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess })
+           <span className="google-text">{loading ? 'Connecting to Google...' : text}</span>
+         </button>
+       )}
++
++      {notice && (
++        <p className="auth-status-note" role="status" aria-live="polite">
++          {notice}
++        </p>
++      )}
+     </div>
+   );
+ };
+diff --git a/frontend/src/components/common/MobileOtpLogin.jsx b/frontend/src/components/common/MobileOtpLogin.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..702abadf5fabd5ce11ccb29b4142792d3d2c6352
+--- /dev/null
++++ b/frontend/src/components/common/MobileOtpLogin.jsx
+@@ -0,0 +1,225 @@
++import React, { useEffect, useState } from 'react';
++import { useAuth } from '../../context/AuthContext';
++import { useToast } from '../../context/ToastContext';
++import { authApi } from '../../services/api';
++import { Button } from './Button';
++import { Input } from './Input';
++
++export const COUNTRY_CODES = [
++  { code: '+91', label: 'India (+91)' },
++  { code: '+1', label: 'US / Canada (+1)' },
++  { code: '+44', label: 'UK (+44)' },
++  { code: '+61', label: 'Australia (+61)' },
++  { code: '+65', label: 'Singapore (+65)' },
++  { code: '+971', label: 'UAE (+971)' },
++  { code: '+49', label: 'Germany (+49)' },
++];
++
++export const MobileOtpLogin = ({ onAuthenticated }) => {
++  const { authConfig, loginWithMobile } = useAuth();
++  const { showToast } = useToast();
++
++  const [expanded, setExpanded] = useState(false);
++  const [step, setStep] = useState('phone'); // phone | otp
++  const [countryCode, setCountryCode] = useState('+91');
++  const [number, setNumber] = useState('');
++  const [otp, setOtp] = useState('');
++  const [resendSeconds, setResendSeconds] = useState(0);
++  const [loading, setLoading] = useState(false);
++  const [error, setError] = useState('');
++  const [info, setInfo] = useState('');
++
++  const smsEnabled = Boolean(authConfig?.sms_enabled);
++
++  useEffect(() => {
++    if (resendSeconds <= 0) return undefined;
++    const timer = setInterval(() => {
++      setResendSeconds((prev) => (prev > 0 ? prev - 1 : 0));
++    }, 1000);
++    return () => clearInterval(timer);
++  }, [resendSeconds]);
++
++  const sendCode = async (e) => {
++    if (e) e.preventDefault();
++    setError('');
++    setInfo('');
++
++    const cleaned = number.replace(/[\s\-().]+/g, '');
++    if (!cleaned || !/^[0-9]{6,14}$/.test(cleaned)) {
++      setError('Enter a valid mobile number using digits only.');
++      return;
++    }
++
++    try {
++      setLoading(true);
++      const res = await authApi.mobileLoginSend(countryCode, cleaned);
++      setStep('otp');
++      setOtp('');
++      setResendSeconds(res?.resend_after_seconds || authConfig?.otp_resend_cooldown_seconds || 60);
++      setInfo(res?.message || 'If this mobile number is linked to an account, we sent a 6-digit verification code.');
++    } catch (err) {
++      setError(err.message || 'Could not send verification code. Please try again.');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  const verifyCode = async (e) => {
++    e.preventDefault();
++    setError('');
++
++    if (!/^[0-9]{6}$/.test(otp)) {
++      setError('Enter the 6-digit verification code.');
++      return;
++    }
++
++    try {
++      setLoading(true);
++      const cleaned = number.replace(/[\s\-().]+/g, '');
++      const profile = await loginWithMobile(countryCode, cleaned, otp);
++      showToast('Signed in with mobile.', 'success');
++      if (onAuthenticated) onAuthenticated(profile);
++    } catch (err) {
++      setError(err.message || 'Invalid or expired verification code.');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  const editNumber = () => {
++    setStep('phone');
++    setOtp('');
++    setError('');
++    setInfo('');
++  };
++
++  if (!expanded) {
++    return (
++      <div className="mobile-otp-trigger">
++        <button
++          type="button"
++          className="mobile-auth-btn w-full"
++          disabled={!smsEnabled}
++          aria-expanded={expanded}
++          onClick={() => setExpanded(true)}
++        >
++          <span>Continue with mobile</span>
++        </button>
++        {!smsEnabled && (
++          <p className="auth-status-note" role="status">
++            Mobile sign-in is unavailable. You can still use email.
++          </p>
++        )}
++      </div>
++    );
++  }
++
++  return (
++    <section className="mobile-otp-panel" aria-label="Continue with mobile">
++      <div className="mobile-otp-header">
++        <h3 className="mobile-otp-title">Continue with mobile</h3>
++        <button
++          type="button"
++          className="text-link-button"
++          disabled={loading}
++          onClick={() => {
++            setExpanded(false);
++            editNumber();
++          }}
++        >
++          Close
++        </button>
++      </div>
++
++      {error && (
++        <div className="auth-alert error-alert" role="alert">
++          <span>{error}</span>
++        </div>
++      )}
++      {info && (
++        <p className="auth-status-note" role="status" aria-live="polite">
++          {info}
++        </p>
++      )}
++
++      {step === 'phone' ? (
++        <form onSubmit={sendCode} className="mobile-otp-form" noValidate>
++          <div className="mobile-number-grid">
++            <div className="mobile-cc-field">
++              <label htmlFor="mobile-login-cc" className="field-label">Code</label>
++              <select
++                id="mobile-login-cc"
++                className="mobile-select"
++                value={countryCode}
++                onChange={(e) => setCountryCode(e.target.value)}
++                disabled={loading}
++              >
++                {COUNTRY_CODES.map((c) => (
++                  <option key={c.code} value={c.code}>
++                    {c.label}
++                  </option>
++                ))}
++              </select>
++            </div>
++            <Input
++              id="mobile-login-number"
++              label="Mobile number"
++              type="tel"
++              inputMode="tel"
++              autoComplete="tel-national"
++              placeholder="9876543210"
++              value={number}
++              onChange={(e) => setNumber(e.target.value)}
++              disabled={loading}
++              required
++            />
++          </div>
++          <Button type="submit" variant="outline" size="md" className="w-full" loading={loading}>
++            Send 6-digit code
++          </Button>
++          <p className="auth-status-note">
++            Works for verified mobile numbers already linked to a Sangram account.
++          </p>
++        </form>
++      ) : (
++        <form onSubmit={verifyCode} className="mobile-otp-form" noValidate>
++          <div className="mobile-edit-row">
++            <span className="mobile-target-hint">Number ending in {number.replace(/\D/g, '').slice(-4)}</span>
++            <button type="button" className="text-link-button" onClick={editNumber} disabled={loading}>
++              Edit number
++            </button>
++          </div>
++          <Input
++            id="mobile-login-otp"
++            autoFocus
++            label="6-digit verification code"
++            type="text"
++            inputMode="numeric"
++            autoComplete="one-time-code"
++            pattern="[0-9]{6}"
++            maxLength={6}
++            placeholder="000000"
++            value={otp}
++            onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
++            disabled={loading}
++            required
++          />
++          <Button type="submit" variant="primary" size="md" className="w-full" loading={loading} disabled={otp.length !== 6}>
++            Verify & Sign in
++          </Button>
++          <div className="mobile-resend-row">
++            {resendSeconds > 0 ? (
++              <span className="auth-status-note" role="status">
++                Resend code in {resendSeconds}s
++              </span>
++            ) : (
++              <button type="button" className="text-link-button" onClick={() => sendCode()} disabled={loading}>
++                Resend code
++              </button>
++            )}
++          </div>
++        </form>
++      )}
++    </section>
++  );
++};
+diff --git a/frontend/src/context/AuthContext.jsx b/frontend/src/context/AuthContext.jsx
+index b7c3fe0287e5651300e12a844b2b5e4c24ee1b82..9d93e9f4c0750b719cbf6d56a19458a21923414c 100644
+--- a/frontend/src/context/AuthContext.jsx
++++ b/frontend/src/context/AuthContext.jsx
+@@ -3,12 +3,24 @@ import { authApi } from '../services/api'
+ 
+ const AuthContext = createContext(null)
+ 
++const DEFAULT_AUTH_CONFIG = {
++  google_enabled: false,
++  sms_enabled: false,
++  otp_expire_minutes: 5,
++  otp_resend_cooldown_seconds: 60
++}
++
+ export const AuthProvider = ({ children }) => {
+   const [user, setUser] = useState(null)
+   const [loading, setLoading] = useState(true)
++  const [authConfig, setAuthConfig] = useState(DEFAULT_AUTH_CONFIG)
+ 
+   useEffect(() => {
+     let active = true
++    authApi.config()
++      .then((cfg) => { if (active && cfg) setAuthConfig({ ...DEFAULT_AUTH_CONFIG, ...cfg }) })
++      .catch(() => { /* fail closed to defaults */ })
++
+     authApi.me().then((profile) => { if (active) setUser(profile) })
+       .catch(() => { if (active) setUser(null) })
+       .finally(() => { if (active) setLoading(false) })
+@@ -35,6 +47,22 @@ export const AuthProvider = ({ children }) => {
+     } finally { setLoading(false) }
+   }
+ 
++  const loginWithMobile = async (countryCode, number, code) => {
++    setLoading(true)
++    try {
++      await authApi.mobileLoginVerify(countryCode, number, code)
++      const profile = await authApi.me()
++      setUser(profile)
++      return profile
++    } finally { setLoading(false) }
++  }
++
++  const refreshProfile = async () => {
++    const profile = await authApi.me()
++    setUser(profile)
++    return profile
++  }
++
+   const signup = async (data) => {
+     setLoading(true)
+     try {
+@@ -48,7 +76,25 @@ export const AuthProvider = ({ children }) => {
+     try { await authApi.logout() } finally { setUser(null) }
+   }
+ 
+-  return <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, loginWithGoogle, signup, logout, loading, setUser }}>{children}</AuthContext.Provider>
++  return (
++    <AuthContext.Provider
++      value={{
++        user,
++        isAuthenticated: !!user,
++        authConfig,
++        login,
++        loginWithGoogle,
++        loginWithMobile,
++        refreshProfile,
++        signup,
++        logout,
++        loading,
++        setUser
++      }}
++    >
++      {children}
++    </AuthContext.Provider>
++  )
+ }
+ 
+ export const useAuth = () => {
+diff --git a/frontend/src/pages/app/ArenaNewPage.jsx b/frontend/src/pages/app/ArenaNewPage.jsx
+index 8b4e3cf8e30207e42df4dfba42bc130c60bf796b..36f278313c3b1740666a34fabb096e1579023d5e 100644
+--- a/frontend/src/pages/app/ArenaNewPage.jsx
++++ b/frontend/src/pages/app/ArenaNewPage.jsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef, useState } from 'react'
+-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
++import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+ import { useAuth } from '../../context/AuthContext'
+ import { useToast } from '../../context/ToastContext'
+ import { catalogApi, battlesApi } from '../../services/api'
+@@ -42,7 +42,9 @@ export function ArenaNewPage() {
+   const promptRef = useRef(null)
+   const navigate = useNavigate()
+   const { showToast } = useToast()
++  const location = useLocation()
+   const preferredModel = search.get('m1')
++  const preferredSecond = search.get('m2')
+ 
+   useEffect(() => {
+     let active = true
+@@ -53,16 +55,18 @@ export function ArenaNewPage() {
+       const available = modelList.filter((model) => model.is_available)
+       const first = available.find((m) => m.id === preferredModel) || available[0]
+       setModelA(first?.id || '')
+-      setModelB(available.find((m) => m.id !== first?.id)?.id || '')
++      const other = available.filter((m) => m.id !== first?.id)
++      setModelB((other.find((m) => m.id === preferredSecond) || other[0])?.id || '')
+       setArchetypeA(archetypeList[0]?.id || '')
+       setArchetypeB(archetypeList[1]?.id || archetypeList[0]?.id || '')
+     }).catch((error) => { if (active) setCatalogError(error.message) })
+       .finally(() => { if (active) setCatalogLoading(false) })
+     return () => { active = false }
+-  }, [preferredModel, loadAttempt])
++  }, [preferredModel, preferredSecond, loadAttempt])
+ 
+   if (user?.email_verified === false) {
+-    return <Navigate to="/auth/verify-email" replace state={{ fromArena: true }} />
++    const from = location.pathname + location.search + location.hash
++    return <Navigate to="/auth/verify-email" replace state={{ fromArena: true, from }} />
+   }
+ 
+   const ready = Boolean(modelA && modelB && modelA !== modelB && archetypeA && archetypeB && !catalogError && !catalogLoading)
+diff --git a/frontend/src/pages/app/SecuritySettings.jsx b/frontend/src/pages/app/SecuritySettings.jsx
+index 00a8068b9c6c9c5afc0957891f687f141d355215..72baba9d0383ed4c613e4d01a005593bf6d9b99b 100644
+--- a/frontend/src/pages/app/SecuritySettings.jsx
++++ b/frontend/src/pages/app/SecuritySettings.jsx
+@@ -1,20 +1,52 @@
+ import React, { useEffect, useState } from 'react';
+-import { NavLink } from 'react-router-dom';
++import { Link, NavLink } from 'react-router-dom';
++import { useAuth } from '../../context/AuthContext';
+ import { useToast } from '../../context/ToastContext';
+ import { Button } from '../../components/common/Button';
+ import { Card } from '../../components/common/Card';
+ import { Input } from '../../components/common/Input';
+-import { userApi } from '../../services/api';
++import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
++import { authApi, userApi } from '../../services/api';
++
++import { COUNTRY_CODES } from '../../components/common/MobileOtpLogin';
+ 
+ export const SecuritySettings = () => {
++  const { user, authConfig, refreshProfile } = useAuth();
+   const [currentPassword, setCurrentPassword] = useState('');
+   const [newPassword, setNewPassword] = useState('');
+   const [confirmPassword, setConfirmPassword] = useState('');
+   const [sessions, setSessions] = useState([]);
+   const [loading, setLoading] = useState(false);
++
++  // Google account linking state
++  const [googleLinkPassword, setGoogleLinkPassword] = useState('');
++  const [googleLinkError, setGoogleLinkError] = useState('');
++
++  // Mobile number linking state
++  const [countryCode, setCountryCode] = useState('+91');
++  const [phoneNumber, setPhoneNumber] = useState('');
++  const [usedGoogle, setUsedGoogle] = useState(false);
++  const [mobileProofPassword, setMobileProofPassword] = useState('');
++  const [mobileOtp, setMobileOtp] = useState('');
++  const [mobileStep, setMobileStep] = useState('form'); // form | otp
++  const [mobileMasked, setMobileMasked] = useState('');
++  const [mobileResendSeconds, setMobileResendSeconds] = useState(0);
++  const [mobileLoading, setMobileLoading] = useState(false);
++  const [mobileError, setMobileError] = useState('');
++
+   const { showToast } = useToast();
+ 
+-  useEffect(() => { userApi.sessions().then(setSessions).catch((err) => showToast(err.message, 'error')); }, []);
++  useEffect(() => {
++    userApi.sessions().then(setSessions).catch((err) => showToast(err.message, 'error'));
++  }, []);
++
++  useEffect(() => {
++    if (mobileResendSeconds <= 0) return undefined;
++    const timer = setInterval(() => {
++      setMobileResendSeconds((prev) => (prev > 0 ? prev - 1 : 0));
++    }, 1000);
++    return () => clearInterval(timer);
++  }, [mobileResendSeconds]);
+ 
+   const handlePasswordUpdate = async (e) => {
+     e.preventDefault();
+@@ -34,10 +66,84 @@ export const SecuritySettings = () => {
+       setNewPassword('');
+       setConfirmPassword('');
+       showToast('Password updated successfully!', 'success');
+-    } catch (err) { showToast(err.message, 'error'); }
+-    finally { setLoading(false); }
++    } catch (err) {
++      showToast(err.message, 'error');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  const handleGoogleLink = async (credential) => {
++    setGoogleLinkError('');
++    if (!googleLinkPassword) {
++      setGoogleLinkError('Enter your current password first to prove account ownership.');
++      throw new Error('Enter your current password first.');
++    }
++    await authApi.googleLink(credential, googleLinkPassword);
++    setGoogleLinkPassword('');
++    await refreshProfile();
++    showToast('Google account linked.', 'success');
++  };
++
++  const sendMobileLinkOtp = async ({ passwordOverride, googleCredential } = {}) => {
++    setMobileError('');
++    const cleaned = phoneNumber.replace(/[\s\-().]+/g, '');
++    if (!cleaned || !/^[0-9]{6,14}$/.test(cleaned)) {
++      setMobileError('Enter a valid mobile number using digits only.');
++      return;
++    }
++    const payload = { country_code: countryCode, number: cleaned };
++    if (googleCredential) {
++      payload.google_credential = googleCredential;
++    } else {
++      const pw = passwordOverride ?? mobileProofPassword;
++      if (!pw) {
++        setMobileError('Confirm your identity with your current password or Google sign-in.');
++        return;
++      }
++      payload.password = pw;
++    }
++    try {
++      setMobileLoading(true);
++      const res = await authApi.mobileLinkSend(payload);
++      setMobileMasked(res?.phone_masked || 'your number');
++      setUsedGoogle(Boolean(googleCredential));
++      setMobileStep('otp');
++      setMobileOtp('');
++      setMobileResendSeconds(res?.resend_after_seconds || authConfig?.otp_resend_cooldown_seconds || 60);
++      showToast('Verification code sent to your mobile number.', 'success');
++    } catch (err) {
++      setMobileError(err.message || 'Could not send verification code.');
++    } finally {
++      setMobileLoading(false);
++    }
+   };
+ 
++  const verifyMobileLinkOtp = async (e) => {
++    e.preventDefault();
++    setMobileError('');
++    if (!/^[0-9]{6}$/.test(mobileOtp)) {
++      setMobileError('Enter the 6-digit verification code.');
++      return;
++    }
++    try {
++      setMobileLoading(true);
++      const cleaned = phoneNumber.replace(/[\s\-().]+/g, '');
++      await authApi.mobileLinkVerify(countryCode, cleaned, mobileOtp);
++      setMobileOtp('');
++      setMobileProofPassword('');
++      setMobileStep('form');
++      await refreshProfile();
++      showToast('Mobile number verified and linked.', 'success');
++    } catch (err) {
++      setMobileError(err.message || 'Invalid or expired verification code.');
++    } finally {
++      setMobileLoading(false);
++    }
++  };
++
++  const smsEnabled = Boolean(authConfig?.sms_enabled);
++
+   return (
+     <div className="settings-page-view">
+       <div className="page-header-row">
+@@ -94,6 +200,214 @@ export const SecuritySettings = () => {
+           </form>
+         </Card>
+ 
++        {/* Mobile Number Linking Card */}
++        <Card className="settings-panel-card mt-6">
++          <div className="flex justify-between items-center">
++            <div>
++              <h3 className="panel-title">Mobile Number (SMS OTP Login)</h3>
++              <p className="panel-desc text-muted">
++                Link a unique verified mobile number so you can sign in with a one-time SMS code.
++              </p>
++            </div>
++            {user?.phone_verified && (
++              <span className="active-pill">Verified</span>
++            )}
++          </div>
++
++          {user?.phone_verified && (
++            <p className="mt-4 text-sm">
++              Linked number: <strong>{user.phone_masked}</strong>
++            </p>
++          )}
++
++          {!user?.email_verified ? (
++            <p className="auth-status-note mt-4" role="status">
++              Verify your email address before linking a mobile number.{' '}
++              <Link to="/auth/verify-email" className="auth-action-link">Verify email</Link>
++            </p>
++          ) : !smsEnabled ? (
++            <p className="auth-status-note mt-4" role="status">
++              Mobile verification is currently disabled because SMS delivery is not configured on this server.
++            </p>
++          ) : (
++            <div className="mt-4 max-w-lg">
++              {mobileError && (
++                <div className="auth-alert error-alert" role="alert">
++                  <span>{mobileError}</span>
++                </div>
++              )}
++
++              {mobileStep === 'form' ? (
++                <form
++                  onSubmit={(e) => {
++                    e.preventDefault();
++                    sendMobileLinkOtp();
++                  }}
++                  className="mobile-otp-form"
++                  noValidate
++                >
++                  <div className="mobile-number-grid">
++                    <div className="mobile-cc-field">
++                      <label htmlFor="link-mobile-cc" className="field-label">Code</label>
++                      <select
++                        id="link-mobile-cc"
++                        className="mobile-select"
++                        value={countryCode}
++                        onChange={(e) => setCountryCode(e.target.value)}
++                        disabled={mobileLoading}
++                      >
++                        {COUNTRY_CODES.map((c) => (
++                          <option key={c.code} value={c.code}>{c.label}</option>
++                        ))}
++                      </select>
++                    </div>
++                    <Input
++                      id="link-mobile-number"
++                      label={user?.phone_verified ? 'New mobile number' : 'Mobile number'}
++                      type="tel"
++                      inputMode="tel"
++                      autoComplete="tel-national"
++                      placeholder="9876543210"
++                      value={phoneNumber}
++                      onChange={(e) => setPhoneNumber(e.target.value)}
++                      disabled={mobileLoading}
++                      required
++                    />
++                  </div>
++
++                  <Input
++                    id="link-mobile-password"
++                    label="Confirm current password"
++                    type="password"
++                    autoComplete="current-password"
++                    placeholder="Required for password accounts"
++                    value={mobileProofPassword}
++                    onChange={(e) => setMobileProofPassword(e.target.value)}
++                    disabled={mobileLoading}
++                  />
++
++                  <Button type="submit" variant="primary" loading={mobileLoading}>
++                    Send verification code
++                  </Button>
++
++                  {user?.google_linked && (
++                    <div className="mt-3">
++                      <p className="auth-status-note">Or confirm identity with your linked Google account:</p>
++                      <GoogleSignInButton
++                        text="Confirm with Google & send code"
++                        autoRedirect={false}
++                        disabled={mobileLoading}
++                        onSuccess={(credential) => sendMobileLinkOtp({ googleCredential: credential })}
++                      />
++                    </div>
++                  )}
++                </form>
++              ) : (
++                <form onSubmit={verifyMobileLinkOtp} className="mobile-otp-form" noValidate>
++                  <div className="mobile-edit-row">
++                    <span className="mobile-target-hint">Code sent to {mobileMasked}</span>
++                    <button
++                      type="button"
++                      className="text-link-button"
++                      onClick={() => {
++                        setMobileStep('form');
++                        setMobileOtp('');
++                        setMobileError('');
++                      }}
++                      disabled={mobileLoading}
++                    >
++                      Edit number
++                    </button>
++                  </div>
++                  <Input
++                    id="link-mobile-otp"
++                    autoFocus
++                    label="6-digit verification code"
++                    type="text"
++                    inputMode="numeric"
++                    autoComplete="one-time-code"
++                    pattern="[0-9]{6}"
++                    maxLength={6}
++                    value={mobileOtp}
++                    onChange={(e) => setMobileOtp(e.target.value.replace(/[^0-9]/g, ''))}
++                    disabled={mobileLoading}
++                    required
++                  />
++                  <Button type="submit" variant="primary" loading={mobileLoading} disabled={mobileOtp.length !== 6}>
++                    Verify & Link Mobile
++                  </Button>
++                  <div className="mobile-resend-row">
++                    {mobileResendSeconds > 0 ? (
++                      <span className="auth-status-note" role="status">
++                        Resend code in {mobileResendSeconds}s
++                      </span>
++                    ) : usedGoogle ? (
++                      <div>
++                        <p className="auth-status-note">Confirm with Google to resend the code.</p>
++                        <GoogleSignInButton
++                          autoRedirect={false}
++                          disabled={mobileLoading}
++                          onSuccess={(credential) => sendMobileLinkOtp({ googleCredential: credential })}
++                        />
++                      </div>
++                    ) : (
++                      <button
++                        type="button"
++                        className="text-link-button"
++                        onClick={() => sendMobileLinkOtp()}
++                        disabled={mobileLoading}
++                      >
++                        Resend code
++                      </button>
++                    )}
++                  </div>
++                </form>
++              )}
++            </div>
++          )}
++        </Card>
++
++        {/* Google Account Linking Card */}
++        <Card className="settings-panel-card mt-6">
++          <div className="flex justify-between items-center">
++            <div>
++              <h3 className="panel-title">Google Account</h3>
++              <p className="panel-desc text-muted">
++                Use the Google account that matches your verified email.
++              </p>
++            </div>
++            {user?.google_linked && (
++              <span className="active-pill">Linked</span>
++            )}
++          </div>
++
++          {!user?.google_linked && !user?.email_verified && (
++            <p className="auth-status-note">Verify your email before linking Google.</p>
++          )}
++          {!user?.google_linked && user?.email_verified && (
++            <div className="mt-4 max-w-lg">
++              {googleLinkError && (
++                <div className="auth-alert error-alert" role="alert">
++                  <span>{googleLinkError}</span>
++                </div>
++              )}
++              <Input
++                id="google-link-password"
++                label="Current Password (required to link)"
++                type="password"
++                autoComplete="current-password"
++                value={googleLinkPassword}
++                onChange={(e) => setGoogleLinkPassword(e.target.value)}
++              />
++              <GoogleSignInButton
++                text="Continue with Google"
++                autoRedirect={false}
++                onSuccess={handleGoogleLink}
++              />
++            </div>
++          )}
++        </Card>
++
+         {/* Two-Factor Authentication Card */}
+         <Card className="settings-panel-card mt-6">
+           <div className="flex justify-between items-center">
+diff --git a/frontend/src/pages/auth/LoginPage.jsx b/frontend/src/pages/auth/LoginPage.jsx
+index 9ebaddc903dd7bf4ff92df727c6316b56568763d..6103e4ddf1ce51ae298b454871faab2213f81457 100644
+--- a/frontend/src/pages/auth/LoginPage.jsx
++++ b/frontend/src/pages/auth/LoginPage.jsx
+@@ -1,11 +1,12 @@
+ import React, { useState } from 'react';
+-import { Link, useNavigate } from 'react-router-dom';
++import { Link, useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../context/AuthContext';
+ import { useToast } from '../../context/ToastContext';
+ import { Button } from '../../components/common/Button';
+ import { Input } from '../../components/common/Input';
+ import { Logo } from '../../components/common/Logo';
+ import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
++import { MobileOtpLogin } from '../../components/common/MobileOtpLogin';
+ 
+ export const LoginPage = () => {
+   const [email, setEmail] = useState('');
+@@ -13,9 +14,12 @@ export const LoginPage = () => {
+   const [error, setError] = useState('');
+   const [loading, setLoading] = useState(false);
+ 
+-  const { login } = useAuth();
++  const { login, loginWithGoogle } = useAuth();
+   const { showToast } = useToast();
+   const navigate = useNavigate();
++  const { state } = useLocation();
++  const from = state?.from;
++  const next = typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app';
+ 
+   const handleSubmit = async (e) => {
+     e.preventDefault();
+@@ -30,7 +34,7 @@ export const LoginPage = () => {
+       setLoading(true);
+       await login({ email, password });
+       showToast('Successfully signed in.', 'success');
+-      navigate('/app');
++      navigate(next, { replace: true });
+     } catch (err) {
+       setError(err.message || 'Login failed.');
+     } finally {
+@@ -95,11 +99,20 @@ export const LoginPage = () => {
+         <span>OR</span>
+       </div>
+ 
+-      <GoogleSignInButton text="Sign In with Google" />
++      <GoogleSignInButton
++        text="Continue with Google"
++        onSuccess={async (credential) => {
++          await loginWithGoogle(credential);
++          showToast('Signed in with Google.', 'success');
++          navigate(next, { replace: true });
++        }}
++      />
++
++      <MobileOtpLogin onAuthenticated={() => navigate(next, { replace: true })} />
+ 
+       <div className="auth-box-footer">
+         <span>Need an account? </span>
+-        <Link to="/auth/signup" className="auth-action-link">
++        <Link to="/auth/signup" state={from ? { from } : undefined} className="auth-action-link">
+           Create one now
+         </Link>
+       </div>
+diff --git a/frontend/src/pages/auth/LoginRootPage.jsx b/frontend/src/pages/auth/LoginRootPage.jsx
+index 4c9378706f4569848cb6108a753634c121148e5f..b35e1a9f781b29d27e8ccdb672ee8d0184751995 100644
+--- a/frontend/src/pages/auth/LoginRootPage.jsx
++++ b/frontend/src/pages/auth/LoginRootPage.jsx
+@@ -6,6 +6,7 @@ import { Button } from '../../components/common/Button';
+ import { Input } from '../../components/common/Input';
+ import { Logo } from '../../components/common/Logo';
+ import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
++import { MobileOtpLogin } from '../../components/common/MobileOtpLogin';
+ import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
+ 
+ export const LoginRootPage = () => {
+@@ -121,9 +122,11 @@ export const LoginRootPage = () => {
+               navigate(next, { replace: true });
+             }} />
+ 
++            <MobileOtpLogin onAuthenticated={() => navigate(next, { replace: true })} />
++
+             <div className="auth-card-footer">
+               <span>Don't have an account? </span>
+-              <Link to="/auth/signup" className="auth-action-link">
++              <Link to="/auth/signup" state={from ? { from } : undefined} className="auth-action-link">
+                 Create free account
+               </Link>
+             </div>
+diff --git a/frontend/src/pages/auth/OnboardingPage.jsx b/frontend/src/pages/auth/OnboardingPage.jsx
+index 031b442fb51745459385e88e421fa6401e68516f..7020bda1a4b521f974cf0c7f63f0b3accef370c8 100644
+--- a/frontend/src/pages/auth/OnboardingPage.jsx
++++ b/frontend/src/pages/auth/OnboardingPage.jsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useState } from 'react';
+-import { useNavigate } from 'react-router-dom';
++import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../context/AuthContext';
+ import { useToast } from '../../context/ToastContext';
+ import { Button } from '../../components/common/Button';
+@@ -18,6 +18,8 @@ export const OnboardingPage = () => {
+   const { user, setUser } = useAuth();
+   const { showToast } = useToast();
+   const navigate = useNavigate();
++  const from = useLocation().state?.from;
++  const next = typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app';
+ 
+   useEffect(() => { Promise.all([catalogApi.models(), catalogApi.archetypes()]).then(([modelList, archetypeList]) => {
+     setModels(modelList); setArchetypes(archetypeList);
+@@ -41,7 +43,7 @@ export const OnboardingPage = () => {
+     setSaving(true);
+     try {
+       const updated = await userApi.completeOnboarding({ occupation: selectedRole, models: favoriteModels, archetype: favoriteArchetype });
+-      setUser(updated); showToast('Preferences saved.', 'success'); navigate('/app');
++      setUser(updated); showToast('Preferences saved.', 'success'); navigate(next, { replace: true });
+     } catch (err) { showToast(err.message, 'error'); }
+     finally { setSaving(false); }
+   };
+diff --git a/frontend/src/pages/auth/SignupPage.jsx b/frontend/src/pages/auth/SignupPage.jsx
+index c8965ae8b24e28660662741f117f6e524fdf676f..71ad0bd8670008960fab36e56b82592157c29ace 100644
+--- a/frontend/src/pages/auth/SignupPage.jsx
++++ b/frontend/src/pages/auth/SignupPage.jsx
+@@ -1,5 +1,5 @@
+ import React, { useState } from 'react';
+-import { Link, useNavigate } from 'react-router-dom';
++import { Link, useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../context/AuthContext';
+ import { useToast } from '../../context/ToastContext';
+ import { Button } from '../../components/common/Button';
+@@ -16,9 +16,12 @@ export const SignupPage = () => {
+   const [error, setError] = useState('');
+   const [loading, setLoading] = useState(false);
+ 
+-  const { signup } = useAuth();
++  const { signup, loginWithGoogle } = useAuth();
+   const { showToast } = useToast();
+   const navigate = useNavigate();
++  const { state } = useLocation();
++  const from = state?.from;
++  const next = typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app';
+ 
+   const handleSignup = async (e) => {
+     e.preventDefault();
+@@ -53,7 +56,7 @@ export const SignupPage = () => {
+       setLoading(true);
+       await signup({ name, email, password });
+       showToast('Check your email for the verification code.', 'success');
+-      navigate('/auth/verify-email', { replace: true });
++      navigate('/auth/verify-email', { replace: true, state: from ? { from } : undefined });
+     } catch (err) {
+       setError(err.message || 'Signup failed.');
+     } finally {
+@@ -143,11 +146,22 @@ export const SignupPage = () => {
+         <span>OR</span>
+       </div>
+ 
+-      <GoogleSignInButton text="Sign Up with Google" />
++      <GoogleSignInButton
++        text="Continue with Google"
++        onSuccess={async (credential) => {
++          await loginWithGoogle(credential);
++          showToast('Signed in with Google.', 'success');
++          navigate(next, { replace: true });
++        }}
++      />
++
++      <p className="auth-status-note">
++        You can link a mobile number for OTP login in Security Settings after verifying your email.
++      </p>
+ 
+       <div className="auth-box-footer">
+         <span>Already have an account? </span>
+-        <Link to="/auth/login" className="auth-action-link">
++        <Link to="/auth/login" state={from ? { from } : undefined} className="auth-action-link">
+           Sign In
+         </Link>
+       </div>
+diff --git a/frontend/src/pages/auth/VerifyEmailPage.jsx b/frontend/src/pages/auth/VerifyEmailPage.jsx
+index 672f589ffeac7ebbd4d516c929dfe0b207b13ffe..c942d7c6715c26fccff5d6ffffc016ba46746447 100644
+--- a/frontend/src/pages/auth/VerifyEmailPage.jsx
++++ b/frontend/src/pages/auth/VerifyEmailPage.jsx
+@@ -31,7 +31,15 @@ export const VerifyEmailPage = () => {
+       }
+       setUser(current => current && { ...current, email_verified: true });
+       showToast('Email verified successfully.', 'success');
+-      navigate(state?.fromArena || user?.onboarding_completed ? '/app/arena' : '/onboarding', { replace: true });
++      const safeFrom =
++        typeof state?.from === 'string' && /^\/app(?:[/?#]|$)/.test(state.from) && !state.from.includes('\\')
++          ? state.from
++          : null;
++      if (state?.fromArena || user?.onboarding_completed) {
++        navigate(safeFrom || '/app/arena', { replace: true });
++      } else {
++        navigate('/onboarding', { replace: true, state: { from: safeFrom } });
++      }
+     } catch (err) {
+       setError(err.message);
+     } finally {
+@@ -101,7 +109,7 @@ export const VerifyEmailPage = () => {
+       </div>
+ 
+       <div className="auth-box-footer text-center">
+-        <Link to="/auth/login" className="back-link">
++        <Link to="/auth/login" state={state} className="back-link">
+           ← Back to Sign In
+         </Link>
+       </div>
+diff --git a/frontend/src/services/api.js b/frontend/src/services/api.js
+index 77aa2760e354805ff1dbdc2821063d8bd0030de9..ff36c88843db01e61b4e4ecbbe23cb4f70603951 100644
+--- a/frontend/src/services/api.js
++++ b/frontend/src/services/api.js
+@@ -3,8 +3,14 @@ import { apiBaseUrl, apiRequest } from './apiClient'
+ const json = (method, body) => ({ method, body: JSON.stringify(body) })
+ 
+ export const authApi = {
++  config: () => apiRequest('/api/auth/config'),
+   login: (data) => apiRequest('/api/auth/login', json('POST', data)),
+   googleLogin: (credential) => apiRequest('/api/auth/google', json('POST', { credential })),
++  googleLink: (credential, password) => apiRequest('/api/auth/google/link', json('POST', { credential, password })),
++  mobileLoginSend: (country_code, number) => apiRequest('/api/auth/mobile/login/send', json('POST', { country_code, number })),
++  mobileLoginVerify: (country_code, number, code) => apiRequest('/api/auth/mobile/login/verify', json('POST', { country_code, number, code })),
++  mobileLinkSend: (payload) => apiRequest('/api/auth/mobile/link/send', json('POST', payload)),
++  mobileLinkVerify: (country_code, number, code) => apiRequest('/api/auth/mobile/link/verify', json('POST', { country_code, number, code })),
+   register: (data) => apiRequest('/api/auth/register', json('POST', data)),
+   me: () => apiRequest('/api/users/me/profile'),
+   logout: () => apiRequest('/api/auth/logout', json('POST', {})),
+diff --git a/frontend/src/services/apiClient.js b/frontend/src/services/apiClient.js
+index 9291186fadacd0ba431d39854fc460aaf5e855ee..e4944df7c69d7bc6e3a303e6d879665e8c42dcde 100644
+--- a/frontend/src/services/apiClient.js
++++ b/frontend/src/services/apiClient.js
+@@ -33,7 +33,7 @@ export async function apiRequest(path, options = {}) {
+       }
+     }
+     let response = await fetch(url, requestOptions)
+-    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|logout|refresh)(?:\?|$)/.test(path)
++    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|google|mobile\/login\/(?:send|verify)|logout|refresh)(?:\?|$)/.test(path)
+     if (response.status === 401 && !isSessionEndpoint) {
+       refreshInFlight ||= fetch(`${API_BASE_URL}/api/auth/refresh`, {
+         method: 'POST', credentials: 'include', signal: controller.signal,
+diff --git a/frontend/src/styles/auth.css b/frontend/src/styles/auth.css
+index f4bd4a41d6b5b30bb2a62e7ebf8d29ea45afd740..d03b18af84efdbba38525837bd708fbdbcabd04b 100644
+--- a/frontend/src/styles/auth.css
++++ b/frontend/src/styles/auth.css
+@@ -570,3 +570,142 @@
+     padding: 1.25rem;
+   }
+ }
++
++/* Mobile OTP & Auth Status Controls */
++.auth-status-note {
++  margin-top: 0.5rem;
++  font-size: 0.8rem;
++  line-height: 1.45;
++  color: var(--text-secondary, #9BAEC7);
++}
++
++.mobile-otp-trigger {
++  margin-top: 0.65rem;
++}
++
++.mobile-auth-btn {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  width: 100%;
++  min-height: 44px;
++  border-radius: 8px;
++  background: transparent;
++  border: 1px solid var(--border, #203954);
++  color: var(--text-primary, #F5F8FF);
++  font-size: 0.875rem;
++  font-weight: 500;
++  cursor: pointer;
++  transition: background-color 0.2s ease, border-color 0.2s ease;
++}
++
++.mobile-auth-btn:hover:not(:disabled) {
++  background: var(--bg-elevated, #132B48);
++  border-color: var(--accent-primary, #00D9FF);
++}
++
++.mobile-auth-btn:disabled {
++  opacity: 0.55;
++  cursor: not-allowed;
++}
++
++.mobile-otp-panel {
++  margin-top: 0.75rem;
++  padding: 1rem;
++  border-radius: 10px;
++  border: 1px solid var(--border, #203954);
++  background: rgba(9, 23, 43, 0.72);
++}
++
++.mobile-otp-header,
++.mobile-edit-row,
++.mobile-resend-row {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 0.75rem;
++  flex-wrap: wrap;
++}
++
++.mobile-otp-title {
++  margin: 0;
++  font-size: 0.95rem;
++  font-weight: 600;
++}
++
++.mobile-otp-form {
++  display: flex;
++  flex-direction: column;
++  gap: 0.85rem;
++  margin-top: 0.75rem;
++}
++
++.mobile-number-grid {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  gap: 0.75rem;
++}
++
++.mobile-cc-field {
++  display: flex;
++  flex-direction: column;
++  gap: 0.35rem;
++}
++
++.mobile-cc-field .field-label {
++  font-size: 0.85rem;
++  font-weight: 500;
++  color: var(--text-secondary, #9BAEC7);
++}
++
++.mobile-select {
++  width: 100%;
++  min-height: 44px;
++  padding: 0 0.75rem;
++  border-radius: 8px;
++  border: 1px solid var(--border, #203954);
++  background: var(--bg-card, #0E213A);
++  color: var(--text-primary, #F5F8FF);
++  font-size: 0.9rem;
++}
++
++.mobile-otp-form .form-field {
++  min-width: 0;
++  margin-bottom: 0;
++}
++
++.mobile-otp-form input {
++  font-size: 1rem;
++  width: 100%;
++  min-height: 44px;
++}
++
++.mobile-target-hint {
++  font-size: 0.82rem;
++  color: var(--text-secondary, #9BAEC7);
++}
++
++.text-link-button {
++  background: none;
++  border: none;
++  padding: 0;
++  color: var(--accent-primary, #00D9FF);
++  font-size: 0.82rem;
++  font-weight: 500;
++  cursor: pointer;
++}
++
++.text-link-button:hover:not(:disabled) {
++  text-decoration: underline;
++}
++
++.text-link-button:disabled {
++  opacity: 0.55;
++  cursor: not-allowed;
++}
++
++.google-auth-wrapper .gis-rendered-container {
++  display: flex;
++  justify-content: center;
++  min-height: 44px;
++}
