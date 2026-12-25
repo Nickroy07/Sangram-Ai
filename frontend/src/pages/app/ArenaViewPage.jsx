@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { battlesApi, savedApi, subscribeBattle } from '../../services/api'
+import { useToast } from '../../context/ToastContext'
+import { Button } from '../../components/common/Button'
+import { StudioIcon } from '../../components/ArenaStudio'
+
+export const ArenaViewPage = () => {
+  const { id } = useParams()
+  const { showToast } = useToast()
+  const [battle, setBattle] = useState(null)
+  const [error, setError] = useState('')
+  const [liveRound, setLiveRound] = useState(1)
+  const [selectedRound, setSelectedRound] = useState(null)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    setError('')
+    setBattle(null)
+    setLiveRound(1)
+    setSelectedRound(null)
+    setSaved(false)
+    let closeStream = () => {}
+    const load = async () => {
+      try {
+        const initial = await battlesApi.get(id)
+        if (!active) return
+        setBattle({ ...initial, messages: [], roundSummaries: [] })
+        if (initial.status === 'failed') { setError(initial.finalAnswer || 'The battle failed.'); return }
+        if (initial.status === 'completed') { setBattle(initial); return }
+        let currentRound = 1
+        closeStream = subscribeBattle(id, (type, data) => {
+          if (!active) return
+          if (type === 'battle.stage') { currentRound = data.round; setLiveRound(data.round); return }
+          if (type === 'battle.message.start') {
+            const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
+            setBattle((value) => ({ ...value, messages: [...value.messages, {
+              id: data.messageId, round: currentRound, stageKey: '', stageLabel: data.stageLabel,
+              speaker: data.speaker, modelId: data.modelId, modelName: fighter?.name || data.modelId,
+              provider: fighter?.provider || '', modelLabel: fighter?.modelLabel || '', text: '', challenges: null,
+            }] }))
+            return
+          }
+          if (type === 'battle.message.chunk') {
+            setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, text: message.text + data.delta } : message) }))
+            return
+          }
+          if (type === 'battle.message.done') {
+            setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, challenges: data.challenges, contention: data.contention, converging: data.converging } : message) }))
+            return
+          }
+          if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
+          if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
+          if (type === 'battle.error') { setError(data.message || 'The battle failed.'); closeStream(); return }
+          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); closeStream() }
+        }, (err) => { if (active) setError(err.message) })
+      } catch (err) { if (active) setError(err.message) }
+    }
+    load()
+    return () => { active = false; closeStream() }
+  }, [id])
+
+  const saveToLibrary = async () => {
+    if (saving || !battle?.finalAnswer) return
+    try {
+      setSaving(true)
+      await savedApi.save({
+        battleId: battle.id, question: battle.question, finalAnswer: battle.finalAnswer,
+        fighters: battle.fighters.map((fighter) => fighter.modelId)
+      })
+      setSaved(true)
+      showToast('Saved to your account.', 'success')
+    } catch (err) { showToast(err.message, 'error') } finally { setSaving(false) }
+  }
+
+  if (error) return <div className="arena-loading-screen py-16 text-center">
+    <p className="auth-alert error-alert" role="alert">{error}</p>
+    <Link to="/app/arena" className="studio-primary">Start another debate</Link>
+  </div>
+  if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
+
+  const running = battle.status !== 'completed'
+  const round = selectedRound ?? liveRound
+  const visibleMessages = battle.messages.filter((message) => message.round === round)
+  const copyAnswer = async () => {
+    try {
+      await navigator.clipboard.writeText(battle.finalAnswer)
+      showToast('Synthesis copied.', 'success')
+    } catch {
+      showToast('Could not copy the synthesis.', 'error')
+    }
+  }
+
+  return <div className="war-room-view studio-battle">
+    <div className="war-room-header-bar">
+      <div className="header-bar-left">
+        <div className="status-indicator-pill" role="status" data-running={running}>
+          <span className="live-dot" aria-hidden="true" /><span>{running ? 'In progress' : 'Complete'}</span>
+        </div>
+        <h1 className="war-room-heading">{battle.question}</h1>
+      </div>
+      <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
+    </div>
+    {!running && <section className="synthesis-column mt-6" style={{maxWidth: "76ch", marginInline: "auto"}} aria-labelledby="studio-synthesis-title">
+        <div className="synthesis-verdict-card">
+          <div className="verdict-card-top"><span className="verdict-tag">Sangram AI · Edited by {battle.fighters[0]?.name || "the first participant"}</span></div>
+          <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
+          <div className="verdict-text-box"><p>{battle.finalAnswer || 'No recommendation was returned.'}</p></div>
+          {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
+          <div className="verdict-actions-row">
+            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
+            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
+          </div>
+        </div>
+      </section>}
+    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
+      <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
+    <div className="studio-round-toolbar">
+      <nav className="stage-nav-pillbox" aria-label="Debate rounds">
+        {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
+          <button key={label} type="button" aria-pressed={round === index + 1} data-live={running && liveRound === index + 1} className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setSelectedRound(index + 1)}>
+            {index + 1}. {label}
+          </button>
+        ))}
+      </nav>
+      {running && <div className="studio-live-controls">
+        <span role="status">Live: round {liveRound}</span>
+        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound((previous) => previous === null ? liveRound : null)}>
+          <span aria-hidden="true" /> Follow live
+        </button>
+      </div>}
+    </div>
+      <section className="debate-stream-column" aria-labelledby="studio-round-title">
+        <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+        <div className="debate-rounds-stack">
+          {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
+          {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
+            <div className="round-box-header"><div className="speaker-identity">
+              <span className="speaker-name">{message.modelName}</span>
+              <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
+            </div></div>
+            <p className="round-speech-text">{message.text || 'Waiting for response…'}</p>
+            {message.challenges && <p className="text-muted">Responding to: {message.challenges}</p>}
+          </article>)}
+        </div>
+      </section>
+    </details>
+  </div>
+}

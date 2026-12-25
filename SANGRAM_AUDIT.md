@@ -1,0 +1,294 @@
+# Sangram AI • launch decision • 12 December 2026
+
+**Hold unrestricted launch.** Aim for a capped free beta on 1 January 2027. If the gates below fail, publish only a clearly marked example and waiting list. Paid access and public sharing stay off. The primary investment should be proving that independent reasoning changes a decision for the better.
+
+## Evidence and boundaries
+
+Baseline [main at 712440a](https://github.com/Nickroy07/Sangram-Ai/tree/712440a54773a831a5136a9aab168351086721b3). Recursive directory inventory, 211 paths. Retrieved 203 text files, classified eight binary assets by path only. Automated JSON parsing and relative JS/JSX from-import resolution found no failures. Targeted source tracing below, not a line-by-line certification. Local process startup failed, so no production build, pytest, database upgrade, browser, accessibility, load, live provider, mail or infrastructure result is asserted. The checked boxes in the deployment guide are not test evidence. No active security testing. Paths below omit backend/app and frontend/src where clear. Priorities are release decisions. P0 blocks exposure of that capability, P1 required for beta, P2 next iteration, P3 expansion.
+
+## What actually runs
+
+React/Vite main → App routes → AuthContext and layouts → pages → services/api.js and apiClient.js → FastAPI main and v1 routers → dependency-injected services → SQLAlchemy async sessions → PostgreSQL. The ORM under proposals/entities.py is used at runtime alongside db/auth_models.py. Alembic has a domain migration and an email-change migration. The mock and legacy studio files are not evidence that the routed Arena uses fake AI.
+
+Registration sets cookies before verification. Email verification, Google sign-in, password recovery, token rotation, session revocation and account deletion have backend paths. Onboarding persists profile defaults. Dashboard requests recent battles and saved answers. ArenaNewPage loads catalog and perspectives, submits a pair and navigates to ArenaViewPage. BattleService checks configuration, commits a pending row and schedules an in-process coroutine. Four rounds × two sequential completions plus one synthesis means nine logical calls before fallbacks. A stream polls persisted rows and slices complete messages. Reopening a completed battle reads its snapshot. Saving makes a separate copy. History and saved answers have different lifetimes.
+
+## Gap register
+
+|Area and module|Current condition and consequence|Missing elements|Priority|Recommended solution|Verification required|
+|---|---|---|---|---|---|
+|Independence · services/battle_service.py 77–117|History changes inside the speaker loop. B sees A before answering. Order affects the apparent consensus.|Blind openings and equal context|P0|Freeze prior rounds, run both calls concurrently, persist in slot order after both settle.|Record both inputs with test doubles, reverse latency and swap slots. Neither opening contains the other.|
+|Judgment · same file 98–140|Convergence is inferred from round number. A challenge quotes the last message, potentially the same speaker. A edits only final positions.|Claim-level evidence, calibrated uncertainty|P0|Remove inferred judgments, link opponent IDs and evaluate anonymous arguments against the question before synthesis.|Use conflicting premises, planted errors and unanswerable questions. Verify retained dissent and no invented certainty.|
+|Spending · api/v1/battles.py, services/usage_service.py 44–90|Creation skips quota reservation. Monthly usage loads surviving rows. Settlement is empty. Cost can exceed the displayed allowance.|Durable admission and accounting|P0|Check verified status and budget in one transaction, reserve per run and settle actual provider attempts independently of history deletion.|Race requests for the final credit. Admit one. Delete the history and verify unchanged charges.|
+|Recovery · battle_service.py 53, 207|Process loss strands work. Cancel sets failed while the executor can still complete.|Durable jobs, cancellation state|P0|Postgres jobs with leases, checkpoints and conditional terminal writes. Stop dispatch on cancel.|Restart after every stage, cancel during synthesis and verify no late overwrite or duplicate settlement.|
+|Session privacy · apiClient.js, api.js 57–64, api/deps.py|Browser persists bearer tokens and appends them to SSE URLs despite HttpOnly cookies. URLs can enter logs.|One browser session path|P0|Use credentialed cookies, remove query authentication, clear legacy storage, validate mutation origins and CSRF controls. Preserve explicit nonbrowser header support.|Inspect browser storage and sanitized proxy records through login, refresh, reconnect and logout. Test allowed and denied origins.|
+|Error privacy · model_gateway.py 117–204, battles.py 88|Upstream text reaches logs, failed final answers and stream errors. Support cannot safely distinguish output from failure.|Safe error contract|P0|Return stable codes, retryability and request ID. Separate error fields from answer content and redact logs.|Inject synthetic sentinel errors and assert no sentinel in client, history or logs.|
+|Providers · api/v1/models.py, services/model_gateway.py|Six hardcoded model aliases plus routing overrides. Key presence drives availability. Gemini can substitute a different model.|Effective model identity and health|P0|Resolve a single versioned catalog for selection and execution. Disable unverified combinations. Require consent for substitutions.|Test no keys, invalid model, quota exhaustion and two real credentialed providers. Compare displayed and actual IDs.|
+|Billing · billing_service.py 74–99,123, api/v1/billing.py|Checkout unavailable. Webhook returns success without processing. Local cancellation does not establish external cancellation.|Payment reconciliation|P0 paid|Disable payment ingress and paid routes until verified event storage, idempotency, refunds and entitlement sync exist.|Sandbox purchase, duplicate event, cancellation, failed renewal and refund reconcile against provider.|
+|Idempotency · alembic/versions, battle_service.py 37|Read before insert alone cannot serialize duplicate requests.|Owner-scoped unique operation key|P1|Backfill and deduplicate first. Enforce unique user and client ID and compare payload hash on reuse.|Two simultaneous retries yield one run. Changed payload returns conflict.|
+|Stream · battle_stream_service.py, ArenaViewPage.jsx|Each subscriber reloads messages and summaries every 350 ms. Chunks follow full replies. No SSE id emitted. Disconnect closes UI.|Replay, bounded reads and recovery|P1|Persist ordered events and cursor, send heartbeats, reconnect with backoff and reconcile a final snapshot.|Disconnect mid-round, resume exactly once. Compare query rate with 100 subscribers.|
+|Accounts · auth.py, SecuritySettings.jsx 125, user_service.py|Only the first session appears. Password-confirmed deletion needs a path for federated identities.|All devices, revoke and reauthentication UI|P1|List current device and others. Wire revoke, export and confirmed deletion. Add Google reauthentication.|Two browsers, session revocation, reset, federated deletion and cross-user isolation.|
+|Onboarding · OnboardingPage, ArenaNewPage|Requires a pair, yet composer picks available catalog order. A new account can get stuck with fewer than two choices.|Skip and meaningful defaults|P1|Allow deferral. Prefer explicit selection then valid saved defaults. Explain losses of availability.|Run with 0, 1 and 3 available models. Reopen with reversed preferences.|
+|Home and dashboard · HomePage, DashboardHome|Catalog and plans coupled on home. Returning users must interpret battle terminology.|Independent loading and immediate example|P1|Keep question and CTA usable on plan failure. Show labeled sample of one changed conclusion, recent questions and remaining allowance.|Fail plans alone. First-time visitor can describe result and start a question.|
+|Answer · ArenaViewPage|Transcript precedes recommendation in DOM. Plain paragraph, save and copy, no linked follow-up or answer feedback.|Answer-first reading and recovery|P1|Lead with recommendation, decisive trade-off and uncertainty. Collapse rounds. Preserve draft on failure. Add safe Markdown, code copy, retry and feedback.|Read at 360px and 200% zoom, copy a code block, retry without double charge, restore saved answer.|
+|History · HistoryPage, api.js, saved_service.py|Search filters first 50 records. Saved payload supplied by client. Separate copies complicate erasure.|Full search, provenance and deletion scope|P1|Owner-filtered cursor search. Derive saved snapshot from owned result, explain whether deleting removes copies.|Find item 51, test two users and confirm both deletion choices.|
+|Trust · PrivacyPage, TermsPage, CookiePolicyPage, PreferencesSettings|Browser preferences and backend persistence must agree. Policies alone cannot enforce retention.|Retention schedule, recipients and support process|P1|Explain provider transfer before submit, retention, deletion and backups. Verify settings take effect. Review policies for actual markets with counsel.|Trace a test account through export, deletion, expiry and support response.|
+|Mobile and motion · StudioHeroMotion, styles/studio.css, Modal, layouts|Reduced-motion and responsive rules exist. Actual touch, focus and screen reader behavior unverified.|Device acceptance suite|P1|Use a single column, bottom model sheet, visible stop action, restored focus, polite stage announcements and static motion alternative.|320, 390, 768, 1024 and 1440px, virtual keyboard, keyboard-only and reduced motion. No clipped controls or focus loss.|
+|Operations · main.py, core/middleware, health.py|Request IDs, headers and DB readiness exist. They do not establish worker or model availability.|Alerts and incident controls|P1|Track queue age, stage latency, failed runs, first progress, spend, pool pressure and disconnects without prompts. Add provider kill switches.|Simulate worker outage and budget threshold. On-call receives actionable alert.|
+|Delivery · Dockerfile, docker-compose, .smoke, package.json, deployment guide|Lint runs Vite build. No tracked CI workflow. Gemini tests mock SDK. Guide uses HEAD against GET probes.|Repeatable release proof|P1|CI with lockfile install, real lint, build, pytest, temporary Postgres, migrations, browser journey and GET smoke checks.|Publish clean run, staged rollback and restore evidence against release SHA.|
+|Performance · App.jsx, usage_service, media|Eager page imports, full monthly row scans and hero media compete for resources.|Measured budgets|P2|Lazy-load secondary routes, aggregate in SQL, retain poster until visible. Measure initial JS, LCP and DB query plans.|Compare cold mobile traces and large-account p95 before and after.|
+|Continuity · schemas/battle, entities|A battle is a standalone question. Retry creates another run.|Thread and version links|P2|Persist conversation, parent turn and generation revision. Allow follow-up with explicit context.|Reopen and branch a prior answer without changing the original.|
+|Sharing · api/deps.py, shares.py|Dependency explicitly raises 501.|Revocable sanitized snapshots|P2|Keep hidden until preview, expiry, revocation and deletion exist.|Revoke and verify anonymous access ends.|
+|Expansion · BattleFighter, entities|Two fixed slots throughout.|Variable-size panels|P3|Add participants table behind existing pair contract only after value per cost is demonstrated.|Compare two versus three on blinded quality, latency and cost.|
+
+## Product direction
+
+Use the existing logo and the line “Not Side by Side. Head to Head.” Immediately show one decision changing under challenge. Example, explicitly labeled as illustrative, “Should we launch Friday?” → “Only if rollback is rehearsed. Otherwise wait until Monday.” Expand “What changed?” to show that one argument assumed continuous weekend support. The valuable interaction is seeing which assumption changed the recommendation.
+
+Benchmark public behaviors, without inferring private architectures. [ChatGPT search](https://help.openai.com/en/articles/10056348) suggests consistent retrieval across devices. [Claude model changes](https://support.claude.com/en/articles/15363606) motivate transparent routing. [Perplexity](https://www.perplexity.ai/pro) makes claims inspectable through citations. [Poe](https://help.poe.com/hc/en-us/articles/19944206309524-Poe-FAQs) is a reference for multiple bots. Sangram should own the step from disagreement to one answer. No comparative speed or reliability measurements were made.
+
+Start with a question and a recommended pair. Show who receives data and the run allowance before submission. Preserve drafts through sign-in without placing private text in URLs. Animate only confirmed stage changes. Two independent progress indicators merge into a single recommendation, with a static equivalent. On mobile, show the answer before a collapsible audit trail. Ask “Did the challenge change your decision?” alongside a reason picker. Track first completed answer, saves, repeat use and failure by stage without collecting prompt text.
+
+## Engineering plan
+
+Keep FastAPI and PostgreSQL. Make POST /api/battles an admission transaction: validate verified owner, distinct available IDs, bounded input and context window, reserve budget, persist run and job, return existing battleId and streamUrl. A worker claims jobs and checkpoints attempts. Provider calls happen outside DB transactions. Use leases with fencing, a recovery sweeper and a separate terminal transition for cancellation. Never blindly replay an ambiguous paid request.
+
+Registry entries carry stable alias, provider, effective model, capability flags, context/output limits, price version and enabled status. Backend config references secret names only. Move existing HTTP-compatible, Anthropic and Gemini paths behind generate and optional stream methods. Return text, actual model, finish reason, provider request ID, token counts and timing. Record unknown usage as unknown. Use shared HTTP clients, per-provider concurrency and per-user rate limits. Start with a 30s attempt and 120s run budget, tune from data. Retry at most once on transient capacity errors within remaining budget, honor Retry-After with jitter. Never retry invalid requests or credentials. One surviving answer is explicitly partial and requires consent to continue. Never present it as a contest.
+
+Blind openings → symmetric critique of frozen prior evidence → revision → anonymized assessment of supported claims, assumptions, conflicts and unknowns → single structured recommendation. Treat all generated content as untrusted data. Only attach references from a real evidence record. Show qualitative uncertainty until calibrated. Disclose the editor if a participant synthesizes. Benchmark against the better single-model baseline on 50 representative prompts, randomized order and blinded reviewers. Measure preference, material errors, dissent retained, cost and latency. If extra rounds add no value, shorten them. Do not advertise superiority without evidence.
+
+Add jobs, attempts, ordered battle events, feedback and usage reservations. Unique keys on battle and sequence, run and stage and slot and attempt, user and client request. Index owner plus created time plus ID for history. Keep pricing and model snapshots immutable. Move error text out of final_answer. Preserve usage independently from user-facing records under a documented retention policy. Expand tables first, backfill in batches, verify counts and ownership, switch readers, remove obsolete columns in a later release.
+
+## Release calendar • IST • proposed gates
+
+- [x] Dec 12 — source inventory, journey trace, gap priorities and release decision.
+- [ ] Dec 13–15 — backend owner closes independent opening, session transport, safe errors and spending gates. Product owner freezes free pair-only scope.
+- [ ] Dec 16–18 — frontend owner ships answer-first narrow and wide flows, recovery, accessible controls and working account preferences. Operations provisions isolated staging, SMTP, two provider keys and hard spend caps.
+- [ ] Dec 19–21 — data owner upgrades a production-like copy. Worker restart, cancellation, duplicate admission and quota reconciliation pass. Run credentialed provider contract tests.
+  - [x] Dec 23 • PR #8 cancellation regression tests. From `backend`, `python -m pytest -q` passed 86 tests with 3 warnings. [Five worker cases](backend/tests/test_battle_cancellation.py) use SQLite and a fake provider. Cancellation before startup, during opening and during synthesis left 0, 2 and 9 request receipts respectively. A late error or stale worker cannot replace a cancelled result. Late cancellation preserves a completed answer.
+  - [ ] Verify on PostgreSQL with competing workers and test restart recovery. Already admitted calls can finish and stay charged. Cancellation uses the existing failed status with a cancellation message. Live staging and provider behavior remain unverified.
+- [ ] Dec 22–24 — AI owner runs blinded evaluation. Design validates real devices and motion. Product verifies policy wording and support ownership.
+  - [x] Dec 24 • Free signup and first debate. [API journey](backend/tests/test_free_beta_journey.py) passed with captured mail, SQLite and simulated OpenRouter responses. Unverified creation was blocked. Two independent openings fed the critique, both final positions reached one synthesis, and replay emitted one final event. A second account could not read the history or stream. Deletion retained one slot and nine request receipts.
+  - [x] Local checks on Dec 24 • `python -m pytest -q` passed 87 tests with 3 warnings. `npm run build` passed. A local jsdom smoke test connected the built UI to the in-process API and exercised signup, invalid code recovery, onboarding and a returning unverified user entering the arena. Both paths displayed the simulated verdict.
+  - [ ] Verify delivery, mobile autofill, streaming in a real browser and answer quality on authorized zero-cost staging. Simulated responses do not establish provider reliability or latency.
+- [ ] Dec 25–27 — QA runs at least 100 staged battles under a preapproved budget. Proposed targets ≥98% successful under normal provider conditions, p95 first status under 2s, p95 final under 90s. Zero cross-account reads, duplicate charges or stranded jobs. Test failures separately.
+- [ ] Dec 28–30 — release immutable frontend assets and API/worker images to staging. Exact CORS allowlist, TLS, unbuffered SSE, migration job, encrypted backups, point-in-time recovery and restore drill. Proposed RPO 15 minutes and RTO 60 minutes. Roll back application images against compatible schema.
+- [ ] Dec 31 — named release owner checks evidence, incident contacts and kill switches. Any open beta P0/P1 means example-only launch.
+- [ ] Jan 1 — enable a small invited cohort, observe cost, completion and errors before increasing access. Pause admission on isolation, billing or data loss issues. Never silently substitute demo data.
+
+External dependencies include provider credentials and quotas, mail sender and domain access, staging infrastructure, approved budget, retention decisions and operating support. Payments require separate commercial approval and sandbox reconciliation. No credentials belong in this report.
+
+## Inventory
+
+Text retrieval is not runtime validation. Binary entries marked asset.
+
+- `.gitignore`
+- `PRODUCTION_DEPLOYMENT_GUIDE.md`
+- `README.md`
+- `backend/.env.example`
+- `backend/Dockerfile`
+- `backend/Makefile`
+- `backend/README.md`
+- `backend/alembic.ini`
+- `backend/alembic/env.py`
+- `backend/alembic/script.py.mako`
+- `backend/alembic/versions/2026_10_23_1918-ea74b2adb24f_create_domain_tables.py`
+- `backend/alembic/versions/2026_10_23_2132-9a9e8f18628d_add_email_changes.py`
+- `backend/app/__init__.py`
+- `backend/app/api/__init__.py`
+- `backend/app/api/deps.py`
+- `backend/app/api/v1/__init__.py`
+- `backend/app/api/v1/auth.py`
+- `backend/app/api/v1/battles.py`
+- `backend/app/api/v1/billing.py`
+- `backend/app/api/v1/health.py`
+- `backend/app/api/v1/models.py`
+- `backend/app/api/v1/router.py`
+- `backend/app/api/v1/saved.py`
+- `backend/app/api/v1/shares.py`
+- `backend/app/api/v1/support.py`
+- `backend/app/api/v1/users.py`
+- `backend/app/core/__init__.py`
+- `backend/app/core/config.py`
+- `backend/app/core/errors.py`
+- `backend/app/core/logging.py`
+- `backend/app/core/middleware.py`
+- `backend/app/core/security.py`
+- `backend/app/db/__init__.py`
+- `backend/app/db/auth_models.py`
+- `backend/app/db/base.py`
+- `backend/app/db/seed.py`
+- `backend/app/db/session.py`
+- `backend/app/interfaces/__init__.py`
+- `backend/app/interfaces/auth.py`
+- `backend/app/interfaces/battles.py`
+- `backend/app/interfaces/billing.py`
+- `backend/app/interfaces/model_gateway.py`
+- `backend/app/main.py`
+- `backend/app/proposals/__init__.py`
+- `backend/app/proposals/entities.py`
+- `backend/app/schemas/__init__.py`
+- `backend/app/schemas/auth.py`
+- `backend/app/schemas/battle.py`
+- `backend/app/schemas/billing.py`
+- `backend/app/schemas/common.py`
+- `backend/app/schemas/model.py`
+- `backend/app/schemas/saved.py`
+- `backend/app/schemas/share.py`
+- `backend/app/schemas/support.py`
+- `backend/app/services/__init__.py`
+- `backend/app/services/auth_service.py`
+- `backend/app/services/battle_service.py`
+- `backend/app/services/battle_stream_service.py`
+- `backend/app/services/billing_service.py`
+- `backend/app/services/common.py`
+- `backend/app/services/email.py`
+- `backend/app/services/model_gateway.py`
+- `backend/app/services/saved_service.py`
+- `backend/app/services/usage_service.py`
+- `backend/app/services/user_service.py`
+- `backend/docker-compose.yml`
+- `backend/docs/API_CONVENTIONS.md`
+- `backend/docs/ARCHITECTURE.md`
+- `backend/docs/DEPLOYMENT.md`
+- `backend/docs/DEVELOPER_HANDOFF.md`
+- `backend/docs/DISCREPANCIES_AND_DECISIONS.md`
+- `backend/docs/LOCAL_SETUP.md`
+- `backend/docs/SHARED_INTERFACES.md`
+- `backend/docs/openapi.yaml`
+- `backend/pyproject.toml`
+- `backend/requirements.txt`
+- `backend/tests/__init__.py`
+- `backend/tests/conftest.py`
+- `backend/tests/test_auth.py`
+- `backend/tests/test_auth_flows.py`
+- `backend/tests/test_auth_google.py`
+- `backend/tests/test_config.py`
+- `backend/tests/test_cors.py`
+- `backend/tests/test_errors.py`
+- `backend/tests/test_gemini_integration.py`
+- `backend/tests/test_health.py`
+- `backend/tests/test_middleware.py`
+- `backend/tests/test_openapi.py`
+- `backend/tests/test_scaffold.py`
+- `backend/tests/test_support_and_billing.py`
+- `frontend/.env.example`
+- `frontend/.smoke/bootstrap-flow.cjs`
+- `frontend/.smoke/bootstrap.cjs`
+- `frontend/.smoke/entry.jsx`
+- `frontend/.smoke/flow.jsx`
+- `frontend/.smoke/motion.py`
+- `frontend/.smoke/studio.py`
+- `frontend/docs/BACKEND_CONTRACT.md`
+- `frontend/docs/CREDITS.md`
+- `frontend/docs/STUDIO_REDESIGN.md`
+- `frontend/index.html`
+- `frontend/metadata.json`
+- `frontend/neural-landing.html`
+- `frontend/package-lock.json`
+- `frontend/package.json`
+- `frontend/public/.htaccess`
+- `frontend/public/favicon.ico` • asset
+- `frontend/public/favicon.png` • asset
+- `frontend/public/favicon.svg`
+- `frontend/public/media/sangram-hero-motion.mp4` • asset
+- `frontend/public/media/sangram-hero-motion.webm` • asset
+- `frontend/public/media/sangram-hero-poster-small.webp` • asset
+- `frontend/public/media/sangram-hero-poster.webp` • asset
+- `frontend/public/neural-landing.html`
+- `frontend/public/robots.txt`
+- `frontend/public/sangram-logo.png` • asset
+- `frontend/public/sangram-official-logo.jpg` • asset
+- `frontend/public/sitemap.xml`
+- `frontend/src/App.css`
+- `frontend/src/App.jsx`
+- `frontend/src/components/ArchetypeCatalog.jsx`
+- `frontend/src/components/Arena.jsx`
+- `frontend/src/components/ArenaStudio.jsx`
+- `frontend/src/components/CompletedDebate.jsx`
+- `frontend/src/components/Config.jsx`
+- `frontend/src/components/ErrorStates.jsx`
+- `frontend/src/components/History.jsx`
+- `frontend/src/components/Icons.jsx`
+- `frontend/src/components/Landing.jsx`
+- `frontend/src/components/Navbar.jsx`
+- `frontend/src/components/Results.jsx`
+- `frontend/src/components/StudioHeroMotion.jsx`
+- `frontend/src/components/Timeline.jsx`
+- `frontend/src/components/common/Badge.jsx`
+- `frontend/src/components/common/Button.jsx`
+- `frontend/src/components/common/Card.jsx`
+- `frontend/src/components/common/EmptyState.jsx`
+- `frontend/src/components/common/GoogleSignInButton.jsx`
+- `frontend/src/components/common/Input.jsx`
+- `frontend/src/components/common/Logo.jsx`
+- `frontend/src/components/common/Modal.jsx`
+- `frontend/src/components/common/Skeleton.jsx`
+- `frontend/src/context/AuthContext.jsx`
+- `frontend/src/context/ToastContext.jsx`
+- `frontend/src/data/archetypes.js`
+- `frontend/src/data/faqs.js`
+- `frontend/src/data/mockBattles.js`
+- `frontend/src/data/mockInvoices.js`
+- `frontend/src/data/mockPlans.js`
+- `frontend/src/data/mockUser.js`
+- `frontend/src/data/models.js`
+- `frontend/src/layouts/AuthLayout.jsx`
+- `frontend/src/layouts/DashboardLayout.jsx`
+- `frontend/src/layouts/PublicLayout.jsx`
+- `frontend/src/main.jsx`
+- `frontend/src/pages/NotFoundPage.jsx`
+- `frontend/src/pages/app/AppModelsPage.jsx`
+- `frontend/src/pages/app/ArenaNewPage.jsx`
+- `frontend/src/pages/app/ArenaViewPage.jsx`
+- `frontend/src/pages/app/BillingInvoicesPage.jsx`
+- `frontend/src/pages/app/BillingManagePage.jsx`
+- `frontend/src/pages/app/BillingPage.jsx`
+- `frontend/src/pages/app/BillingUpgradePage.jsx`
+- `frontend/src/pages/app/DashboardHome.jsx`
+- `frontend/src/pages/app/HistoryPage.jsx`
+- `frontend/src/pages/app/PreferencesSettings.jsx`
+- `frontend/src/pages/app/ProfileSettings.jsx`
+- `frontend/src/pages/app/SavedAnswersPage.jsx`
+- `frontend/src/pages/app/SecuritySettings.jsx`
+- `frontend/src/pages/app/UsagePage.jsx`
+- `frontend/src/pages/app/WarRoomPage.jsx`
+- `frontend/src/pages/auth/ForgotPasswordPage.jsx`
+- `frontend/src/pages/auth/LoginPage.jsx`
+- `frontend/src/pages/auth/LoginRootPage.jsx`
+- `frontend/src/pages/auth/OnboardingPage.jsx`
+- `frontend/src/pages/auth/ResetPasswordPage.jsx`
+- `frontend/src/pages/auth/SignupPage.jsx`
+- `frontend/src/pages/auth/VerifyEmailPage.jsx`
+- `frontend/src/pages/checkout/CheckoutCancelledPage.jsx`
+- `frontend/src/pages/checkout/CheckoutFailedPage.jsx`
+- `frontend/src/pages/checkout/CheckoutPage.jsx`
+- `frontend/src/pages/checkout/CheckoutSuccessPage.jsx`
+- `frontend/src/pages/public/AboutPage.jsx`
+- `frontend/src/pages/public/ContactPage.jsx`
+- `frontend/src/pages/public/CookiePolicyPage.jsx`
+- `frontend/src/pages/public/FaqPage.jsx`
+- `frontend/src/pages/public/FeaturesPage.jsx`
+- `frontend/src/pages/public/HomePage.jsx`
+- `frontend/src/pages/public/HowItWorksPage.jsx`
+- `frontend/src/pages/public/ModelsPage.jsx`
+- `frontend/src/pages/public/PricingPage.jsx`
+- `frontend/src/pages/public/PrivacyPage.jsx`
+- `frontend/src/pages/public/RefundPolicyPage.jsx`
+- `frontend/src/pages/public/TermsPage.jsx`
+- `frontend/src/services/api.js`
+- `frontend/src/services/apiClient.js`
+- `frontend/src/services/battleService.js`
+- `frontend/src/services/historyStore.js`
+- `frontend/src/services/mock/mockAuthService.js`
+- `frontend/src/services/mock/mockBattleService.js`
+- `frontend/src/services/mock/mockBillingService.js`
+- `frontend/src/services/mock/mockModelsService.js`
+- `frontend/src/services/mock/mockSavedService.js`
+- `frontend/src/services/mock/mockUserService.js`
+- `frontend/src/services/shareLink.js`
+- `frontend/src/services/streamRunner.js`
+- `frontend/src/styles/auth.css`
+- `frontend/src/styles/dashboard.css`
+- `frontend/src/styles/global.css`
+- `frontend/src/styles/studio.css`
+- `frontend/vite.config.js`

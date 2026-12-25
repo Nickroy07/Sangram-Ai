@@ -1,0 +1,40 @@
+node_modules
+dist
+.env
+.DS_Store
+coverage
+
+frontend/node_modules
+frontend/dist
+frontend/.env
+
+# AI tool artifacts
+.aistudio/
+
+# generated smoke-test bundles
+frontend/.smoke/run.cjs
+frontend/.smoke/flow.cjs
+
+# Environment files containing secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+backend/*.db*
+*.db
+*.db-*
+*.sqlite*
+
+# Local binaries and tooling
+tools/
+*.exe
+*.log
