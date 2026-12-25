@@ -1,0 +1,171 @@
+.aw-shell.dashboard-shell, .aw-setup, .aw-wait {
+  --aw-bg:#141517; --aw-panel:#1e2023; --aw-line:#34373c; --aw-text:#f4f5f7;
+  --aw-muted:#a9afb9; --aw-mint:#72e6d4; --accent-primary:var(--aw-mint);
+  color:var(--aw-text); background:var(--aw-bg); min-height:100dvh;
+  font-family:Inter, "Segoe UI", Arial, sans-serif; color-scheme:dark;
+}
+.aw-shell.dashboard-shell { display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start }
+.aw-shell :is(.aw-side,.aw-top,.aw-workspace), .aw-setup { line-height:1.45; font-size:14px }
+:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) :is(button,select,input[type=radio]) { cursor:pointer; font:inherit }
+:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) button:disabled { cursor:not-allowed; opacity:.56 }
+:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) :is(button,a,input,select,textarea):focus-visible {
+  outline:2px solid var(--aw-mint); outline-offset:3px
+}
+:is(.aw-side,.aw-setup) .brand-logo-component { display:flex; align-items:center; gap:10px }
+:is(.aw-side,.aw-setup) .brand-wordmark { font:650 20px/1.2 "Segoe UI",sans-serif; color:white; letter-spacing:-.7px }
+:is(.aw-side,.aw-setup) .brand-accent { color:var(--aw-mint); margin-left:3px }
+:is(.aw-side,.aw-setup) .brand-logo-img,.aw-wave img { mix-blend-mode:screen }
+body:has(.aw-setup,.aw-shell) { background:#141517 }
+.aw-wait { display:grid; place-items:center }
+.aw-sr { position:absolute; height:1px; width:1px; padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
+.aw-side {
+  background:#101113; position:sticky; top:0; height:100dvh; display:flex; flex-direction:column;
+  padding:0 14px; border-right:1px solid #292b2e; min-width:0;
+}
+.aw-top,.aw-brand,.aw-account,.aw-new,.aw-side nav a,.aw-account a,.aw-actions,.aw-add,.aw-row,.aw-primary,.aw-setup-top {
+  display:flex; gap:10px; align-items:center;
+}
+.aw-brand { min-height:72px; padding:0 9px; justify-content:space-between }
+.aw-new { background:#202326; border:1px solid #3b4044; border-radius:12px; padding:11px 14px; margin:10px 2px 17px; font-weight:600 }
+.aw-new svg { color:var(--aw-mint) }
+.aw-scroll { flex:1; overflow:auto; padding:4px; scrollbar-width:thin }
+.aw-side nav a,.aw-account a { color:#c1c5cc; min-height:39px; border-radius:9px; padding:0 12px; gap:13px; margin-bottom:2px }
+.aw-side nav a.aw-current { background:#1b302e; color:var(--aw-mint); font-weight:600 }
+.aw-side :is(a,button):hover { color:white; background:#282b30 }
+.aw-public { display:block; padding:10px 12px; color:var(--aw-muted) }
+.aw-examples { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px }
+.aw-examples button { border:1px solid var(--aw-line); border-radius:20px; padding:6px 12px; color:var(--aw-mint) }
+.aw-examples button:hover { background:#282b30 }
+.aw-body > .local-demo-notice { margin:12px 16px 0 }
+.aw-recent { margin-top:22px; border-top:1px solid #292c30; padding:22px 10px 12px; color:var(--aw-muted) }
+.aw-recent h2 { margin:0 0 10px; text-transform:uppercase; letter-spacing:1.4px; font-weight:600; font-size:11px; color:#929aa6 }
+.aw-recent a { display:block; padding:9px 0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.aw-account { border-top:1px solid #292c30; min-height:68px; justify-content:space-between }
+.aw-account button,.aw-top button,.aw-brand button { display:grid; place-items:center; width:40px; height:40px; color:#c2c6cd; border-radius:9px }
+.aw-brand button,.aw-top button { display:none }
+.aw-body { min-width:0 }
+.aw-top { height:62px; border-bottom:1px solid #2a2c2f; padding:0 30px; gap:18px }
+.aw-top strong { font-size:16px; letter-spacing:-.3px; margin-right:auto }
+.aw-avatar { background:#35313f; color:#ddcbff; border:1px solid #504761; width:33px; height:33px; border-radius:50%; display:grid; place-items:center; font-weight:600 }
+.aw-beta,.aw-demo { font-size:12px; font-weight:500 }
+.aw-beta { display:flex; gap:7px; align-items:center; color:var(--aw-mint) }
+.aw-beta::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+.aw-demo { color:#c0c4cd; border:1px dashed #50545c; border-radius:6px; padding:4px 8px }
+.aw-main { min-width:0; padding:clamp(16px,3vw,40px) }
+.aw-main:has(>.aw-workspace) { min-height:calc(100dvh - 62px); display:grid; place-items:center; padding:32px 24px }
+.aw-workspace { width:min(100%,780px); min-width:0; margin:auto; text-align:center; color:var(--aw-muted) }
+.aw-workspace header { margin-bottom:28px }
+.aw-wave { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 14px }
+.aw-wave img { order:1; mask-image:radial-gradient(circle, #000 54%, transparent 73%) }
+.aw-wave svg { width:108px; stroke:#55dfce; stroke-width:.85 }
+.aw-wave svg+svg { order:2; transform:scaleX(-1); stroke:#b89dfc }
+.aw-workspace h1,.aw-setup h1 { color:var(--aw-text); font:600 clamp(30px,3vw,42px)/1.16 "Segoe UI",sans-serif; letter-spacing:-.045em; margin:0 0 10px }
+.aw-workspace header p { font-size:16px }
+.aw-workspace fieldset,.aw-setup fieldset { min-width:0; border:0 }
+.aw-workspace .aw-composer,.aw-setup form {
+  background:var(--aw-panel); border:1px solid #404349; border-radius:24px;
+  box-shadow:0 16px 44px #0002; padding:22px; text-align:left; color:var(--aw-text)
+}
+.aw-question { padding:0 4px 15px; border-bottom:1px solid var(--aw-line) }
+.aw-question textarea {
+  display:block; width:100%; font-size:19px; font-weight:450; line-height:1.45; border:0;
+  padding:3px; background:transparent; resize:vertical; min-height:72px; border-radius:5px; color:var(--aw-text)
+}
+.aw-question textarea::placeholder { color:#9da4ae }
+.aw-row { margin-top:10px; justify-content:space-between; font-size:13px; color:var(--aw-muted) }
+.aw-row .aw-add { min-height:34px; border-radius:9px; padding:0 10px; gap:6px; color:#e4e6eb; background:#2c2f34 }
+.aw-add:hover,.aw-swap:hover { background:#41464d }
+.aw-row span,.aw-question p { font-variant-numeric:tabular-nums; font-size:12px }
+.aw-question p { text-align:right; color:var(--aw-muted); margin-top:3px }
+.aw-question .aw-invalid { color:#ffb2a2 }
+#aw-context { padding-top:12px; font-size:13px; color:var(--aw-muted) }
+#context-input { margin-top:6px; color:#e4e6eb; padding:10px 12px; background:#181a1d; font-size:16px; border-radius:10px; border:1px solid var(--aw-line) }
+.aw-models { display:grid; grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr); gap:12px; align-items:center; margin:18px 0 }
+.aw-model { min-width:0; border:1px solid #3b3e44; padding:8px 12px; border-radius:14px; background:#24272b }
+.aw-model:last-of-type { grid-column:3 }
+.aw-select { position:relative; display:block; min-width:0 }
+.aw-letter { position:absolute; top:50%; transform:translateY(-50%); display:grid; place-items:center; pointer-events:none; background:#204540; color:var(--aw-mint); width:26px; height:26px; font-size:13px; font-weight:650; border-radius:8px }
+.aw-model:last-of-type .aw-letter { color:#d5bcff; background:#403254 }
+.aw-select svg { position:absolute; right:3px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--aw-muted) }
+.aw-select select {
+  appearance:none; background:transparent; border:0; border-radius:5px; width:100%; display:block;
+  min-height:36px; padding:0 21px 0 36px; font-size:15px; font-weight:600; color:var(--aw-text)
+}
+.aw-select option { color:#fff; background:#24272b }
+.aw-lens select { color:#bec4cd; font-weight:400; font-size:13px; min-height:32px }
+.aw-swap { grid-column:2; grid-row:1; justify-self:center; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid #474b52; color:#d2d7de }
+.aw-actions { justify-content:space-between; gap:14px }
+.aw-actions .aw-primary { margin-left:auto; min-height:46px; color:#10221f; padding:0 20px; background:var(--aw-mint); border-radius:13px; font-weight:650; justify-content:center; gap:12px }
+.aw-actions .aw-primary:hover:enabled { background:#9df7e7 }
+.aw-key { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--aw-muted) }
+.aw-key kbd { font:inherit; border:1px solid #41454b; padding:2px 6px; border-radius:5px }
+.aw-workspace footer { margin:20px auto 0; font-size:12px; color:#a6abb4; line-height:1.7 }
+.aw-warning,.aw-status { background:#342a21; color:#f8ce9c; line-height:1.5; font-size:14px; border:1px solid #674c34; border-radius:12px; padding:12px 16px; margin:0 0 16px }
+.aw-status { margin:16px 0; background:#262a30; border-color:#40444b; color:#d9dce2 }
+.aw-status button { color:var(--aw-mint); margin-left:12px; text-decoration:underline; min-height:34px }
+.aw-setup { padding:24px; display:flex; flex-direction:column; align-items:center; gap:22px; justify-content:center }
+.aw-setup-top { justify-content:space-between; width:min(100%,600px) }
+.aw-setup form { width:min(100%,600px); padding:clamp(20px,4vw,36px); border-color:var(--aw-line) }
+.aw-setup h1 { font-size:clamp(25px,3vw,32px); outline:none }
+.aw-progress { display:flex; gap:10px; margin-bottom:28px; color:var(--aw-muted); font-size:13px }
+.aw-progress span { flex:1; border-top:3px solid #474a50; padding-top:9px }
+.aw-progress .aw-done { border-color:var(--aw-mint); color:var(--aw-mint) }
+.aw-step { color:var(--aw-mint); font-size:13px; margin-bottom:5px }
+.aw-intro { color:#b4bbc7; margin:8px 0 20px }
+.aw-setup fieldset { display:grid; gap:8px; margin:16px 0 24px }
+.aw-radio { border-radius:12px; padding:13px; min-height:50px; display:flex; align-items:center; gap:12px; background:#26282d; border:1px solid #3b3e44; cursor:pointer }
+.aw-radio:has(:checked) { background:#1a3431; border-color:#58bbae }
+.aw-radio input { width:17px; height:17px; flex-shrink:0; accent-color:var(--aw-mint) }
+.aw-radio small { display:block; color:#b9bec6; margin-top:3px }
+.aw-radio:hover { border-color:#a8cec7 }
+.aw-setup .aw-actions button { min-height:44px }
+.aw-setup .aw-actions button:first-child:not(.aw-primary) { padding:0 8px }
+.aw-workspace .aw-actions .aw-primary,.aw-setup .aw-actions .aw-primary { font-size:15px; font-weight:600 }
+.aw-setup .aw-model { padding-inline:8px }
+.aw-setup .aw-select select { font-size:14px; padding-left:32px }
+@media (max-width:900px) {
+  .aw-shell.dashboard-shell { display:block }
+  .aw-side { position:fixed; z-index:60; left:0; top:0; width:min(280px,88vw); visibility:hidden }
+  .aw-side.aw-open { visibility:visible }
+  .aw-brand button,.aw-top button { display:grid }
+  .aw-brand button { font-size:24px }
+  .aw-shade { position:fixed; inset:0; background:#000a; z-index:59 }
+  .aw-top { padding:0 18px; gap:12px }
+}
+@media (max-width:610px) {
+  .aw-main:has(>.aw-workspace) { padding:23px 12px; align-items:start; grid-template-columns:minmax(0,1fr) }
+  .aw-top { padding:0 12px 0 6px; gap:9px; height:56px }
+  .aw-top .aw-demo { font-size:11px; padding:3px 6px }
+  .aw-top .aw-beta { display:none }
+  .aw-workspace header { margin-bottom:20px }
+  .aw-wave { margin-bottom:9px; gap:5px }
+  .aw-wave img { width:44px; height:44px }
+  .aw-wave svg { width:76px }
+  .aw-workspace header p { font-size:14px }
+  .aw-workspace h1 { font-size:clamp(23px,6.8vw,31px); margin-bottom:6px }
+  .aw-workspace .aw-composer { border-radius:19px; padding:14px }
+  .aw-question { padding:0 0 12px }
+  .aw-question textarea { font-size:17px }
+  .aw-actions .aw-primary { flex:1 }
+  .aw-key { display:none }
+  .aw-workspace footer { font-size:12px; margin-top:16px; line-height:1.6 }
+  .aw-workspace footer p+p { margin-top:5px }
+  .aw-setup { padding:16px 12px; gap:18px }
+  .aw-setup form { padding:18px 15px; border-radius:17px }
+  .aw-setup-top .brand-wordmark { font-size:17px }
+  .aw-progress { font-size:12px; gap:6px; margin-bottom:20px }
+  .aw-models { grid-template-columns:minmax(0,1fr); gap:12px; position:relative; margin:14px 0 }
+  .aw-model:last-of-type { grid-column:auto }
+  .aw-model { padding:5px 11px }
+  .aw-models .aw-swap { position:absolute; right:14px; top:50%; transform:translateY(-50%) rotate(90deg); background:#2e3237; width:34px; height:34px }
+  .aw-model:first-of-type .aw-lens, .aw-model:last-of-type .aw-select:first-child { margin-right:40px }
+  .aw-setup .aw-model { padding:9px }
+  .aw-setup .aw-model:first-of-type .aw-select { margin-right:40px }
+  .aw-lens select { min-height:36px }
+}
+@media (max-width:365px) {
+  .aw-select select { font-size:13px; padding-left:30px; padding-right:18px }
+  .aw-lens select { font-size:12px; padding-left:4px }
+  .aw-models .aw-model .aw-select:first-child, .aw-models .aw-model .aw-lens { margin-right:0 }
+  .aw-models { gap:36px }
+}

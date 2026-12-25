@@ -182,15 +182,18 @@ async def test_profile_and_preferences_validation(client):
     assert ok.status_code == 200 and ok.json()["theme"] == "navy"
 
 
-async def test_onboarding_persists(client):
+async def test_onboarding_persists(client, outbox):
     await register(client)
-    r = await client.put(
-        "/api/users/me/onboarding",
-        json={"occupation": "Engineer", "models": ["claude", "chatgpt", "claude"], "archetype": "pragmatist"},
-    )
+    payload = {"occupation": "Engineer", "models": ["gemma", "nemotron_lightning", "gemma"], "archetype": "pragmatist"}
+    denied = await client.put("/api/users/me/onboarding", json=payload)
+    assert denied.status_code == 403
+    assert (await client.get("/api/users/me/profile")).json()["onboarding_completed"] is False
+    verified = await client.post("/api/auth/verify-email", json={"code": outbox.last_code()})
+    assert verified.json()["verified"] is True
+    r = await client.put("/api/users/me/onboarding", json=payload)
     body = r.json()
     assert r.status_code == 200 and body["onboarding_completed"] is True
-    assert body["preferences"]["default_models"] == ["claude", "chatgpt"]
+    assert body["preferences"]["default_models"] == ["gemma", "nemotron_lightning"]
 
 
 async def test_delete_account_requires_password_and_cascades(client, client_b, db_factory):

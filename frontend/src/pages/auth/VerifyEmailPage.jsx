@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Input } from '../../components/common/Input';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
+import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
+import { LocalDemoNotice } from '../../components/LocalDemoNotice';
 
 export const VerifyEmailPage = () => {
-  const { user, setUser } = useAuth();
+  const { user, setUser, loading: authLoading } = useAuth();
   const { state } = useLocation();
+  const intent = workspaceReturnFromState(state, user?.onboarding_completed ? '/app/arena' : '/app');
   const [code, setCode] = useState('');
   const [resending, setResending] = useState(false);
   const valid = /^[0-9]{6}$/.test(code);
@@ -29,9 +32,11 @@ export const VerifyEmailPage = () => {
         setError('Email not verified. Check your code and try again.');
         return;
       }
-      setUser(current => current && { ...current, email_verified: true });
+      const verifiedProfile = { ...user, email_verified: true };
+      setUser(verifiedProfile);
       showToast('Email verified successfully.', 'success');
-      navigate(state?.fromArena || user?.onboarding_completed ? '/app/arena' : '/onboarding', { replace: true });
+      const next = workspaceStep(verifiedProfile, intent);
+      navigate(next.to, { replace: true, state: next.state });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,8 +58,15 @@ export const VerifyEmailPage = () => {
     }
   };
 
+  if (authLoading) return <p role="status">Loading your account…</p>;
+  if (!user || user.email_verified === true) {
+    const next = workspaceStep(user, intent);
+    return <Navigate to={next.to} replace state={next.state} />;
+  }
+
   return (
     <div className="auth-box animate-scale-in">
+      <LocalDemoNotice verificationCode />
       <div className="auth-box-header text-center">
         <div className="flex justify-center mb-3">
           <Logo size="md" showWordmark={true} href="/home" />
@@ -101,7 +113,7 @@ export const VerifyEmailPage = () => {
       </div>
 
       <div className="auth-box-footer text-center">
-        <Link to="/auth/login" className="back-link">
+        <Link to="/auth/login" state={{ workspaceReturn: intent }} className="back-link">
           ← Back to Sign In
         </Link>
       </div>

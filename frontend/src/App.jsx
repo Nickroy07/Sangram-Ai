@@ -6,6 +6,7 @@ import { ToastProvider } from './context/ToastContext';
 // Layouts
 import { PublicLayout } from './layouts/PublicLayout';
 import { AuthLayout } from './layouts/AuthLayout';
+import './styles/arenaWorkspace.css';
 import { DashboardLayout } from './layouts/DashboardLayout';
 
 // Auth Pages
@@ -72,8 +73,9 @@ export default function App() {
               <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
               <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/onboarding" element={<OnboardingPage />} />
             </Route>
+
+            <Route path="/onboarding" element={<OnboardingPage />} />
 
             {/* Public Marketing Website (Wrapped in PublicLayout) */}
             <Route element={<PublicLayout />}>
@@ -94,7 +96,8 @@ export default function App() {
 
             {/* SaaS Dashboard Shell (Wrapped in DashboardLayout) */}
             <Route path="/app" element={<DashboardLayout />}>
-              <Route index element={<DashboardHome />} />
+              <Route index element={<ArenaNewPage />} />
+              <Route path="dashboard" element={<DashboardHome />} />
               <Route path="war-room" element={<WarRoomPage />} />
               <Route path="arena" element={<ArenaNewPage />} />
               <Route path="arena/new" element={<ArenaNewPage />} />

@@ -101,11 +101,19 @@ MODELS_CATALOG: List[ModelProfile] = [
     ),
 ]
 
-for alias, title, index in (("ember", "Muse Ember 1.1", 0), ("nemotron", "Nemotron 3 Ultra", 1)):
+# Retired aliases are retained only for persisted historical battle display.
+# They are absent from FREE_MODELS/MODEL_MAP and cannot be selected or dispatched.
+for alias, title, api_id, index in (
+    ("ember", "Muse Ember 1.1", "meta/muse-ember-1.1:free", 0),
+    ("nemotron", "Nemotron 3 Ultra", "nvidia/nemotron-3-ultra-550b-a55b:free", 1),
+    ("gemma", "Gemma 4 26B A4B", FREE_MODELS["gemma"], 0),
+    ("nemotron_lightning", "Nemotron 3.5 Lightning", FREE_MODELS["nemotron_lightning"], 1),
+):
     MODELS_CATALOG.append(ModelProfile(
-        id=alias, name=title, provider="OpenRouter", modelLabel=FREE_MODELS[alias],
-        apiModel=FREE_MODELS[alias], accent=MODELS_CATALOG[index].accent,
-        desc="Free beta model via OpenRouter. Availability varies with capacity.",
+        id=alias, name=title, provider="OpenRouter", modelLabel=api_id,
+        apiModel=api_id, accent=MODELS_CATALOG[index].accent,
+        desc=("Free beta model via OpenRouter. Availability varies with capacity."
+              if alias in FREE_MODELS else "Retired beta model; historical records only."),
         is_available=False,
     ))
 

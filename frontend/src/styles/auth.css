@@ -570,3 +570,142 @@
     padding: 1.25rem;
   }
 }
+
+/* Mobile OTP & Auth Status Controls */
+.auth-status-note {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary, #9BAEC7);
+}
+
+.mobile-otp-trigger {
+  margin-top: 0.65rem;
+}
+
+.mobile-auth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--border, #203954);
+  color: var(--text-primary, #F5F8FF);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.mobile-auth-btn:hover:not(:disabled) {
+  background: var(--bg-elevated, #132B48);
+  border-color: var(--accent-primary, #00D9FF);
+}
+
+.mobile-auth-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mobile-otp-panel {
+  margin-top: 0.75rem;
+  padding: 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border, #203954);
+  background: rgba(9, 23, 43, 0.72);
+}
+
+.mobile-otp-header,
+.mobile-edit-row,
+.mobile-resend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mobile-otp-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.mobile-otp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.mobile-number-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.mobile-cc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mobile-cc-field .field-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary, #9BAEC7);
+}
+
+.mobile-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #203954);
+  background: var(--bg-card, #0E213A);
+  color: var(--text-primary, #F5F8FF);
+  font-size: 0.9rem;
+}
+
+.mobile-otp-form .form-field {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.mobile-otp-form input {
+  font-size: 1rem;
+  width: 100%;
+  min-height: 44px;
+}
+
+.mobile-target-hint {
+  font-size: 0.82rem;
+  color: var(--text-secondary, #9BAEC7);
+}
+
+.text-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-primary, #00D9FF);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.text-link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.text-link-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.google-auth-wrapper .gis-rendered-container {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}

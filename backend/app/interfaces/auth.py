@@ -44,7 +44,54 @@ class IAuthService(Protocol):
 
         Raises:
             AuthenticationError: If token is invalid or verification fails.
+            ConflictError: If an unlinked account with the same email already exists.
         """
+        ...
+
+    async def link_google(self, user_id: str, credential: str, password: str) -> bool:
+        """Links a verified Google subject ID to an authenticated account after password confirmation."""
+        ...
+
+    async def send_mobile_link_code(
+        self,
+        user_id: str,
+        country_code: str,
+        number: str,
+        password: Optional[str] = None,
+        google_credential: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> str:
+        """Sends a 6-digit SMS OTP to link a unique mobile number to a verified user. Returns masked phone."""
+        ...
+
+    async def verify_mobile_link_code(
+        self,
+        user_id: str,
+        country_code: str,
+        number: str,
+        code: str,
+    ) -> str:
+        """Verifies a phone_link OTP and binds the mobile number to the account. Returns masked phone."""
+        ...
+
+    async def send_mobile_login_code(
+        self,
+        country_code: str,
+        number: str,
+        ip_address: Optional[str] = None,
+    ) -> bool:
+        """Enforces throttling and sends a phone_login OTP if the number belongs to an active user."""
+        ...
+
+    async def verify_mobile_login_code(
+        self,
+        country_code: str,
+        number: str,
+        code: str,
+        user_agent: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> TokenResponse:
+        """Verifies a phone_login OTP and issues a session without creating or merging accounts."""
         ...
 
     async def register(self, payload: RegisterRequest) -> UserProfileResponse:

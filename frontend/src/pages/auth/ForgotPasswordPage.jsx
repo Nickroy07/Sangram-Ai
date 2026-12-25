@@ -5,12 +5,14 @@ import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
+import { LocalDemoNotice } from '../../components/LocalDemoNotice';
 
 export const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [localResetPath, setLocalResetPath] = useState('');
   const { showToast } = useToast();
 
   const handleSubmit = async (e) => {
@@ -24,7 +26,8 @@ export const ForgotPasswordPage = () => {
 
     setLoading(true);
     try {
-      await authApi.forgotPassword(email);
+      const result = await authApi.forgotPassword(email);
+      if (result?.resetToken) setLocalResetPath(`/auth/reset-password?token=${encodeURIComponent(result.resetToken)}`);
       setSubmitted(true);
       showToast('If the account exists, reset instructions have been sent.', 'success');
     } catch (err) { setError(err.message); }
@@ -33,6 +36,7 @@ export const ForgotPasswordPage = () => {
 
   return (
     <div className="auth-box animate-scale-in">
+      <LocalDemoNotice />
       <div className="auth-box-header">
         <div className="flex justify-center mb-3">
           <Logo size="md" showWordmark={true} href="/home" />
@@ -51,7 +55,9 @@ export const ForgotPasswordPage = () => {
             We have sent password recovery instructions to <strong>{email}</strong>. Please check your spam folder if it doesn't appear in 2 minutes.
           </p>
           <div className="mt-4 flex flex-col gap-2">
-            <p className="text-muted">Use the secure link sent to your email to choose a new password.</p>\r\n            <Link to="/auth/login" className="back-link block text-center mt-2">
+            <p className="text-muted">Use the secure link sent to your email to choose a new password.</p>
+            {localResetPath && <Link to={localResetPath} className="studio-secondary">Open local demo reset link</Link>}
+            <Link to="/auth/login" className="back-link block text-center mt-2">
               ← Return to Login
             </Link>
           </div>

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
+import { LocalDemoNotice } from '../../components/LocalDemoNotice';
+import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
 export const SignupPage = () => {
   const [name, setName] = useState('');
@@ -16,9 +18,11 @@ export const SignupPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { signup } = useAuth();
+  const { signup, loginWithGoogle } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const intent = workspaceReturnFromState(state);
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -51,9 +55,10 @@ export const SignupPage = () => {
 
     try {
       setLoading(true);
-      await signup({ name, email, password });
+      const profile = await signup({ name, email, password });
       showToast('Check your email for the verification code.', 'success');
-      navigate('/auth/verify-email', { replace: true });
+      const next = workspaceStep(profile, intent);
+      navigate(next.to, { replace: true, state: next.state });
     } catch (err) {
       setError(err.message || 'Signup failed.');
     } finally {
@@ -63,6 +68,7 @@ export const SignupPage = () => {
 
   return (
     <div className="auth-box animate-scale-in">
+      <LocalDemoNotice />
       <div className="auth-box-header">
         <div className="flex justify-center mb-3">
           <Logo size="md" showWordmark={true} href="/home" />
@@ -143,11 +149,20 @@ export const SignupPage = () => {
         <span>OR</span>
       </div>
 
-      <GoogleSignInButton text="Sign Up with Google" />
+      <GoogleSignInButton text="Continue with Google" onSuccess={async (credential) => {
+        const profile = await loginWithGoogle(credential);
+        showToast('Signed in with Google.', 'success');
+        const next = workspaceStep(profile, intent);
+        navigate(next.to, { replace: true, state: next.state });
+      }} />
+
+      <p className="auth-status-note">
+        After email verification, you can link a mobile number in Security Settings when SMS is available.
+      </p>
 
       <div className="auth-box-footer">
         <span>Already have an account? </span>
-        <Link to="/auth/login" className="auth-action-link">
+        <Link to="/auth/login" state={{ workspaceReturn: intent }} className="auth-action-link">
           Sign In
         </Link>
       </div>

@@ -18,6 +18,7 @@ def test_development_settings_defaults():
     settings = Settings(ENVIRONMENT="development")
     assert settings.ENVIRONMENT == "development"
     assert settings.DEBUG is False
+    assert settings.FRONTEND_URL == "http://localhost:5173"
     assert len(settings.ALLOWED_ORIGINS) == 2
     assert "http://localhost:3000" in settings.ALLOWED_ORIGINS
 
@@ -118,3 +119,7 @@ def test_production_requires_secure_cookies_and_real_email():
     with pytest.raises(ValueError) as exc:
         Settings(**base, COOKIE_SECURE=True, EMAIL_BACKEND="console")
     assert "EMAIL_BACKEND" in str(exc.value)
+
+def test_beta_production_rejects_direct_paid_mode():
+    with pytest.raises(ValidationError, match="FREE_ONLY must be true"):
+        Settings(ENVIRONMENT="production", FREE_ONLY=False)

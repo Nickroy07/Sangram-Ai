@@ -1,169 +1,101 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../context/ToastContext';
-import { Button } from '../../components/common/Button';
-import { Logo } from '../../components/common/Logo';
-import { catalogApi, userApi } from '../../services/api';
+import React, { useEffect, useRef, useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
+import { Logo } from '../../components/common/Logo'
+import { StudioIcon } from '../../components/ArenaStudio'
+import { userApi } from '../../services/api'
+import { DemoNotice, ModelChoices, useArenaChoices } from '../app/ArenaControls'
+import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn'
 
-export const OnboardingPage = () => {
-  const [step, setStep] = useState(1);
-  const [selectedRole, setSelectedRole] = useState('Engineer / Architect');
-  const [favoriteModels, setFavoriteModels] = useState([]);
-  const [favoriteArchetype, setFavoriteArchetype] = useState('');
-  const [models, setModels] = useState([]);
-  const [archetypes, setArchetypes] = useState([]);
-  const [saving, setSaving] = useState(false);
+const roles = ['Software Engineer / Architect', 'AI Researcher / Data Scientist',
+  'Product Manager / Strategist', 'Technical Leader / Founder', 'Student / Researcher']
+const steps = ['Your role', 'Model order', 'Perspective']
 
-  const { user, setUser } = useAuth();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
+export function OnboardingPage() {
+  const { user, loading, setUser } = useAuth()
+  const intent = workspaceReturnFromState(useLocation().state)
+  if (loading) return <p className="aw-wait" role="status">Loading your profile…</p>
+  if (!user || user.email_verified !== true || user.onboarding_completed === true) {
+    const next = workspaceStep(user, intent)
+    return <Navigate replace to={next.to} state={next.state}/>
+  }
+  return <Setup user={user} setUser={setUser} intent={intent}/>
+}
 
-  useEffect(() => { Promise.all([catalogApi.models(), catalogApi.archetypes()]).then(([modelList, archetypeList]) => {
-    setModels(modelList); setArchetypes(archetypeList);
-    setFavoriteModels(modelList.filter((model) => model.is_available).slice(0, 2).map((model) => model.id));
-    setFavoriteArchetype(archetypeList[0]?.id || '');
-  }).catch((err) => showToast(err.message, 'error')); }, []);
+function Setup({ user, setUser, intent }) {
+  const navigate = useNavigate()
+  const choices = useArenaChoices(user.preferences)
+  const [step, setStep] = useState(0)
+  const [role, setRole] = useState(user.occupation || roles[0])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
+  const heading = useRef(null)
+  const occupations = roles.includes(role) ? roles : [role, ...roles]
 
-  const toggleModel = (id) => {
-    if (favoriteModels.includes(id)) {
-      if (favoriteModels.length > 2) {
-        setFavoriteModels(favoriteModels.filter(m => m !== id));
-      } else {
-        showToast('Please keep at least 2 models selected for arena battles.', 'warn');
-      }
-    } else {
-      setFavoriteModels([...favoriteModels, id]);
+  useEffect(() => { heading.current?.focus() }, [step])
+
+  async function advance(event) {
+    event.preventDefault()
+    if (submitting.current) return
+    if (step < 2) {
+      setStep(step + 1)
+      return
     }
-  };
-
-  const handleFinish = async () => {
-    setSaving(true);
+    submitting.current = true
+    setSaving(true)
+    setError('')
     try {
-      const updated = await userApi.completeOnboarding({ occupation: selectedRole, models: favoriteModels, archetype: favoriteArchetype });
-      setUser(updated); showToast('Preferences saved.', 'success'); navigate('/app');
-    } catch (err) { showToast(err.message, 'error'); }
-    finally { setSaving(false); }
-  };
+      const updated = await userApi.completeOnboarding({
+        occupation: role,
+        models: choices.ready ? choices.order : user.preferences?.default_models || [],
+        archetype: choices.perspectives[0] || user.preferences?.default_archetype || null
+      })
+      setUser(updated)
+      const next = workspaceStep(updated, intent)
+      navigate(next.to, { replace: true, state: next.state })
+    } catch {
+      setError('Could not save your preferences. Try again.')
+      submitting.current = false
+      setSaving(false)
+    }
+  }
 
-  const roles = [
-    'Software Engineer / Architect',
-    'AI Researcher / Data Scientist',
-    'Product Manager / Strategist',
-    'Technical Leader / Founder',
-    'Student / Researcher'
-  ];
-
-  return (
-    <div className="onboarding-card animate-scale-in">
-      <div className="flex justify-center mb-6">
-        <Logo size="md" showWordmark={true} href="/home" />
+  return <main className="aw-setup">
+    <div className="aw-setup-top"><Logo href="/home" size={36}/><DemoNotice/></div>
+    <form onSubmit={advance}>
+      <div className="aw-progress" aria-label="Setup progress">
+        {steps.map((name, i) => <span key={name} aria-current={i === step ? 'step' : undefined}
+          className={i <= step ? 'aw-done' : ''}>{name}</span>)}
       </div>
-
-      <div className="onboarding-progress-bar">
-        <div className={`step-dot ${step >= 1 ? 'active' : ''}`}>1</div>
-        <div className="step-line"></div>
-        <div className={`step-dot ${step >= 2 ? 'active' : ''}`}>2</div>
-        <div className="step-line"></div>
-        <div className={`step-dot ${step >= 3 ? 'active' : ''}`}>3</div>
+      <p className="aw-step">Step {step + 1} of 3</p>
+      <h1 tabIndex={-1} ref={heading}>{['What best describes you?', 'Which model goes first?', 'Choose a perspective'][step]}</h1>
+      <p className="aw-intro">{[
+        'Choose the closest match. You can change it later.',
+        'Choose either model to swap their order in the Arena.',
+        'Set the default approach for Model A. You can adjust it before each battle.'
+      ][step]}</p>
+      <fieldset disabled={saving}>
+        <legend className="aw-sr">{steps[step]}</legend>
+        {step === 1 ? <ModelChoices choices={choices} withLenses={false}/> :
+          (step === 0 ? occupations.map(name => ({id: name, name})) : choices.lenses).map(item =>
+            <label key={item.id} className="aw-radio">
+              <input type="radio" name={steps[step]} value={item.id}
+                checked={(step === 0 ? role : choices.perspectives[0]) === item.id}
+                onChange={() => step === 0 ? setRole(item.id) : choices.setLens(0, item.id)}/>
+              <span>{item.name}{(item.description || item.tag) && <small>{item.description || item.tag}</small>}</span>
+            </label>)}
+        {step === 2 && !choices.lenses.length && <ModelChoices choices={choices}/>}
+        {step > 0 && !choices.loading && !choices.ready &&
+          <p className="aw-intro">You can finish setup now and retry the free pair in the Arena.</p>}
+      </fieldset>
+      {error && <p className="aw-warning" role="alert">{error}</p>}
+      <div className="aw-actions">
+        {step > 0 && <button type="button" disabled={saving} onClick={() => { setStep(step - 1); setError('') }}>Back</button>}
+        <button className="aw-primary" disabled={saving || (step > 0 && choices.loading)} type="submit">
+          {saving ? 'Saving…' : step === 2 ? 'Enter Arena' : 'Continue'} <StudioIcon name="arrow"/>
+        </button>
       </div>
-
-      {step === 1 && (
-        <div className="onboarding-step-content animate-fade-in">
-          <h2 className="onboarding-title">How do you plan to use Sangram AI?</h2>
-          <p className="onboarding-sub">Tell us your focus so we can tailor the dialectic consensus weighting.</p>
-
-          <div className="role-options-list">
-            {roles.map(role => (
-              <button
-                key={role}
-                type="button"
-                className={`role-select-card ${selectedRole === role ? 'selected' : ''}`}
-                onClick={() => setSelectedRole(role)}
-              >
-                <span className="role-radio">{selectedRole === role ? '●' : '○'}</span>
-                <span className="role-text">{role}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="onboarding-actions">
-            <div></div>
-            <Button variant="primary" onClick={() => setStep(2)}>
-              Next: Select Models →
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="onboarding-step-content animate-fade-in">
-          <h2 className="onboarding-title">Pick your core debate combatants</h2>
-          <p className="onboarding-sub">Choose at least two models to confront each other in your arena.</p>
-
-          <div className="models-onboarding-grid">
-            {models.map(m => {
-              const selected = favoriteModels.includes(m.id);
-              return (
-                <div
-                  key={m.id}
-                  className={`model-pick-card ${selected ? 'picked' : ''} ${!m.is_available ? 'unavailable' : ''}`}
-                  onClick={() => m.is_available && toggleModel(m.id)}
-                >
-                  <div className="model-pick-top">
-                    <span className="model-pick-dot" style={{ backgroundColor: m.accent.color }}></span>
-                    <span className="model-pick-name">{m.name}</span>
-                    <span className="pick-checkbox">{selected ? '✓' : '+'}</span>
-                  </div>
-                  <span className="model-pick-provider">{m.provider} · {m.modelLabel}</span>
-                  <p className="model-pick-desc">{m.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="onboarding-actions">
-            <Button variant="outline" onClick={() => setStep(1)}>
-              ← Back
-            </Button>
-            <Button variant="primary" onClick={() => setStep(3)}>
-              Next: Cognitive Lens →
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="onboarding-step-content animate-fade-in">
-          <h2 className="onboarding-title">Default Cognitive Lens</h2>
-          <p className="onboarding-sub">Assign a thinking style that challenges baseline consensus.</p>
-
-          <div className="archetypes-onboarding-grid">
-            {archetypes.slice(0, 4).map(arch => (
-              <div
-                key={arch.id}
-                className={`archetype-pick-card ${favoriteArchetype === arch.id ? 'picked' : ''}`}
-                onClick={() => setFavoriteArchetype(arch.id)}
-              >
-                <div className="arch-top">
-                  <span className="arch-name">{arch.name}</span>
-                  {favoriteArchetype === arch.id && <span className="arch-check">✓</span>}
-                </div>
-                <p className="arch-desc">{arch.description}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="onboarding-actions">
-            <Button variant="outline" onClick={() => setStep(2)}>
-              ← Back
-            </Button>
-            <Button variant="primary" onClick={handleFinish} loading={saving} disabled={saving || favoriteModels.length < 2}>
-              Enter Workspace Chamber 🚀
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+    </form>
+  </main>
+}

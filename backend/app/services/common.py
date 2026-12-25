@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.proposals.entities import Profile, Subscription, User
 from app.schemas.auth import UserPreferences, UserProfileResponse
+from app.services.sms import mask_phone
 
 VALID_THEMES = {"obsidian", "navy"}
 VALID_MOTIONS = {"full", "reduced"}
@@ -52,6 +53,9 @@ def build_profile(user: User, profile: Optional[Profile], tier: str) -> UserProf
         avatar=profile.avatar_url if profile else None,
         occupation=profile.occupation if profile else None,
         email_verified=user.is_verified,
+        google_linked=bool(user.google_sub),
+        phone_verified=bool(user.phone_e164 and user.phone_verified_at),
+        phone_masked=mask_phone(user.phone_e164) if (user.phone_e164 and user.phone_verified_at) else None,
         onboarding_completed=profile.onboarding_completed if profile else False,
         preferences=UserPreferences(
             theme=profile.theme if profile else "obsidian",

@@ -3,31 +3,47 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useNavigate } from 'react-router-dom';
 
-export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess }) => {
+const GIS_LOAD_TIMEOUT_MS = 6000;
+
+export const GoogleSignInButton = ({
+  text = 'Continue with Google',
+  onSuccess,
+  disabled = false,
+  autoRedirect = true,
+}) => {
+  const wrapperRef = useRef(null);
   const buttonRef = useRef(null);
-  const { loginWithGoogle } = useAuth();
+  const onSuccessRef = useRef(onSuccess);
+  const { loginWithGoogle, authConfig } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [scriptStatus, setScriptStatus] = useState('checking'); // checking | ready | blocked | missing_config
+  const [notice, setNotice] = useState('');
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+  onSuccessRef.current = onSuccess;
+
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const configured = Boolean(googleClientId && authConfig?.google_enabled);
 
   const handleCredentialResponse = async (response) => {
     if (!response || !response.credential) {
-      showToast('Google authentication failed. Please try again.', 'error');
+      setNotice('Google sign-in was cancelled. You can try again or use email login.');
       return;
     }
 
+    setNotice('');
     try {
       setLoading(true);
-      if (onSuccess) {
-        await onSuccess(response.credential);
+      if (onSuccessRef.current) {
+        await onSuccessRef.current(response.credential);
       } else {
         await loginWithGoogle(response.credential);
-        showToast('Successfully signed in with Google!', 'success');
-        navigate('/app');
+        showToast('Signed in with Google.', 'success');
+        if (autoRedirect) navigate('/app');
       }
     } catch (err) {
+      setNotice(err.message || 'Google sign-in failed. You can still sign in with email.');
       showToast(err.message || 'Google sign-in failed.', 'error');
     } finally {
       setLoading(false);
@@ -35,75 +51,116 @@ export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess })
   };
 
   useEffect(() => {
-    if (!googleClientId) return;
+    if (!configured) {
+      setScriptStatus('missing_config');
+      return undefined;
+    }
 
-    const checkGSI = () => {
-      if (window.google?.accounts?.id && buttonRef.current) {
-        try {
-          window.google.accounts.id.initialize({
-            client_id: googleClientId,
-            callback: handleCredentialResponse,
-            auto_select: false,
-            cancel_on_tap_outside: true,
-          });
+    setNotice('');
+    let cancelled = false;
+    let pollTimer = null;
+    let timeoutTimer = null;
 
-          window.google.accounts.id.renderButton(buttonRef.current, {
-            type: 'standard',
-            theme: 'filled_black',
-            size: 'large',
-            text: 'continue_with',
-            shape: 'rectangular',
-            logo_alignment: 'left',
-            width: '100%',
-          });
-        } catch (e) {
-          console.warn('Google Identity Services initialization notice:', e);
-        }
+    const renderGsi = () => {
+      if (cancelled || !window.google?.accounts?.id || !buttonRef.current) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: (response) => { if (!cancelled) handleCredentialResponse(response); },
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+
+        const containerWidth = wrapperRef.current?.clientWidth || 320;
+        const clampedWidth = Math.max(200, Math.min(400, Math.floor(containerWidth)));
+        buttonRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(buttonRef.current, {
+          type: 'standard',
+          theme: 'filled_black',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+          width: clampedWidth,
+        });
+        setScriptStatus('ready');
+      } catch {
+        setScriptStatus('blocked');
+        setNotice('Google sign-in could not be initialized. Please use email login instead.');
       }
     };
 
+    let gsiScript = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+    const handleScriptError = () => {
+      if (cancelled) return;
+      setScriptStatus('blocked');
+      setNotice('Google sign-in script was blocked or failed to load. Email login remains available.');
+    };
+    if (!gsiScript && !window.google?.accounts?.id) {
+      gsiScript = document.createElement('script');
+      gsiScript.src = 'https://accounts.google.com/gsi/client';
+      gsiScript.async = true;
+      document.head.appendChild(gsiScript);
+    }
+    gsiScript?.addEventListener('error', handleScriptError);
+
     if (window.google?.accounts?.id) {
-      checkGSI();
+      renderGsi();
     } else {
-      const timer = setInterval(() => {
+      setScriptStatus('checking');
+      pollTimer = setInterval(() => {
         if (window.google?.accounts?.id) {
-          clearInterval(timer);
-          checkGSI();
+          clearInterval(pollTimer);
+          clearTimeout(timeoutTimer);
+          renderGsi();
         }
       }, 200);
-      return () => clearInterval(timer);
+
+      timeoutTimer = setTimeout(() => {
+        if (!cancelled && !window.google?.accounts?.id) {
+          clearInterval(pollTimer);
+          setScriptStatus('blocked');
+          setNotice('Google sign-in is unavailable (script blocked or offline). Please continue with email.');
+        }
+      }, GIS_LOAD_TIMEOUT_MS);
     }
-  }, [googleClientId]);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (gsiScript) gsiScript.removeEventListener('error', handleScriptError);
+    };
+  }, [googleClientId, configured]);
 
   const handleFallbackClick = () => {
-    if (!googleClientId) {
-      showToast(
-        'Google OAuth is not configured. Set VITE_GOOGLE_CLIENT_ID in your environment to enable real Google Sign-In.',
-        'warn'
-      );
+    if (!configured) {
+      setNotice('Google sign-in is not configured on this environment. Please use email login.');
       return;
     }
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt();
-    } else {
-      showToast('Google Sign-In is initializing. Please wait a moment...', 'info');
+    if (scriptStatus === 'blocked') {
+      setNotice('Google sign-in could not load (blocked by browser or network). Please continue with email.');
+      return;
     }
+    setNotice('Google sign-in is still loading. Please try again in a moment.');
   };
 
   return (
-    <div className="google-auth-wrapper w-full my-3">
-      {googleClientId && <div ref={buttonRef} className="gis-rendered-container w-full" />}
+    <div ref={wrapperRef} className="google-auth-wrapper w-full my-3">
+      {configured && scriptStatus !== 'blocked' && (
+        <div ref={buttonRef} className="gis-rendered-container w-full"
+          style={{ display: loading || disabled || scriptStatus !== 'ready' ? 'none' : 'flex' }} />
+      )}
 
-      {/* Styled Fallback / Default Button */}
-      {(!googleClientId || loading) && (
+      {(!configured || scriptStatus === 'blocked' || scriptStatus === 'checking' || disabled || loading) && (
         <button
           type="button"
           onClick={handleFallbackClick}
           className="google-auth-btn w-full"
-          disabled={loading}
+          disabled={loading || disabled}
           aria-label={text}
         >
-          <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20">
+          <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -123,6 +180,12 @@ export const GoogleSignInButton = ({ text = 'Continue with Google', onSuccess })
           </svg>
           <span className="google-text">{loading ? 'Connecting to Google...' : text}</span>
         </button>
+      )}
+
+      {notice && (
+        <p className="auth-status-note" role="status" aria-live="polite">
+          {notice}
+        </p>
       )}
     </div>
   );

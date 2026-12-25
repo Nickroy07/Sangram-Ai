@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sangram offline sign-in checks</title>
+<style>body{font:16px system-ui}iframe{border:0}summary{padding:6px}li{margin:6px}</style>
+<h1>Offline sign-in checks</h1>
+<ol id="results"></ol>
+<script>
+const cases = ['google', 'mobile', 'signup', 'email', 'blocked', 'disabled', 'link']
+for (const width of [390, 1280]) {
+  for (const flow of cases) {
+    const row = document.createElement('li')
+    const frame = document.createElement('iframe')
+    const details = document.createElement('details')
+    const label = document.createElement('summary')
+    frame.width = width
+    frame.height = width === 390 ? 844 : 800
+    frame.src = './auth-case.html?' + flow
+    label.textContent = width + ' ' + flow + ' running'
+    details.open = true
+    details.append(label, frame)
+    row.append(details)
+    document.querySelector('ol').append(row)
+    window.addEventListener('message', e => {
+      if (e.source !== frame.contentWindow || e.origin !== location.origin) return
+      label.textContent = width + ' ' + flow + ' ' + e.data
+      details.open = !e.data.startsWith('PASS')
+    })
+  }
+}
+</script>

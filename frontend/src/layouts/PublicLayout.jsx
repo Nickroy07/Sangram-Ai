@@ -105,7 +105,7 @@ export const PublicLayout = () => {
             <div className="footer-col">
               <h5 className="footer-heading">Workspace</h5>
               <ul className="footer-links">
-                <li><Link to="/app">Dashboard</Link></li>
+                <li><Link to="/app/dashboard">Dashboard</Link></li>
                 <li><Link to="/app/history">Battle History</Link></li>
                 <li><Link to="/app/saved">Saved Answers</Link></li>
                 <li><Link to="/app/usage">Usage Analytics</Link></li>

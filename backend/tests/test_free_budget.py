@@ -16,14 +16,18 @@ async def test_free_routes(monkeypatch):
     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "")
     assert not any(m.is_available for m in await gateway.get_active_models())
     with pytest.raises(ValidationError):
-        gateway.provider_for("ember")
+        gateway.provider_for("gemma")
     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
     models = await gateway.get_active_models()
-    assert len({m.apiModel for m in models}) == 2
+    assert {m.id: m.apiModel for m in models} == {
+        "gemma": "google/gemma-4-26b-a4b-it:free",
+        "nemotron_lightning": "nvidia/nemotron-3.5-lightning:free",
+    }
     for m in models:
         assert m.is_available and m.apiModel.endswith(":free")
         assert gateway.provider_for(m.id)[:2] == ("openrouter", m.apiModel)
-    for name in ("chatgpt", "llama", "gemini", "openrouter/free"):
+    for name in ("chatgpt", "llama", "gemini", "openrouter/free", "ember", "nemotron",
+                 "google/gemma-4-26b-a4b-it", "nvidia/nemotron-3.5-lightning"):
         with pytest.raises(ValidationError):
             gateway.provider_for(name)
 
@@ -73,12 +77,27 @@ async def test_zero_price_request(monkeypatch):
     charge = AsyncMock()
     monkeypatch.setattr("app.services.battle_service.charge_dispatch", charge)
     response = MagicMock()
-    response.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+    response.json.return_value = {"choices": [{"message": {"content": "ok"}}], "usage": {"cost": 0}}
     post = AsyncMock(return_value=response)
     monkeypatch.setattr("httpx.AsyncClient.post", post)
-    assert await gateway.complete("ember", "system", "prompt") == "ok"
+    assert await gateway.complete("gemma", "system", "prompt") == "ok"
     charge.assert_awaited_once_with("run")
     body = post.await_args.kwargs["json"]
     assert body["model"].endswith(":free")
     assert body["provider"]["allow_fallbacks"] is False
     assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
+
+
+@pytest.mark.parametrize("usage", [None, {}, {"cost": "0.01"}, {"cost": "NaN"}, {"cost": -1}])
+def test_free_provider_response_fails_closed_on_unproven_cost(usage):
+    from app.core.errors import AppException
+    from app.services.model_gateway import require_zero_reported_cost
+    with pytest.raises(AppException) as exc:
+        require_zero_reported_cost({"usage": usage})
+    assert exc.value.retryable is False
+
+
+@pytest.mark.parametrize("cost", [0, 0.0, "0", "0.000000"])
+def test_free_provider_response_accepts_only_reported_zero(cost):
+    from app.services.model_gateway import require_zero_reported_cost
+    require_zero_reported_cost({"usage": {"cost": cost}})

@@ -7,7 +7,7 @@ Enforces strict production security validation.
 import json
 from functools import lru_cache
 from typing import List, Literal, Union
-from pydantic import Field, field_validator, model_validator
+from pydantic import SecretStr, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
     COOKIE_DOMAIN: Union[str, None] = None
-    FRONTEND_URL: str = "http://localhost:3000"
+    FRONTEND_URL: str = "http://localhost:5173"
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
 
@@ -65,6 +65,18 @@ class Settings(BaseSettings):
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_STARTTLS: bool = True
+
+    # Mobile OTP / SMS delivery (disabled by default until a provider is approved)
+    SMS_BACKEND: Literal["disabled", "https"] = "disabled"
+    SMS_GATEWAY_URL: str = ""
+    SMS_GATEWAY_TOKEN: SecretStr = SecretStr("")
+    SMS_OTP_EXPIRE_MINUTES: int = Field(5, ge=1, le=10)
+    SMS_OTP_MAX_ATTEMPTS: int = Field(5, ge=1, le=10)
+    SMS_RESEND_COOLDOWN_SECONDS: int = Field(60, ge=1, le=600)
+    SMS_PHONE_RATE_LIMIT_MAX: int = Field(5, ge=1, le=100)
+    SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES: int = Field(60, ge=1, le=1440)
+    SMS_IP_RATE_LIMIT_MAX: int = Field(10, ge=1, le=500)
+    SMS_IP_RATE_LIMIT_WINDOW_MINUTES: int = Field(60, ge=1, le=1440)
 
     # CORS Allowed Origins
     ALLOWED_ORIGINS: List[str] = Field(
@@ -113,6 +125,10 @@ class Settings(BaseSettings):
     def validate_production_security(self) -> "Settings":
         """Ensures that dangerous development defaults are strictly rejected in production."""
         if self.ENVIRONMENT == "production":
+            # The January beta may never start with direct/paid routing enabled.
+            if not self.FREE_ONLY:
+                raise ValueError("FREE_ONLY must be true in production for the free beta.")
+
             # 1. Debug mode must not be enabled in production
             if self.DEBUG:
                 raise ValueError("DEBUG mode must be set to False in production environments.")

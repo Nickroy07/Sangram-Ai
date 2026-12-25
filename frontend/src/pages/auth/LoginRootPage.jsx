@@ -6,7 +6,10 @@ import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
+import { MobileOtpLogin } from '../../components/common/MobileOtpLogin';
 import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
+import { LocalDemoNotice } from '../../components/LocalDemoNotice';
+import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
 export const LoginRootPage = () => {
   const [email, setEmail] = useState('');
@@ -18,8 +21,11 @@ export const LoginRootPage = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const from = state?.from;
-  const next = typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app';
+  const intent = workspaceReturnFromState(state);
+  const continueWith = (profile) => {
+    const next = workspaceStep(profile, intent);
+    navigate(next.to, { replace: true, state: next.state });
+  };
 
   const handleSignIn = async (e) => {
     e.preventDefault();
@@ -36,9 +42,9 @@ export const LoginRootPage = () => {
 
     try {
       setLoading(true);
-      await login({ email, password });
+      const profile = await login({ email, password });
       showToast('Welcome to Sangram AI Arena!', 'success');
-      navigate(next, { replace: true });
+      continueWith(profile);
     } catch (err) {
       setError(err.message || 'Failed to sign in.');
     } finally {
@@ -61,6 +67,7 @@ export const LoginRootPage = () => {
         </section>
         <section className="root-form-stage">
           <div className="login-card-panel studio-login-panel">
+            <LocalDemoNotice />
             <div className="form-header">
               <h2 className="form-title">Sign in</h2>
               <p className="form-subtitle">Continue to your Sangram AI workspace.</p>
@@ -116,14 +123,16 @@ export const LoginRootPage = () => {
             </div>
 
             <GoogleSignInButton text="Continue with Google" onSuccess={async (credential) => {
-              await loginWithGoogle(credential);
+              const profile = await loginWithGoogle(credential);
               showToast('Signed in with Google.', 'success');
-              navigate(next, { replace: true });
+              continueWith(profile);
             }} />
+
+            <MobileOtpLogin onAuthenticated={continueWith} />
 
             <div className="auth-card-footer">
               <span>Don't have an account? </span>
-              <Link to="/auth/signup" className="auth-action-link">
+              <Link to="/auth/signup" state={{ workspaceReturn: intent }} className="auth-action-link">
                 Create free account
               </Link>
             </div>

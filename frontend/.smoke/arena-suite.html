@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Arena regression checks</title>
+<style>body{font:15px system-ui} iframe{border:0} summary{padding:5px}</style>
+<h1>Arena checks · Simulated data</h1>
+<ol></ol>
+<script>
+const cases = ['finished','saved','unavailable','arena','new','dashboard','deep','loading','offline','empty','missing','duplicate','provider','paid','nokey','connection','resize','success'].map(s => [1024,s])
+for (const w of [320,390,768,1024,1440]) for (const s of ['composer','quota','auth']) cases.push([w,s])
+async function check([width,flow]) {
+  const li = document.createElement('li')
+  const frame = document.createElement('iframe')
+  const details = document.createElement('details')
+  const label = document.createElement('summary')
+  frame.width = width
+  frame.height = width === 320 ? 640 : 850
+  frame.src = './arena.html?' + flow
+  label.textContent = width + ' ' + flow + ' running'
+  details.open = true
+  details.append(label,frame)
+  li.append(details)
+  document.querySelector('ol').append(li)
+  if (flow === 'resize') {
+    frame.addEventListener('load', () => setTimeout(() => { frame.width=390 },700),{once:true})
+  }
+  return new Promise(resolve => {
+    function done(value) {
+      label.textContent = width + ' ' + flow + ' ' + value
+      if (value === 'PASS') { frame.remove(); details.open=false }
+      clearTimeout(timer)
+      window.removeEventListener('message', report)
+      resolve()
+    }
+    function report(e) {
+      if (e.source === frame.contentWindow && e.origin === location.origin) done(e.data)
+    }
+    const timer=setTimeout(()=>done('FAIL timeout'),30000)
+    window.addEventListener('message',report)
+  })
+}
+async function worker() { while (cases.length) await check(cases.shift()) }
+Promise.all(Array.from({length:5},worker)).then(()=>document.querySelector('h1').textContent+=' · Complete')
+</script>

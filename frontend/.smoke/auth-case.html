@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="/app.css">
+<div id="root"></div>
+<script>
+// Only serve this fixture with the test bundle. No provider scripts or real API requests.
+const flow = location.search.slice(1)
+const draft = '/app/arena/new?q=Should+we+go%3F&context=A%26B&m1=nemotron_lightning&m2=gemma#draft'
+history.replaceState(null, '', flow === 'link' ? '/app/settings/security' : draft)
+let signedIn = flow === 'link', verified = flow !== 'email', linked = false
+let callback, tries = 0
+const profile = () => ({
+  id:'test', name:'Test User', email:'user@example.org', email_verified:verified,
+  google_linked:true, phone_verified:linked, phone_masked:linked ? '***2671' : null,
+  tier:'free', preferences:{}, onboarding_completed: flow !== 'email'
+})
+if (flow !== 'blocked') window.google = {accounts:{id:{
+  initialize(opts) { callback = opts.callback },
+  renderButton(el, opts) {
+    if (opts.text !== 'continue_with') throw new Error('Google button label')
+    const b = document.createElement('button')
+    b.textContent = 'Continue with Google'
+    b.type = 'button'
+    b.id = 'mock-google'
+    b.onclick = () => callback(flow === 'google' && !tries++ ? {} : {credential:'mock-credential'})
+    el.append(b)
+  }
+}}}
+window.fetch = async (url, opts) => {
+  const path = new URL(url).pathname.slice(4)
+  const ok = (data, status=200) => Response.json(data, {status})
+  if (path === '/auth/config') return ok({google_enabled:flow !== 'disabled', sms_enabled:flow !== 'disabled'})
+  if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
+  if (path === '/auth/refresh') return ok({},401)
+  if (path === '/auth/sessions') return ok([])
+  if (path.endsWith('/send')) return ok({resend_after_seconds:30,phone_masked:'***2671'})
+  if (path === '/auth/mobile/link/verify') { linked=true; return ok({success:true}) }
+  if (path === '/auth/google' || path === '/auth/mobile/login/verify' || path === '/auth/register') {
+    if (path === '/auth/google' && tries === 2) return ok({message:'Retry test'},401)
+    signedIn = true
+    return ok(profile())
+  }
+  if (path === '/auth/verify-email') {verified = true; return ok({verified})}
+  if (path === '/users/me/onboarding') return ok({...profile(),onboarding_completed:true})
+  if (path === '/battles') return ok({items:[]})
+  if (path === '/models') return ok([
+    { id:'gemma', apiModel:'google/gemma-4-26b-a4b-it:free' },
+    { id:'nemotron_lightning', apiModel:'nvidia/nemotron-3.5-lightning:free' }
+  ].map(m => ({ ...m, name:m.id, provider:'OpenRouter', is_available:true })))
+  if (path === '/archetypes') return ok([{id:'a',name:'A'},{id:'b',name:'B'}])
+  throw Error('Unexpected route '+path)
+}
+</script>
+<script src="/app.js"></script>
+<script>
+const $ = s => document.querySelector(s)
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+const check = (v, msg) => { if (!v) throw Error(msg) }
+async function wait(selector, condition = el => true) {
+  for (let i=0; i<200; i++) {
+    const el = $(selector)
+    if (el && condition(el)) return el
+    await pause(75)
+  }
+  throw Error('Waiting for '+selector+' at '+location.pathname)
+}
+async function click(selector) {
+  const el = await wait(selector, el => !el.disabled && el.offsetWidth)
+  el.click()
+  await pause(70)
+}
+async function fill(selector, value) {
+  const el = await wait(selector)
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value)
+  el.dispatchEvent(new Event('input',{bubbles:true}))
+  await pause(35)
+}
+function fits() {
+  check(document.documentElement.scrollWidth <= innerWidth + 1, 'horizontal overflow')
+}
+async function run() {
+  if (flow === 'link') {
+    await fill('#link-mobile-number','9876543210')
+    await click('#mock-google')
+    await fill('#link-mobile-otp','123456')
+    fits()
+    await click('.mobile-otp-form button[type=submit]')
+    await wait('.settings-panel-card strong', e => e.textContent === '***2671')
+    return
+  }
+  await wait('.mobile-auth-btn')
+  fits()
+  if (flow === 'disabled' || flow === 'blocked') {
+    if (flow === 'disabled') check($('.mobile-auth-btn').disabled, 'SMS enabled')
+    else await wait('.google-auth-wrapper [role=status]')
+    await click('.google-auth-btn')
+    await wait('.google-auth-wrapper [role=status]')
+    check(!$('input[type=email]').disabled,'email unavailable')
+    return
+  }
+  if (flow === 'signup' || flow === 'email') await click('a[href="/auth/signup"]')
+  if (flow === 'email') {
+    await fill('#full-name','Test Person')
+    await fill('#work-email','test@example.org')
+    await fill('#password','ExamplePassword123!')
+    await fill('#confirm-password','ExamplePassword123!')
+    await click('input[type=checkbox]')
+    await click('form button[type=submit]')
+    await fill('#verification-code','123456')
+    await click('.verify-form button[type=submit]')
+    for (let step=0; step<3; step++) await click('.aw-setup button[type=submit]')
+  } else if (flow === 'mobile') {
+    await click('.mobile-auth-btn')
+    await fill('#mobile-login-number','9876543210')
+    await click('.mobile-otp-form button[type=submit]')
+    await wait('.mobile-resend-row [role=status]')
+    await click('.mobile-edit-row button')
+    await wait('#mobile-login-number')
+    await click('.mobile-otp-form button[type=submit]')
+    await fill('#mobile-login-otp','123456')
+    fits()
+    await click('.mobile-otp-form button[type=submit]')
+  } else {
+    if (flow === 'google') {
+      await click('#mock-google')
+      await wait('.google-auth-wrapper [role=status]', el => el.textContent.includes('cancelled'))
+      await click('#mock-google')
+      await wait('.google-auth-wrapper [role=status]', el => el.textContent.includes('Retry test'))
+    }
+    await click('#mock-google')
+  }
+  await wait('#debate-model-b', el => !!el.value)
+  check(location.pathname === '/app/arena/new' && !location.search && location.hash === '#draft', 'route changed')
+  check($('#prompt-input').value === 'Should we go?' && $('#context-input').value === 'A&B','draft lost')
+  check($('#debate-model-a').value === 'nemotron_lightning' && $('#debate-model-b').value === 'gemma','models lost')
+}
+run().then(() => parent.postMessage('PASS',location.origin),
+  e => parent.postMessage('FAIL '+e.message,location.origin))
+</script>

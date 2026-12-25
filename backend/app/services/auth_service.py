@@ -7,14 +7,15 @@ Security rules enforced here:
 - password change/reset revokes sessions; logout revokes the session server-side.
 """
 
+import asyncio
 import hmac
 import logging
-from datetime import timedelta
-from typing import List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Callable, List, Optional
 
-import httpx
 import jwt
-from sqlalchemy import select, update
+from email_validator import EmailNotValidError, validate_email
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,11 +24,20 @@ from app.core.config import get_settings
 from app.core.errors import (
     AuthenticationError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     RateLimitError,
+    ServiceUnavailableError,
     ValidationError,
 )
-from app.db.auth_models import EmailChange, EmailVerification, PasswordReset, UserSession
+from app.db.auth_models import (
+    EmailChange,
+    EmailVerification,
+    OtpChallenge,
+    OtpThrottleEvent,
+    PasswordReset,
+    UserSession,
+)
 from app.proposals.entities import Profile, User
 from app.schemas.auth import (
     CurrentPrincipal,
@@ -39,6 +49,18 @@ from app.schemas.auth import (
 )
 from app.services.common import aware, build_profile, get_tier, normalize_email, utcnow
 from app.services.email import IEmailSender
+from app.services.sms import DisabledSmsSender, ISmsSender, mask_phone, normalize_e164
+
+try:
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token as google_id_token
+except ImportError:  # Minimal installs must still support email/password.
+    google_id_token = None
+
+
+def google_available() -> bool:
+    return google_id_token is not None and bool(get_settings().GOOGLE_CLIENT_ID.strip())
+
 
 logger = logging.getLogger("sangram_ai.auth")
 
@@ -60,10 +82,259 @@ def validate_password_policy(password: str, email: str, name: str = "") -> None:
 
 
 class AuthService:
-    def __init__(self, db: AsyncSession, email_sender: IEmailSender) -> None:
+    def __init__(
+        self,
+        db: AsyncSession,
+        email_sender: IEmailSender,
+        sms_sender: Optional[ISmsSender] = None,
+        enqueue: Optional[Callable] = None,
+    ) -> None:
         self.db = db
         self.email = email_sender
+        self.enqueue = enqueue
+        self.sms: ISmsSender = sms_sender if sms_sender is not None else DisabledSmsSender()
         self.settings = get_settings()
+
+    # ------------------------------------------------------------------ google verifier
+    async def _verify_google_id_token(self, credential: str) -> dict:
+        """Cryptographically verifies a Google ID token using google-auth."""
+        client_id = (self.settings.GOOGLE_CLIENT_ID or "").strip()
+        if not client_id or google_id_token is None:
+            raise ServiceUnavailableError("Google sign-in is not configured on this server.")
+        token = (credential or "").strip()
+        if not token:
+            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
+
+        def _verify() -> dict:
+            request = google_requests.Request()
+
+            def bounded_request(*args, **kwargs):
+                kwargs["timeout"] = 5
+                return request(*args, **kwargs)
+
+            return google_id_token.verify_oauth2_token(token, bounded_request, audience=client_id)
+
+        try:
+            claims = await asyncio.to_thread(_verify)
+        except ValueError:
+            logger.warning("Google ID token verification rejected.")
+            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
+        except Exception:
+            logger.error("Google ID token verification failed due to verifier error.")
+            raise AuthenticationError("Could not verify Google sign-in right now. Please try again.")
+
+        if not isinstance(claims, dict):
+            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
+
+        iss = claims.get("iss")
+        if iss not in ("accounts.google.com", "https://accounts.google.com"):
+            raise AuthenticationError("Invalid Google credential issuer.")
+
+        if claims.get("aud") != client_id:
+            raise AuthenticationError("Google credential was not issued for this application.")
+
+        exp = claims.get("exp")
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        if type(exp) is not int or exp <= now_ts:
+            raise AuthenticationError("Google authentication failed. Invalid or expired token.")
+
+        sub = claims.get("sub")
+        if not isinstance(sub, str) or not sub.strip() or len(sub) > 255 or sub != sub.strip():
+            raise AuthenticationError("Google credential is missing a valid subject identifier.")
+
+        raw_email = claims.get("email")
+        if not isinstance(raw_email, str) or not raw_email.strip() or claims.get("email_verified") is not True:
+            raise AuthenticationError("Google account does not contain a verified email address.")
+
+        try:
+            validate_email(raw_email, check_deliverability=False)
+        except EmailNotValidError:
+            raise AuthenticationError("Invalid Google email address.") from None
+
+        return {
+            "iat": claims.get("iat"),
+            "sub": sub,
+            "email": normalize_email(raw_email),
+            "name": claims["name"] if isinstance(claims.get("name"), str) else None,
+            "picture": claims["picture"][:512] if isinstance(claims.get("picture"), str) else None,
+        }
+
+    # ------------------------------------------------------------------ otp helpers
+    def _ensure_sms_enabled(self) -> None:
+        if not self.sms.enabled:
+            raise ServiceUnavailableError(
+                "Mobile sign-in is currently unavailable because SMS delivery is not configured."
+            )
+
+    def _phone_hash(self, phone_e164: str) -> str:
+        return security.digest(phone_e164, "otp-phone")
+
+    def _ip_hash(self, ip_address: Optional[str]) -> Optional[str]:
+        if not ip_address:
+            return None
+        return security.digest(ip_address.strip(), "otp-ip")
+
+    def _otp_code_hash(self, purpose: str, phone_e164: str, code: str, user_id: Optional[str] = None) -> str:
+        scope = f"{purpose}:{user_id or ''}:{phone_e164}:{code}"
+        return security.digest(scope, "sms-otp")
+
+    async def _enforce_otp_throttle(
+        self, purpose: str, phone_hash: str, ip_hash: Optional[str]
+    ) -> None:
+        s = self.settings
+        now = utcnow()
+
+        # Serialize admission and invalidation across workers, releasing before network I/O.
+        if self.db.get_bind().dialect.name == "postgresql":
+            await self.db.execute(text("SELECT pg_advisory_xact_lock(90871227)"))
+        retention = max(s.SMS_RESEND_COOLDOWN_SECONDS, 60 * s.SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES,
+                        60 * s.SMS_IP_RATE_LIMIT_WINDOW_MINUTES)
+        # The first write also obtains the SQLite writer lock before the counts.
+        await self.db.execute(delete(OtpThrottleEvent).where(
+            OtpThrottleEvent.created_at < now - timedelta(seconds=retention)
+        ))
+        await self.db.execute(delete(OtpChallenge).where(OtpChallenge.expires_at <= now))
+        cooldown_cutoff = now - timedelta(seconds=s.SMS_RESEND_COOLDOWN_SECONDS)
+        recent_phone = (
+            await self.db.execute(
+                select(OtpThrottleEvent.created_at)
+                .where(
+                    OtpThrottleEvent.purpose == purpose,
+                    OtpThrottleEvent.phone_hash == phone_hash,
+                    OtpThrottleEvent.created_at > cooldown_cutoff,
+                )
+                .order_by(OtpThrottleEvent.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if recent_phone is not None:
+            raise RateLimitError("Please wait before requesting another verification code.")
+
+        phone_window = now - timedelta(minutes=s.SMS_PHONE_RATE_LIMIT_WINDOW_MINUTES)
+        phone_count = (
+            await self.db.execute(
+                select(func.count(OtpThrottleEvent.id)).where(
+                    OtpThrottleEvent.phone_hash == phone_hash,
+                    OtpThrottleEvent.created_at > phone_window,
+                )
+            )
+        ).scalar_one()
+        if phone_count >= s.SMS_PHONE_RATE_LIMIT_MAX:
+            raise RateLimitError("Too many verification code requests for this number. Try again later.")
+
+        if ip_hash:
+            ip_window = now - timedelta(minutes=s.SMS_IP_RATE_LIMIT_WINDOW_MINUTES)
+            ip_count = (
+                await self.db.execute(
+                    select(func.count(OtpThrottleEvent.id)).where(
+                        OtpThrottleEvent.ip_hash == ip_hash,
+                        OtpThrottleEvent.created_at > ip_window,
+                    )
+                )
+            ).scalar_one()
+            if ip_count >= s.SMS_IP_RATE_LIMIT_MAX:
+                raise RateLimitError("Too many verification code requests from this network. Try again later.")
+
+        self.db.add(OtpThrottleEvent(purpose=purpose, phone_hash=phone_hash, ip_hash=ip_hash))
+        await self.db.flush()
+
+    async def _create_and_send_otp(
+        self,
+        purpose: str,
+        phone_e164: str,
+        phone_hash: str,
+        user_id: Optional[str],
+    ) -> None:
+        s = self.settings
+        invalidate_stmt = (
+            update(OtpChallenge)
+            .where(
+                OtpChallenge.purpose == purpose,
+                OtpChallenge.phone_hash == phone_hash,
+                OtpChallenge.used_at.is_(None),
+            )
+            .values(used_at=utcnow())
+        )
+        await self.db.execute(invalidate_stmt)
+        if user_id and purpose == "phone_link":
+            await self.db.execute(
+                update(OtpChallenge)
+                .where(
+                    OtpChallenge.purpose == purpose,
+                    OtpChallenge.user_id == user_id,
+                    OtpChallenge.used_at.is_(None),
+                )
+                .values(used_at=utcnow())
+            )
+
+        code = security.new_numeric_code(6)
+        self.db.add(
+            OtpChallenge(
+                purpose=purpose,
+                user_id=user_id,
+                phone_hash=phone_hash,
+                code_hash=self._otp_code_hash(purpose, phone_e164, code, user_id),
+                expires_at=utcnow() + timedelta(minutes=s.SMS_OTP_EXPIRE_MINUTES),
+            )
+        )
+        await self.db.commit()
+        if purpose == "phone_login" and self.enqueue:
+            # Do not expose the gateway round trip or failures to anonymous callers.
+            self.enqueue(self._deliver_login_code, phone_e164, code, s.SMS_OTP_EXPIRE_MINUTES)
+        else:
+            await self.sms.send_otp(phone_e164, code, s.SMS_OTP_EXPIRE_MINUTES)
+
+    async def _deliver_login_code(self, phone: str, code: str, minutes: int) -> None:
+        try:
+            await self.sms.send_otp(phone, code, minutes)
+        except ServiceUnavailableError:
+            logger.warning("SMS login delivery failed.")
+
+    async def _consume_otp(
+        self,
+        purpose: str,
+        phone_e164: str,
+        code: str,
+        user_id: Optional[str] = None,
+    ) -> OtpChallenge:
+        phone_hash = self._phone_hash(phone_e164)
+        stmt = (
+            select(OtpChallenge)
+            .where(
+                OtpChallenge.purpose == purpose,
+                OtpChallenge.phone_hash == phone_hash,
+                OtpChallenge.used_at.is_(None),
+            )
+            .order_by(OtpChallenge.created_at.desc())
+            .limit(1)
+        )
+        if user_id is not None:
+            stmt = stmt.where(OtpChallenge.user_id == user_id)
+
+        record = (await self.db.execute(stmt)).scalar_one_or_none()
+        invalid = "This code is invalid or has expired. Request a new one."
+        if record is None or aware(record.expires_at) <= utcnow():
+            raise ValidationError(invalid)
+
+        expected = self._otp_code_hash(purpose, phone_e164, code, record.user_id)
+        correct = hmac.compare_digest(expected, record.code_hash)
+        # Compare-and-set on the database row prevents lost attempts and concurrent replay.
+        now = utcnow()
+        changed = await self.db.execute(
+            update(OtpChallenge)
+            .where(
+                OtpChallenge.id == record.id,
+                OtpChallenge.used_at.is_(None),
+                OtpChallenge.expires_at > now,
+                OtpChallenge.attempts < self.settings.SMS_OTP_MAX_ATTEMPTS,
+            )
+            .values(**({"used_at": now} if correct else {"attempts": OtpChallenge.attempts + 1}))
+            .execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1 or not correct:
+            await self.db.commit()
+            raise ValidationError(invalid)
+        return record
 
     # ------------------------------------------------------------------ helpers
     async def _issue_session(
@@ -169,66 +440,228 @@ class AuthService:
         user_agent: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> TokenResponse:
-        """Verifies Google ID Token via Google's tokeninfo endpoint, creates or resolves user account, and issues session."""
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.get(
-                    "https://oauth2.googleapis.com/tokeninfo",
-                    params={"id_token": credential.strip()},
-                )
-                if res.status_code != 200:
-                    logger.warning(f"Google tokeninfo validation failed with status {res.status_code}: {res.text}")
-                    raise AuthenticationError("Google authentication failed. Invalid or expired token.")
-                data = res.json()
-        except httpx.RequestError as exc:
-            logger.error(f"Network error contacting Google OAuth tokeninfo: {exc}")
-            raise AuthenticationError("Could not reach Google authentication services. Please try again.")
+        """Verifies a Google ID token cryptographically and resolves or creates the account.
 
-        # Validate issuer
-        iss = data.get("iss", "")
-        if iss not in ("accounts.google.com", "https://accounts.google.com"):
-            logger.warning(f"Invalid Google token issuer: {iss}")
-            raise AuthenticationError("Invalid Google credential issuer.")
+        Returning users match by Google subject ID (`google_sub`). Existing email accounts
+        without a linked `google_sub` are NEVER auto-linked or auto-verified; the caller must
+        sign in with their password and explicitly link Google after proving ownership.
+        """
+        claims = await self._verify_google_id_token(credential)
+        sub = claims["sub"]
+        email = claims["email"]
 
-        # Validate audience if GOOGLE_CLIENT_ID is configured and aud is present
-        client_id = self.settings.GOOGLE_CLIENT_ID
-        if client_id and data.get("aud") and data.get("aud") != client_id:
-            logger.warning(f"Google token audience mismatch: {data.get('aud')} != {client_id}")
-            raise AuthenticationError("Google credential was not issued for this application.")
+        user = (await self.db.execute(select(User).where(User.google_sub == sub))).scalar_one_or_none()
+        if user is not None:
+            if not user.is_active:
+                raise AuthenticationError("This account is disabled.")
+            return await self._issue_session(user, user_agent, ip_address)
 
-        raw_email = data.get("email")
-        if not raw_email:
-            raise AuthenticationError("Google account does not contain a verified email address.")
-        email = normalize_email(raw_email)
-
-        # Lookup or create user
-        user = (await self.db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-        if user is None:
-            # Create user and profile
-            user = User(
-                email=email,
-                password_hash=security.hash_password(security.new_opaque_token()),
-                role="user",
-                is_active=True,
-                is_verified=True,
+        existing_email_user = (
+            await self.db.execute(select(User).where(User.email == email))
+        ).scalar_one_or_none()
+        if existing_email_user is not None:
+            raise ConflictError(
+                "An account with this email already exists. Sign in with your email and password, "
+                "then link Google from Security Settings.",
+                details={"reason": "ACCOUNT_LINK_REQUIRED"},
             )
-            self.db.add(user)
-            await self.db.flush()
 
-            name = data.get("name") or data.get("given_name") or email.split("@")[0]
+        user = User(
+            email=email,
+            password_hash=security.hash_password(security.new_opaque_token()),
+            role="user",
+            is_active=True,
+            is_verified=True,
+            google_sub=sub,
+        )
+        self.db.add(user)
+        try:
+            await self.db.flush()
+            name = (claims.get("name") or email.split("@")[0])[:100]
             profile = Profile(
                 user_id=user.id,
-                name=name[:100],
-                avatar_url=data.get("picture"),
+                name=name,
+                avatar_url=claims.get("picture"),
             )
             self.db.add(profile)
             await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            raise ConflictError("An account with this Google identity or email already exists.")
+
+        return await self._issue_session(user, user_agent, ip_address)
+
+    async def link_google(self, user_id: str, credential: str, password: str) -> bool:
+        """Links a verified Google subject ID to an authenticated account after password proof."""
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if user is None:
+            raise NotFoundError("User not found.")
+        if not user.is_active:
+            raise AuthenticationError("This account is disabled.")
+        if not security.verify_password(password, user.password_hash):
+            # 422, not 401: keep the active session alive.
+            raise ValidationError("Current password is incorrect.", details=[{"loc": ["password"]}])
+
+        claims = await self._verify_google_id_token(credential)
+        sub = claims["sub"]
+
+        if not user.is_verified or claims["email"] != user.email:
+            raise ForbiddenError("Verify your email and choose the matching Google account.")
+        if user.google_sub and user.google_sub != sub:
+            raise ConflictError("A Google account is already linked.")
+
+        other = (await self.db.execute(select(User.id).where(User.google_sub == sub))).scalar_one_or_none()
+        if other is not None and other != user.id:
+            raise ConflictError("This Google account is already linked to another Sangram account.")
+
+        user.google_sub = sub
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            raise ConflictError("This Google account is already linked to another Sangram account.")
+        return True
+
+    async def send_mobile_link_code(
+        self,
+        user_id: str,
+        country_code: str,
+        number: str,
+        password: Optional[str] = None,
+        google_credential: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> str:
+        """Confirms identity, checks phone uniqueness, and sends a phone_link OTP."""
+        self._ensure_sms_enabled()
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if user is None:
+            raise NotFoundError("User not found.")
+        if not user.is_active:
+            raise AuthenticationError("This account is disabled.")
+        if not user.is_verified:
+            raise ForbiddenError("Verify your email address before linking a mobile number.")
+
+        # Require fresh proof of account ownership before linking a phone number.
+        if password:
+            if not security.verify_password(password, user.password_hash):
+                raise ValidationError("Current password is incorrect.", details=[{"loc": ["password"]}])
+        elif google_credential:
+            if not user.google_sub:
+                raise ValidationError("Use your current password to confirm your identity.")
+            claims = await self._verify_google_id_token(google_credential)
+            issued = claims["iat"]
+            if type(issued) is not int or not 0 <= utcnow().timestamp() - issued <= 300:
+                raise ValidationError("Sign in with Google again to confirm your identity.")
+            if claims["sub"] != user.google_sub:
+                raise ValidationError("Google account does not match this Sangram account.")
         else:
-            if not user.is_active:
-                raise AuthenticationError("This account is disabled.")
-            if not user.is_verified:
-                user.is_verified = True
-                await self.db.commit()
+            raise ValidationError(
+                "Confirm your identity with your current password or Google sign-in before linking a mobile number."
+            )
+
+        phone_e164 = normalize_e164(country_code, number)
+        existing = (await self.db.execute(select(User.id).where(User.phone_e164 == phone_e164))).scalar_one_or_none()
+        if existing is not None:
+            if existing == user.id:
+                raise ValidationError("This mobile number is already linked to your account.")
+            raise ConflictError("This mobile number is already linked to another account.")
+
+        phone_hash = self._phone_hash(phone_e164)
+        await self._enforce_otp_throttle("phone_link", phone_hash, self._ip_hash(ip_address))
+        await self._create_and_send_otp("phone_link", phone_e164, phone_hash, user_id=user.id)
+        return mask_phone(phone_e164)
+
+    async def verify_mobile_link_code(
+        self,
+        user_id: str,
+        country_code: str,
+        number: str,
+        code: str,
+    ) -> str:
+        """Consumes a phone_link OTP and stores the unique verified E.164 mobile number."""
+        self._ensure_sms_enabled()
+        user = (await self.db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if user is None:
+            raise NotFoundError("User not found.")
+        if not user.is_active:
+            raise AuthenticationError("This account is disabled.")
+        if not user.is_verified:
+            raise ForbiddenError("Verify your email address before linking a mobile number.")
+
+        phone_e164 = normalize_e164(country_code, number)
+        await self._consume_otp("phone_link", phone_e164, code, user_id=user.id)
+
+        existing = (await self.db.execute(select(User.id).where(User.phone_e164 == phone_e164))).scalar_one_or_none()
+        if existing is not None and existing != user.id:
+            await self.db.rollback()
+            raise ConflictError("This mobile number is already linked to another account.")
+
+        user.phone_e164 = phone_e164
+        user.phone_verified_at = utcnow()
+        # Intentionally never modifies user.is_verified (email verification is separate).
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            raise ConflictError("This mobile number is already linked to another account.")
+        return mask_phone(phone_e164)
+
+    async def send_mobile_login_code(
+        self,
+        country_code: str,
+        number: str,
+        ip_address: Optional[str] = None,
+    ) -> bool:
+        """Sends a phone_login OTP if matched to an active verified phone; response is always generic."""
+        self._ensure_sms_enabled()
+        phone_e164 = normalize_e164(country_code, number)
+        phone_hash = self._phone_hash(phone_e164)
+        await self._enforce_otp_throttle("phone_login", phone_hash, self._ip_hash(ip_address))
+
+        user = (
+            await self.db.execute(
+                select(User).where(
+                    User.phone_e164 == phone_e164,
+                    User.phone_verified_at.is_not(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if user is not None and user.is_active and user.is_verified:
+            await self._create_and_send_otp("phone_login", phone_e164, phone_hash, user_id=user.id)
+        else:
+            # Apply the same quota to unknown numbers.
+            await self.db.commit()
+        return True
+
+    async def verify_mobile_login_code(
+        self,
+        country_code: str,
+        number: str,
+        code: str,
+        user_agent: Optional[str] = None,
+        ip_address: Optional[str] = None,
+    ) -> TokenResponse:
+        """Verifies a phone_login OTP and issues a session without creating or merging accounts."""
+        self._ensure_sms_enabled()
+        phone_e164 = normalize_e164(country_code, number)
+        record = await self._consume_otp("phone_login", phone_e164, code, user_id=None)
+
+        user = (
+            await self.db.execute(
+                select(User).where(
+                    User.id == record.user_id,
+                    User.is_verified.is_(True),
+                    User.phone_e164 == phone_e164,
+                    User.phone_verified_at.is_not(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if user is None:
+            await self.db.commit()
+            raise AuthenticationError("Invalid or expired verification code.")
+        if not user.is_active:
+            await self.db.commit()
+            raise AuthenticationError("This account is disabled.")
 
         return await self._issue_session(user, user_agent, ip_address)
 

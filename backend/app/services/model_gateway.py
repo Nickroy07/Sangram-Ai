@@ -1,6 +1,7 @@
 """Server-side model provider gateway. No provider credential is sent to clients."""
 
 import logging
+from decimal import Decimal, InvalidOperation
 from typing import List
 
 import httpx
@@ -12,9 +13,28 @@ from app.schemas.model import ModelProfile
 logger = logging.getLogger(__name__)
 
 FREE_MODELS = {
-    "ember": "meta/muse-ember-1.1:free",
-    "nemotron": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "gemma": "google/gemma-4-26b-a4b-it:free",
+    "nemotron_lightning": "nvidia/nemotron-3.5-lightning:free",
 }
+
+def require_zero_reported_cost(data: dict) -> None:
+    """Fail closed if OpenRouter's usage report does not confirm zero credits."""
+    try:
+        cost = Decimal(str(data["usage"]["cost"]))
+        if cost.is_finite() and cost == 0:
+            return
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        pass
+    # The price cap is preventive. This response check is a second line of
+    # defense, not a refund or proof of the overall account's billed activity.
+    logger.error("OpenRouter did not report zero cost; aborting free beta battle.")
+    raise AppException(
+        code=AppErrorCode.API_FAILURE,
+        message="Free provider cost could not be verified. Generation paused for this battle.",
+        status_code=502,
+        retryable=False,
+    )
+
 
 MODEL_MAP = {
     "chatgpt": ("openai", "gpt-4o-mini"),
@@ -74,7 +94,7 @@ class ModelGatewayService:
                         "is_available": bool(self.settings.OPENROUTER_API_KEY.strip())
                     }))
                 continue
-            if model.id in FREE_MODELS:
+            if model.id not in MODEL_MAP:
                 continue
             provider, api_model = MODEL_MAP[model.id]
             if model.id == "gemini":
@@ -262,6 +282,8 @@ class ModelGatewayService:
                     )
                     data = response.json()
                     response.raise_for_status()
+                    if provider == "openrouter":
+                        require_zero_reported_cost(data)
                     text = data["choices"][0]["message"]["content"]
                 elif provider == "anthropic":
                     response = await client.post(

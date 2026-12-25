@@ -11,18 +11,25 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Cookie, Depends, Header, Request, Response, status
 
-from app.api.deps import get_auth_service, get_current_principal
+from app.api.deps import get_auth_service, get_current_principal, get_sms_sender
 from app.core.config import get_settings
 from app.core.errors import AuthenticationError
 from app.interfaces.auth import IAuthService
 from app.schemas.auth import (
+    AuthConfigResponse,
     ChangeEmailRequest,
     ChangePasswordRequest,
     ConfirmEmailChangeRequest,
     CurrentPrincipal,
     ForgotPasswordRequest,
+    GoogleLinkRequest,
     GoogleLoginRequest,
     LoginRequest,
+    MobileActionResponse,
+    MobileLinkSendRequest,
+    MobileLinkVerifyRequest,
+    MobileSendRequest,
+    MobileVerifyRequest,
     RegisterRequest,
     ResetPasswordRequest,
     SessionInfo,
@@ -30,6 +37,8 @@ from app.schemas.auth import (
     UserProfileResponse,
     VerifyEmailRequest,
 )
+from app.services.auth_service import google_available
+from app.services.sms import ISmsSender
 
 router = APIRouter(prefix="/auth", tags=["Authentication & Identity"])
 
@@ -102,6 +111,18 @@ async def login(
     return _set_auth_cookies(response, tokens)
 
 
+@router.get("/config", response_model=AuthConfigResponse, summary="Public Auth Capabilities")
+async def get_auth_config(sms_sender: ISmsSender = Depends(get_sms_sender)) -> AuthConfigResponse:
+    """Returns non-secret capability flags so the UI reflects server auth configuration safely."""
+    s = get_settings()
+    return AuthConfigResponse(
+        google_enabled=google_available(),
+        sms_enabled=bool(sms_sender.enabled),
+        otp_expire_minutes=s.SMS_OTP_EXPIRE_MINUTES,
+        otp_resend_cooldown_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
+    )
+
+
 @router.post("/google", response_model=TokenResponse, summary="Google Sign-In")
 async def google_login(
     payload: GoogleLoginRequest,
@@ -111,6 +132,99 @@ async def google_login(
 ) -> TokenResponse:
     """Verifies Google Identity Services ID token and establishes application session."""
     tokens = await auth_service.authenticate_google(payload.credential, **_client_meta(request))
+    return _set_auth_cookies(response, tokens)
+
+
+@router.post("/google/link", summary="Link Google Account (authenticated)")
+async def google_link(
+    payload: GoogleLinkRequest,
+    principal: CurrentPrincipal = Depends(get_current_principal),
+    auth_service: IAuthService = Depends(get_auth_service),
+) -> dict:
+    """Links a Google identity after verifying current account password."""
+    await auth_service.link_google(
+        user_id=principal.user_id,
+        credential=payload.credential,
+        password=payload.password,
+    )
+    return {"success": True, "message": "Google account linked."}
+
+
+@router.post("/mobile/link/send", response_model=MobileActionResponse, summary="Send SMS OTP to Link Mobile")
+async def mobile_link_send(
+    payload: MobileLinkSendRequest,
+    request: Request,
+    principal: CurrentPrincipal = Depends(get_current_principal),
+    auth_service: IAuthService = Depends(get_auth_service),
+) -> MobileActionResponse:
+    s = get_settings()
+    masked = await auth_service.send_mobile_link_code(
+        user_id=principal.user_id,
+        country_code=payload.country_code,
+        number=payload.number,
+        password=payload.password,
+        google_credential=payload.google_credential,
+        ip_address=_client_meta(request)["ip_address"],
+    )
+    return MobileActionResponse(
+        success=True,
+        message="We sent a 6-digit verification code to your mobile number.",
+        resend_after_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
+        phone_masked=masked,
+    )
+
+
+@router.post("/mobile/link/verify", response_model=MobileActionResponse, summary="Verify SMS OTP and Link Mobile")
+async def mobile_link_verify(
+    payload: MobileLinkVerifyRequest,
+    principal: CurrentPrincipal = Depends(get_current_principal),
+    auth_service: IAuthService = Depends(get_auth_service),
+) -> MobileActionResponse:
+    masked = await auth_service.verify_mobile_link_code(
+        user_id=principal.user_id,
+        country_code=payload.country_code,
+        number=payload.number,
+        code=payload.code,
+    )
+    return MobileActionResponse(
+        success=True,
+        message="Mobile number verified and linked to your account.",
+        phone_masked=masked,
+    )
+
+
+@router.post("/mobile/login/send", response_model=MobileActionResponse, summary="Send SMS OTP for Mobile Login")
+async def mobile_login_send(
+    payload: MobileSendRequest,
+    request: Request,
+    auth_service: IAuthService = Depends(get_auth_service),
+) -> MobileActionResponse:
+    s = get_settings()
+    await auth_service.send_mobile_login_code(
+        country_code=payload.country_code,
+        number=payload.number,
+        ip_address=_client_meta(request)["ip_address"],
+    )
+    return MobileActionResponse(
+        success=True,
+        message="If this mobile number is linked to an account, we sent a 6-digit verification code.",
+        resend_after_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,
+    )
+
+
+@router.post("/mobile/login/verify", response_model=TokenResponse, summary="Verify SMS OTP and Sign In")
+async def mobile_login_verify(
+    payload: MobileVerifyRequest,
+    request: Request,
+    response: Response,
+    auth_service: IAuthService = Depends(get_auth_service),
+) -> TokenResponse:
+    tokens = await auth_service.verify_mobile_login_code(
+        country_code=payload.country_code,
+        number=payload.number,
+        code=payload.code,
+        **_client_meta(request),
+    )
     return _set_auth_cookies(response, tokens)
 
 
