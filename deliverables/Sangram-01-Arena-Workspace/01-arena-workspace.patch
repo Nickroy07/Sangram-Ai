@@ -1,0 +1,1558 @@
+diff --git a/frontend/.smoke/arena-checks.js b/frontend/.smoke/arena-checks.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd18850637a49436060e7034662221021dd676e6
+--- /dev/null
++++ b/frontend/.smoke/arena-checks.js
+@@ -0,0 +1,157 @@
++// Browser tests run only from the isolated, mocked fixture in arena.html.
++const $ = s => document.querySelector(s)
++const assert = (ok, message) => { if (!ok) throw Error(message) }
++async function wait(selector, test=()=>true) {
++  for (let n=0; n<150; n++) {
++    const el = $(selector)
++    if (el && test(el)) return el
++    await delay(60)
++  }
++  throw Error('Timed out at ' + selector + ' on ' + location.pathname)
++}
++async function click(s) {
++  const el = await wait(s, e => !e.disabled && e.offsetWidth)
++  el.click()
++  await delay(45)
++}
++async function set(s, value) {
++  const el = await wait(s)
++  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value)
++  el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input',{bubbles:true}))
++  await delay(35)
++}
++function fits() {
++  assert(document.documentElement.scrollWidth <= innerWidth && document.body.scrollWidth <= innerWidth, 'page overflow')
++  document.querySelectorAll('.aw-model select,.aw-actions button,.aw-radio,.aw-top,.aw-question').forEach(el => {
++    const r = el.getBoundingClientRect()
++    assert(r.left >= -1 && r.right <= innerWidth+1 && r.height > 0, 'clipped ' + el.className)
++    if (el.tagName === 'SELECT') {
++      const style = getComputedStyle(el)
++      const canvas = document.createElement('canvas').getContext('2d')
++      canvas.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
++      const space = r.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
++      for (const opt of el.options) assert(canvas.measureText(opt.text).width <= space+1, 'clipped ' + opt.text)
++    }
++  })
++}
++const go = '.aw-workspace button[type=submit]'
++const a = '#debate-model-a', b = '#debate-model-b'
++const q = '#prompt-input', c = '#context-input'
++const sample = 'Should Luma open a library or a community garden?'
++const details = 'Residents can fund one project. Both sites are accessible.'
++function shortcut(mod) {
++  $(q).dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter',[mod]:true}))
++}
++async function run() {
++  if (scenario === 'dashboard') { await wait('.dashboard-home-view'); return }
++  if (scenario === 'unavailable') {
++    for (let step=0; step<3; step++) await click('.aw-setup button[type=submit]')
++    await wait('.aw-workspace .aw-status')
++    assert(saves === 1 && $(go).disabled,'blocked onboarding or unsafe submit')
++    return
++  }
++  if (scenario === 'auth') {
++    await set('input[type=email]','asha@example.org')
++    await set('input[type=password]','fictional-test-only')
++    await click('form button[type=submit]')
++    await set('#verification-code','123456')
++    await click('.verify-form button[type=submit]')
++  }
++  if (scenario === 'onboarding' || scenario === 'auth') {
++    await wait('.aw-setup input')
++    fits()
++    if (scenario === 'onboarding') return
++    await click('.aw-setup button[type=submit]')
++    await wait(a)
++    fits()
++    await click('.aw-setup button[type=submit]')
++    await wait('.aw-radio')
++    fits()
++    await click('.aw-setup button[type=submit]')
++    await wait(a)
++    assert(saves === 1 && location.pathname+location.search+location.hash === draft, 'deep link or onboarding')
++  }
++  await wait(q)
++  if (['offline','empty','provider','duplicate','paid','missing','nokey'].includes(scenario)) {
++    await set(q,sample)
++    await wait('.aw-status button')
++    assert($(go).disabled && !$(a),'invalid catalog accepted')
++    await click('.aw-status button')
++    await wait(a)
++    assert($(q).value === sample && !$(go).disabled,'catalog retry')
++    return
++  }
++  if (scenario === 'loading') assert($(go).disabled && $('.aw-status'),'loading')
++  await wait(a)
++  fits()
++  if (scenario === 'saved') {
++    assert($(a).value === 'nemotron' && $('#debate-lens-a').value === 'visionary','preferences lost')
++    return
++  }
++  if (scenario === 'finished') {
++    assert(location.pathname === '/app' && !saves,'repeated onboarding')
++    return
++  }
++  if (scenario === 'auth' || scenario === 'deep') {
++    assert($(q).value === sample && $(c).value === details && $(a).value === 'nemotron' &&
++      $(b).value === 'ember' && $('#debate-lens-a').value === 'skeptic','lost draft')
++    return
++  }
++  if (scenario === 'arena' || scenario === 'new') return
++  if (scenario === 'resize') {
++    await set(q,sample)
++    await set(a,'nemotron')
++    await wait('#dashboard-menu-toggle',el => innerWidth === 390 && el.offsetWidth)
++    fits()
++    assert($(a).value === 'nemotron' && $(q).value === sample,'resize reset')
++    await click('#dashboard-menu-toggle')
++    await wait('#dashboard-close-menu', el => document.activeElement === el)
++    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
++    await wait('#dashboard-menu-toggle', el => document.activeElement === el)
++    assert(document.activeElement.id === 'dashboard-menu-toggle' && !$('.aw-open'),'focus return')
++    return
++  }
++  await set(q,sample)
++  if (scenario === 'example') return
++  if (scenario === 'quota') { await click(go); await wait('.aw-warning'); fits(); return }
++  for (const id of [a,b]) {
++    for (const value of [id === a ? 'nemotron':'ember', id === a ? 'ember':'nemotron']) {
++      await set(id,value)
++      assert($(id).value === value && $(a).value !== $(b).value,'duplicate model')
++    }
++  }
++  for (const n of [9,10,1000,1001]) {
++    await set(q, '  '+'🙂'.repeat(n)+'  ')
++    assert($(go).disabled === (n===9 || n===1001), 'question '+n)
++  }
++  await set(q,sample)
++  await click('.aw-add')
++  await set(c,'🙂'.repeat(3999)+'\n ')
++  await click('.aw-add')
++  assert($(go).disabled && !$('#aw-context-count').hidden,'hidden overlong context')
++  await click('.aw-add')
++  await set(c,'🙂'.repeat(3999)+'\n')
++  assert(!$(go).disabled,'4000 context')
++  await set(c,details)
++  await click('.aw-add')
++  await set(b,'ember')
++  fits()
++  if (scenario === 'success') {
++    await click(go)
++    await wait('.aw-main', () => location.pathname === '/app/arena/test-result')
++    assert(posts.length === 1,'result handoff')
++    return
++  }
++  shortcut('ctrlKey')
++  $(go).click()
++  $(go).click()
++  await wait('.aw-warning')
++  assert(posts.length === 1 && $(q).value === sample && $(c).value === details && $(a).value === 'nemotron','draft or double submit')
++  assert(posts[0].context === details && posts[0].modelB === 'ember','hidden context or pair')
++  shortcut('metaKey')
++  await delay(350)
++  await wait('.aw-warning')
++  assert(posts.length === 2 && posts[0].clientBattleId === posts[1].clientBattleId,'idempotent retry')
++}
++if (scenario !== 'manual') run().then(() => parent.postMessage('PASS',location.origin),
++  e => parent.postMessage('FAIL '+e.message,location.origin))
+diff --git a/frontend/.smoke/arena-suite.html b/frontend/.smoke/arena-suite.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea20cc8d0806c234e067f3cf05882db392e7340a
+--- /dev/null
++++ b/frontend/.smoke/arena-suite.html
+@@ -0,0 +1,43 @@
++<!doctype html>
++<meta charset="utf-8">
++<title>Arena regression checks</title>
++<style>body{font:15px system-ui} iframe{border:0} summary{padding:5px}</style>
++<h1>Arena checks · Simulated data</h1>
++<ol></ol>
++<script>
++const cases = ['finished','saved','unavailable','arena','new','dashboard','deep','loading','offline','empty','missing','duplicate','provider','paid','nokey','connection','resize','success'].map(s => [1024,s])
++for (const w of [320,390,768,1024,1440]) for (const s of ['composer','quota','auth']) cases.push([w,s])
++async function check([width,flow]) {
++  const li = document.createElement('li')
++  const frame = document.createElement('iframe')
++  const details = document.createElement('details')
++  const label = document.createElement('summary')
++  frame.width = width
++  frame.height = width === 320 ? 640 : 850
++  frame.src = './arena.html?' + flow
++  label.textContent = width + ' ' + flow + ' running'
++  details.open = true
++  details.append(label,frame)
++  li.append(details)
++  document.querySelector('ol').append(li)
++  if (flow === 'resize') {
++    frame.addEventListener('load', () => setTimeout(() => { frame.width=390 },700),{once:true})
++  }
++  return new Promise(resolve => {
++    function done(value) {
++      label.textContent = width + ' ' + flow + ' ' + value
++      if (value === 'PASS') { frame.remove(); details.open=false }
++      clearTimeout(timer)
++      window.removeEventListener('message', report)
++      resolve()
++    }
++    function report(e) {
++      if (e.source === frame.contentWindow && e.origin === location.origin) done(e.data)
++    }
++    const timer=setTimeout(()=>done('FAIL timeout'),30000)
++    window.addEventListener('message',report)
++  })
++}
++async function worker() { while (cases.length) await check(cases.shift()) }
++Promise.all(Array.from({length:5},worker)).then(()=>document.querySelector('h1').textContent+=' · Complete')
++</script>
+diff --git a/frontend/.smoke/arena.html b/frontend/.smoke/arena.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb96344319aa6b490efe526a4d4e56d2f86db73d
+--- /dev/null
++++ b/frontend/.smoke/arena.html
+@@ -0,0 +1,79 @@
++<!doctype html>
++<html lang="en">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
++<title>Sangram • Simulated Arena</title>
++<link rel="stylesheet" href="/app.css">
++<div id="root"></div>
++<script>
++const scenario = location.search.slice(1)
++const draft = '/app/arena/new?q=Should+Luma+open+a+library+or+a+community+garden%3F&context=Residents+can+fund+one+project.+Both+sites+are+accessible.&m1=nemotron&m2=ember&a1=skeptic&a2=logician#draft'
++const routes = { finished:'/onboarding', unavailable:'/onboarding', onboarding:'/onboarding', auth:draft, deep:draft, dashboard:'/app/dashboard', new:'/app/arena/new', arena:'/app/arena' }
++history.replaceState(null,'',routes[scenario] || '/app')
++let signedIn = scenario !== 'auth', verified = signedIn, complete = signedIn && !['onboarding','unavailable'].includes(scenario)
++const models = [
++  { id:'ember', name:'Muse Ember 1.1', apiModel:'meta/muse-ember-1.1:free' },
++  { id:'nemotron', name:'Nemotron 3 Ultra', apiModel:'nvidia/nemotron-3-ultra-550b-a55b:free' }
++].map(m => ({...m, provider:'OpenRouter', is_available:true}))
++const lenses = [
++  ['logician','Analytical Logician','Formal & Deductive'],
++  ['visionary','Creative Visionary','Lateral & Expansive'],
++  ['pragmatist','Pragmatic Realist','Ground Truth & Feasibility'],
++  ['skeptic','Inquisitive Skeptic','Falsification & Inquiry']
++].map(([id,name,tag]) => ({id,name,tag}))
++const recent = ['Solar roofs for Nova School','A night train for Amber Bay','A quieter town square','Should Luma fund a makerspace?','Shared bikes on Iris Island']
++let preferences = {default_models:['ember','nemotron'], default_archetype:'logician'}
++if (scenario === 'saved') preferences = {default_models:['nemotron','ember'],default_archetype:'visionary'}
++const profile = () => ({
++  id:'mock-01', name:'Asha', email:'asha@example.org', email_verified:verified,
++  onboarding_completed:complete, tier:'free', preferences
++})
++const delay = n => new Promise(r => setTimeout(r,n))
++let posts = [], catalogs = 0, saves = 0
++window.fetch = async (url, opts={}) => {
++  const path = new URL(url,location.href).pathname.slice(4)
++  const ok = (body,status=200) => Response.json(body,{status})
++  if (path === '/auth/config') return ok({google_enabled:false,sms_enabled:false})
++  if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
++  if (path === '/auth/refresh') return ok({},401)
++  if (path === '/auth/login') { signedIn=true; return ok({}) }
++  if (path === '/auth/verify-email') { verified=true; return ok({verified}) }
++  if (path === '/users/me/onboarding') {
++    saves++
++    const data = JSON.parse(opts.body)
++    preferences = {default_models:data.models, default_archetype:data.archetype}
++    complete=true
++    return ok(profile())
++  }
++  if (path === '/models') {
++    catalogs++
++    if (scenario === 'unavailable') return ok([])
++    if (scenario === 'loading') await delay(1200)
++    if (catalogs === 1) {
++      if (scenario === 'offline') throw Error('offline')
++      if (scenario === 'empty') return ok([])
++      if (scenario === 'missing') return ok(models.slice(0,1))
++      if (scenario === 'duplicate') return ok([...models,models[0]])
++      if (scenario === 'paid') return ok([models[0],{...models[1],apiModel:'paid'}])
++      if (scenario === 'provider') return ok([{...models[0],provider:'Meta'},models[1]])
++      if (scenario === 'nokey') return ok(models.map(m => ({...m,is_available:false})))
++    }
++    return ok(models)
++  }
++  if (path === '/archetypes') return ok(lenses)
++  if (path === '/saved') return ok({items:[]})
++  if (path === '/battles' && opts.method === 'POST') {
++    posts.push(JSON.parse(opts.body))
++    await delay(200)
++    if (scenario === 'connection') throw Error('offline')
++    if (scenario === 'success') return ok({battleId:'test-result'})
++    return ok({message:'Simulated quota limit'},429)
++  }
++  if (path === '/battles') return ok({items:recent.map((title,i)=>({id:'mock-'+i,title,models:['ember','nemotron'],status:'completed'})),total:5})
++  return ok({},404)
++}
++</script>
++<script src="/app.js"></script>
++<script src="/arena-checks.js"></script>
++</html>
+diff --git a/frontend/.smoke/arena.test.mjs b/frontend/.smoke/arena.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bd9df15f1ea3226c49d65c4ada819dce381ddcb
+--- /dev/null
++++ b/frontend/.smoke/arena.test.mjs
+@@ -0,0 +1,53 @@
++import test from 'node:test'
++import assert from 'node:assert/strict'
++import { freePair, chooseModel, initialOrder, draftLimits, validReturn } from '../src/pages/app/arenaPolicy.js'
++
++const ember = { id: 'ember', apiModel: 'meta/muse-ember-1.1:free', provider: 'OpenRouter', is_available: true }
++const nemotron = { ...ember, id: 'nemotron', apiModel: 'nvidia/nemotron-3-ultra-550b-a55b:free' }
++const pair = [ember, nemotron]
++const normal = ['ember','nemotron']
++const reversed = ['nemotron','ember']
++
++test('free aliases require unique exact available OpenRouter records', () => {
++  assert.deepEqual(freePair([nemotron, ember]), pair)
++  for (const list of [
++    [], null, [ember], [ember, ember], [ember, ember, nemotron],
++    [{...ember,provider:'Meta'}, nemotron], [ember, {...nemotron,apiModel:nemotron.apiModel.slice(0,-5)}],
++    [ember, {...nemotron,apiModel:ember.apiModel}], pair.map(m => ({...m,is_available:false})),
++    [ember, {...nemotron, is_available: 'true'}], [ember, {...nemotron, id:'paid'}],
++  ]) assert.deepEqual(freePair(list), [])
++})
++
++test('each selector swaps either way and never duplicates', () => {
++  for (const i of [0,1]) {
++    assert.deepEqual(chooseModel(normal,i,reversed[i]),reversed)
++    assert.deepEqual(chooseModel(reversed,i,normal[i]),normal)
++    assert.deepEqual(chooseModel(normal,i,'paid'),normal)
++  }
++})
++test('draft before preferences, partial and duplicate selections', () => {
++  assert.deepEqual(initialOrder(pair, reversed, normal), reversed)
++  assert.deepEqual(initialOrder(pair, ['invalid','ember'], normal), reversed)
++  assert.deepEqual(initialOrder(pair, ['ember','ember'], reversed), normal)
++  assert.deepEqual(initialOrder(pair, [], reversed), reversed)
++  assert.deepEqual(initialOrder([], [], normal), [])
++})
++test('question counts trimmed Unicode code points including Hindi, emoji and newlines', () => {
++  for (const length of [9,10,1000,1001]) {
++    const sample = 'नमस्ते\n🙂'
++    const question = '  ' + sample + '🙂'.repeat(length - Array.from(sample).length) + ' \n'
++    const result = draftLimits(question, '')
++    assert.equal(result.length, length)
++    assert.equal(result.valid, [10,1000].includes(length))
++  }
++})
++test('context includes all whitespace and counts code points', () => {
++  const context = '🙂'.repeat(3998) + '\n '
++  assert.equal(draftLimits('What if we tried?',context).valid,true)
++  assert.equal(draftLimits('What if we tried?',context+' ').valid,false)
++})
++test('return paths preserve drafts while keeping routing local', () => {
++  const path = '/app/arena/new?q=test&context=A%26B&m1=nemotron&m2=ember#draft'
++  assert.equal(validReturn(path),path)
++  for (const bad of ['//external.test','/application','/app\\evil',null]) assert.equal(validReturn(bad),'/app')
++})
+diff --git a/frontend/.smoke/auth-case.html b/frontend/.smoke/auth-case.html
+index 7075e8359bd96f609ba2bd2bdb416d081c89b2ba..9a7b61f293dcaa0cb5f6d2f20a6517e0f34d9406 100644
+--- a/frontend/.smoke/auth-case.html
++++ b/frontend/.smoke/auth-case.html
+@@ -44,9 +44,11 @@ window.fetch = async (url, opts) => {
+   }
+   if (path === '/auth/verify-email') {verified = true; return ok({verified})}
+   if (path === '/users/me/onboarding') return ok({...profile(),onboarding_completed:true})
+-  if (path === '/models') return ok(['other','ember','nemotron'].map(id => ({
+-    id,name:id,provider:'test',accent:{color:'#aaa'},is_available:true
+-  })))
++  if (path === '/battles') return ok({items:[]})
++  if (path === '/models') return ok([
++    { id:'ember', apiModel:'meta/muse-ember-1.1:free' },
++    { id:'nemotron', apiModel:'nvidia/nemotron-3-ultra-550b-a55b:free' }
++  ].map(m => ({ ...m, name:m.id, provider:'OpenRouter', is_available:true })))
+   if (path === '/archetypes') return ok([{id:'a',name:'A'},{id:'b',name:'B'}])
+   throw Error('Unexpected route '+path)
+ }
+@@ -108,7 +110,7 @@ async function run() {
+     await click('form button[type=submit]')
+     await fill('#verification-code','123456')
+     await click('.verify-form button[type=submit]')
+-    for (let step=0; step<3; step++) await click('.onboarding-actions .btn-primary')
++    for (let step=0; step<3; step++) await click('.aw-setup button[type=submit]')
+   } else if (flow === 'mobile') {
+     await click('.mobile-auth-btn')
+     await fill('#mobile-login-number','9876543210')
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 25fa9cdca929658129896561b221229dc575da41..94bc96852b727db6f373e708a020d83deabf2b4b 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -6,6 +6,7 @@ import { ToastProvider } from './context/ToastContext';
+ // Layouts
+ import { PublicLayout } from './layouts/PublicLayout';
+ import { AuthLayout } from './layouts/AuthLayout';
++import './styles/arenaWorkspace.css';
+ import { DashboardLayout } from './layouts/DashboardLayout';
+ 
+ // Auth Pages
+@@ -72,9 +73,10 @@ export default function App() {
+               <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
+               <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
+               <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+-              <Route path="/onboarding" element={<OnboardingPage />} />
+             </Route>
+ 
++            <Route path="/onboarding" element={<OnboardingPage />} />
++
+             {/* Public Marketing Website (Wrapped in PublicLayout) */}
+             <Route element={<PublicLayout />}>
+               <Route path="/home" element={<HomePage />} />
+@@ -94,7 +96,8 @@ export default function App() {
+ 
+             {/* SaaS Dashboard Shell (Wrapped in DashboardLayout) */}
+             <Route path="/app" element={<DashboardLayout />}>
+-              <Route index element={<DashboardHome />} />
++              <Route index element={<ArenaNewPage />} />
++              <Route path="dashboard" element={<DashboardHome />} />
+               <Route path="war-room" element={<WarRoomPage />} />
+               <Route path="arena" element={<ArenaNewPage />} />
+               <Route path="arena/new" element={<ArenaNewPage />} />
+diff --git a/frontend/src/layouts/DashboardLayout.jsx b/frontend/src/layouts/DashboardLayout.jsx
+index 5fb7e862d3cf4b08b4b134affde23a8e52d62fdc..da63dbc122182cc5cd949abc313c6dfb1278f9c8 100644
+--- a/frontend/src/layouts/DashboardLayout.jsx
++++ b/frontend/src/layouts/DashboardLayout.jsx
+@@ -1,197 +1,119 @@
+-import React, { useEffect, useState } from 'react';
+-import { NavLink, Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
+-import { useAuth } from '../context/AuthContext';
+-import { StudioIcon } from '../components/ArenaStudio';
+-import { Logo } from '../components/common/Logo';
++import React, { useEffect, useRef, useState } from 'react'
++import { NavLink, Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom'
++import { useAuth } from '../context/AuthContext'
++import { StudioIcon } from '../components/ArenaStudio'
++import { Logo } from '../components/common/Logo'
++import { battlesApi } from '../services/api'
++import { DemoNotice } from '../pages/app/ArenaControls'
+ 
+-export const DashboardLayout = () => {
+-  const { user, logout, loading } = useAuth();
+-  const [sidebarOpen, setSidebarOpen] = useState(false);
+-  const location = useLocation();
+-  const navigate = useNavigate();
++const navigation = [
++  ['arena', 'Arena', 'arena'], ['history', 'History', 'history'], ['saved', 'Saved answers', 'saved'],
++  ['dashboard', 'Dashboard', 'dashboard'], ['war-room', 'War Room', 'war'],
++  ['models', 'Models', 'models'], ['usage', 'Usage', 'usage'], ['billing', 'Billing', 'billing'],
++]
+ 
++function Recent({ close }) {
++  const [items, setItems] = useState(null)
++  const { pathname } = useLocation()
+   useEffect(() => {
+-    if (!sidebarOpen) return undefined;
+-    document.getElementById('dashboard-close-menu')?.focus();
+-    const closeOnEscape = (event) => {
+-      if (event.key === 'Escape') {
+-        setSidebarOpen(false);
+-        document.getElementById('dashboard-menu-toggle')?.focus();
+-      }
+-    };
+-    window.addEventListener('keydown', closeOnEscape);
+-    return () => window.removeEventListener('keydown', closeOnEscape);
+-  }, [sidebarOpen]);
++    let active = true
++    battlesApi.history(1, 5).then(data => {
++      if (active) setItems((data.items || []).filter(b => b.id).slice(0, 5))
++    }).catch(() => { if (active) setItems([]) })
++    return () => { active = false }
++  }, [pathname])
++  return <section className="aw-recent" aria-label="Recent battles">
++    <h2>Recent battles</h2>
++    {!items ? <p>Loading…</p> : !items.length ? <Link to="/app/history" onClick={close}>View history</Link> :
++      items.map(b => <Link key={b.id} onClick={close} title={b.title}
++        to={'/app/arena/' + encodeURIComponent(b.id)}>{b.title || 'Untitled battle'}</Link>)}
++  </section>
++}
+ 
+-  const handleLogout = async () => {
+-    try { await logout(); } finally { navigate('/auth/login'); }
+-  };
++export function DashboardLayout() {
++  const {user, logout, loading} = useAuth()
++  const [open, setOpen] = useState(false)
++  const trigger = useRef(null)
++  const closeButton = useRef(null)
++  const restoreFocus = useRef(false)
++  const location = useLocation()
++  const navigate = useNavigate()
++  const active = location.pathname.split('/')[2] || 'arena'
++  const title = navigation.find(([path]) => path === active)?.[1] || 'Settings'
+ 
+-  if (loading) return <div className="arena-loading-screen py-16 text-center"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Loading your workspace…</p></div>;
+-  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
+-
+-  const getBreadcrumb = () => {
+-    const parts = location.pathname.split('/').filter(Boolean);
+-    if (parts.length <= 1) return 'Workspace / Dashboard';
+-    const sub = parts[1];
+-    switch (sub) {
+-      case 'arena':
+-        return 'Workspace / Arena';
+-      case 'war-room':
+-        return 'Workspace / War Room';
+-      case 'history':
+-        return 'Workspace / Battle History';
+-      case 'saved':
+-        return 'Workspace / Saved Answers';
+-      case 'models':
+-        return 'Workspace / Models';
+-      case 'usage':
+-        return 'Account / Usage';
+-      case 'billing':
+-        return 'Account / Billing & Plans';
+-      case 'settings':
+-        return 'Account / Settings';
+-      default:
+-        return 'Workspace / Dashboard';
++  function close() {
++    setOpen(false)
++  }
++  useEffect(() => {
++    const desktop = window.matchMedia('(min-width: 901px)')
++    const reset = e => { if (e.matches) setOpen(false) }
++    desktop.addEventListener('change', reset)
++    return () => desktop.removeEventListener('change', reset)
++  }, [])
++  useEffect(() => {
++    setOpen(false)
++  }, [location.key])
++  useEffect(() => {
++    if (!open) {
++      if (restoreFocus.current) trigger.current?.focus()
++      restoreFocus.current = false
++      return
+     }
+-  };
+-
+-  const navItems = [
+-    { label: 'AI Arena', path: '/app/arena', icon: 'arena' },
+-    { label: 'War Room', path: '/app/war-room', icon: 'war' },
+-    { label: 'Dashboard', path: '/app', icon: 'dashboard', end: true },
+-    { label: 'History', path: '/app/history', icon: 'history' },
+-    { label: 'Saved Answers', path: '/app/saved', icon: 'saved' },
+-    { label: 'Models', path: '/app/models', icon: 'models' },
+-    { label: 'Usage', path: '/app/usage', icon: 'usage' },
+-    { label: 'Billing', path: '/app/billing', icon: 'billing' },
+-    { label: 'Settings', path: '/app/settings/profile', icon: 'settings' }
+-  ];
+-
+-  return (
+-    <div className="dashboard-shell">
+-      {/* Mobile Backdrop */}
+-      {sidebarOpen && (
+-        <div
+-          className="dashboard-mobile-backdrop"
+-          onClick={() => setSidebarOpen(false)}
+-          aria-hidden="true"
+-        />
+-      )}
+-
+-      {/* Modern Compact Sidebar */}
+-      <aside id="workspace-nav" className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+-        <div className="sidebar-inner">
+-          {/* Header Brand */}
+-          <div className="sidebar-brand">
+-            <Logo size="sm" href="/app" />
+-            <button
+-              type="button"
+-              className="sidebar-close-btn"
+-              id="dashboard-close-menu"
+-              onClick={() => setSidebarOpen(false)}
+-              aria-label="Close sidebar"
+-            >
+-              ×
+-            </button>
+-          </div>
+-
+-          {/* Primary Action */}
+-          <div className="sidebar-cta-block">
+-            <Link to="/app/arena" onClick={() => setSidebarOpen(false)} className="studio-new-debate">
+-              <StudioIcon name="plus" /> New debate
+-            </Link>
+-          </div>
+-
+-          {/* Navigation Links */}
+-          <div className="sidebar-scrollable">
+-            <nav className="sidebar-nav" aria-label="Application navigation">
+-              {navItems.map((item) => (
+-                <NavLink
+-                  key={item.path}
+-                  to={item.path}
+-                  end={item.end}
+-                  onClick={() => setSidebarOpen(false)}
+-                  className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
+-                >
+-                  <span className="sidebar-nav-icon"><StudioIcon name={item.icon} size={18} /></span>
+-                  <span className="sidebar-nav-label">{item.label}</span>
+-                </NavLink>
+-              ))}
+-            </nav>
+-
+-            <div className="sidebar-marketing-link">
+-              <Link to="/home" className="external-portal-btn">
+-                <span>← Public Website</span>
+-                <span className="portal-arrow">↗</span>
+-              </Link>
+-            </div>
+-          </div>
+-
+-          {/* User Profile Bar */}
+-          <div className="sidebar-user-card">
+-            <div className="user-info-row">
+-              <div className="user-avatar-circle">
+-                {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+-              </div>
+-              <div className="user-meta">
+-                <span className="user-name">{user.name}</span>
+-                <span className="user-tier">{user.tier || 'Free'} plan</span>
+-              </div>
+-            </div>
+-            <button
+-              type="button"
+-              onClick={handleLogout}
+-              className="logout-btn"
+-              title="Sign Out"
+-              aria-label="Sign Out"
+-            >
+-              ⎋
+-            </button>
+-          </div>
+-        </div>
+-      </aside>
+-
+-      {/* Main Content Viewport */}
+-      <div className="dashboard-main-wrapper">
+-        {/* Sticky Top Bar */}
+-        <header className="dashboard-topbar">
+-          <div className="topbar-left">
+-            <button
+-              type="button"
+-              className="topbar-hamburger"
+-              id="dashboard-menu-toggle"
+-              aria-expanded={sidebarOpen}
+-              aria-controls="workspace-nav"
+-              onClick={() => setSidebarOpen(true)}
+-              aria-label="Open navigation menu"
+-            >
+-              ☰
+-            </button>
+-            <span className="crumb-segment">{getBreadcrumb()}</span>
+-          </div>
++    restoreFocus.current = true
++    closeButton.current?.focus()
++    const escape = e => {
++      if (e.key === 'Escape') close()
++    }
++    window.addEventListener('keydown', escape)
++    return () => window.removeEventListener('keydown', escape)
++  }, [open])
+ 
+-          <div className="topbar-right">
+-            <div className="dialectic-status-pill">
+-              <span className="status-live-dot"></span>
+-              <span>Sangram AI Workspace</span>
+-            </div>
+-            <Link to="/app/billing" className="upgrade-pill-btn">
+-              {user.tier?.toLowerCase() === 'free' ? 'View Plans' : (user.tier || 'Free') + ' Plan'}
+-            </Link>
+-            <Link to="/app/settings/profile" className="topbar-avatar" title="Settings">
+-              <div className="avatar-img-circle">
+-                {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+-              </div>
+-            </Link>
+-          </div>
+-        </header>
++  if (loading) return <div role="status" className="aw-wait">Loading your workspace…</div>
++  if (!user) return <Navigate to="/auth/login" replace state={{from: location.pathname + location.search + location.hash}}/>
+ 
+-        {/* Dynamic Route Content */}
+-        <main className="dashboard-content-area">
+-          <Outlet />
+-        </main>
++  return <div className="dashboard-shell aw-shell">
++    {open && <div className="aw-shade" aria-hidden="true" onClick={close}/>}
++    <aside id="workspace-nav" className={'aw-side' + (open ? ' aw-open' : '')}>
++      <div className="aw-brand">
++        <Logo size={34} href="/app"/>
++        <button type="button" id="dashboard-close-menu" ref={closeButton} aria-label="Close sidebar" onClick={close}>×</button>
++      </div>
++      <Link className="aw-new" to="/app/arena/new" onClick={close}><StudioIcon name="plus"/> New battle</Link>
++      <div className="aw-scroll">
++        <nav aria-label="Workspace">
++          {navigation.map(([path, label, icon]) =>
++            <NavLink key={path} to={'/app/' + path} onClick={close}
++              aria-current={active === path ? 'page' : undefined}
++              className={active === path ? 'aw-current' : ''}>
++              <StudioIcon name={icon} size={17}/>{label}
++            </NavLink>)}
++        </nav>
++        <Recent key={user.id} close={close}/>
++      </div>
++      <div className="aw-account">
++        <Link to="/app/settings/profile" onClick={close}><StudioIcon name="settings"/>Settings</Link>
++        <button type="button" aria-label="Sign out" title="Sign out"
++          onClick={async () => { try { await logout() } finally { navigate('/auth/login') } }}>
++          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
++            <path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/>
++          </svg>
++        </button>
+       </div>
++    </aside>
++    <div className="aw-body" inert={open ? '' : undefined}>
++      <header className="aw-top">
++        <button type="button" id="dashboard-menu-toggle" aria-label="Open navigation menu" ref={trigger}
++          aria-expanded={open} aria-controls="workspace-nav" onClick={() => setOpen(true)}>
++          <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
++            <path d="M3 6h18M3 12h18M3 18h18"/>
++          </svg>
++        </button>
++        <strong>{title}</strong>
++        <DemoNotice/>
++        <span className="aw-beta">Free beta</span>
++        <Link to="/app/settings/profile" className="aw-avatar" aria-label="Your profile">{user.name?.[0] || 'A'}</Link>
++      </header>
++      <main className="aw-main"><Outlet/></main>
+     </div>
+-  );
+-};
++  </div>
++}
+diff --git a/frontend/src/pages/app/ArenaControls.jsx b/frontend/src/pages/app/ArenaControls.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d877166d70a69302f2a886ae3a7d8565471dd94e
+--- /dev/null
++++ b/frontend/src/pages/app/ArenaControls.jsx
+@@ -0,0 +1,84 @@
++import React, { useEffect, useState } from 'react'
++import { catalogApi } from '../../services/api'
++import { StudioIcon } from '../../components/ArenaStudio'
++import { freePair, initialOrder, chooseModel } from './arenaPolicy'
++
++export function useArenaChoices(preferences, search) {
++  const [catalog, setCatalog] = useState({ loading: true, models: [], lenses: [] })
++  const [attempt, setAttempt] = useState(0)
++  const [order, setOrder] = useState([])
++  const [perspectives, setPerspectives] = useState([])
++  useEffect(() => {
++    let active = true
++    Promise.all([catalogApi.models(), catalogApi.archetypes()]).then(([list, archetypes]) => {
++      if (!active) return
++      const models = freePair(list)
++      const lenses = Array.isArray(archetypes) ? archetypes.filter(lens => lens?.id && lens.name) : []
++      const draft = [search?.get('m1'), search?.get('m2')]
++      setOrder(initialOrder(models, draft, preferences?.default_models))
++      const pick = (...ids) => ids.find(id => lenses.some(l => l.id === id))
++      const first = pick(search?.get('a1'), search?.get('archetypeA'), preferences?.default_archetype, lenses[0]?.id)
++      const second = pick(search?.get('a2'), search?.get('archetypeB'), lenses.find(l => l.id !== first)?.id, first)
++      setPerspectives([first, second])
++      setCatalog({ models, lenses, loading: false })
++    }).catch(() => {
++      if (active) setCatalog({ loading: false, error: true, models: [], lenses: [] })
++    })
++    return () => { active = false }
++  }, [attempt, preferences, search])
++
++  const ready = !catalog.loading && catalog.models.length === 2 && order.length === 2 &&
++    order[0] !== order[1] && order.every(id => catalog.models.some(m => m.id === id)) &&
++    perspectives.length === 2 && perspectives.every(id => catalog.lenses.some(l => l.id === id))
++
++  return {
++    ...catalog, order, perspectives, ready,
++    choose: (slot, id) => setOrder(previous => chooseModel(previous, slot, id)),
++    setLens: (slot, id) => setPerspectives(old => old.map((value, i) => i === slot ? id : value)),
++    retry: () => {
++      setCatalog({ loading: true, models: [], lenses: [] })
++      setAttempt(n => n + 1)
++    }
++  }
++}
++
++export function ModelChoices({ choices, withLenses = true }) {
++  const { order, models, lenses, perspectives, choose, setLens, ready, retry, loading, error } = choices
++  if (loading) return <p className="aw-status" role="status">Loading free models and perspectives…</p>
++  if (!ready) return <div className="aw-status" role="status">
++    {error ? 'Could not load the catalog.' : 'The free pair or its perspectives are unavailable.'}
++    <button type="button" onClick={retry}>Retry catalog</button>
++  </div>
++  return <div className="aw-models">
++    {['A','B'].map((letter, i) => <div key={letter} className="aw-model">
++      <label className="aw-select">
++        <span className="aw-letter" aria-hidden="true">{letter}</span>
++        <span className="aw-sr">Model {letter}</span>
++        <select id={'debate-model-' + letter.toLowerCase()} value={order[i]}
++          onChange={e => choose(i, e.target.value)}>
++          {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
++        </select>
++        <StudioIcon name="chevron" size={16}/>
++      </label>
++      {withLenses && <label className="aw-select aw-lens">
++        <span className="aw-sr">Perspective {letter}</span>
++        <select id={'debate-lens-' + letter.toLowerCase()} value={perspectives[i]}
++          onChange={e => setLens(i, e.target.value)}>
++          {lenses.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
++        </select>
++        <StudioIcon name="chevron" size={14}/>
++      </label>}
++    </div>)}
++    <button className="aw-swap" aria-label="Swap model order" title="Swap model order" type="button"
++      onClick={() => choose(0, order[1])}>
++      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
++        <path d="M3 8h17l-4-4M21 16H4l4 4"/>
++      </svg>
++    </button>
++  </div>
++}
++
++export function DemoNotice() {
++  return (import.meta.env.VITE_DEMO_MODE === 'true' || import.meta.env.VITE_LOCAL_DEMO === 'true')
++    ? <span className="aw-demo">Simulated data</span> : null
++}
+diff --git a/frontend/src/pages/app/ArenaNewPage.jsx b/frontend/src/pages/app/ArenaNewPage.jsx
+index 36f278313c3b1740666a34fabb096e1579023d5e..a9e74ca644d376a11bc123391353ebcf1ef2e7c5 100644
+--- a/frontend/src/pages/app/ArenaNewPage.jsx
++++ b/frontend/src/pages/app/ArenaNewPage.jsx
+@@ -1,134 +1,128 @@
+-import React, { useEffect, useRef, useState } from 'react'
++import React, { useRef, useState } from 'react'
+ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+ import { useAuth } from '../../context/AuthContext'
+-import { useToast } from '../../context/ToastContext'
+-import { catalogApi, battlesApi } from '../../services/api'
+-import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
+-import { Button } from '../../components/common/Button'
+-
+-function ModelPanel({ slot, models, archetypes, model, otherModel, lens, setModel, setLens }) {
+-  const first = slot === 'a'
+-  return <fieldset className={`studio-model studio-model-${slot}`}>
+-    <legend><span />{first ? 'Model A' : 'Model B'}</legend>
+-    <label htmlFor={`debate-model-${slot}`}>Model</label>
+-    <select id={`debate-model-${slot}`} value={model} onChange={(e) => setModel(e.target.value)}>
+-      <option value="" disabled>Select a model</option>
+-      {models.map((m) => <option key={m.id} value={m.id} disabled={!m.is_available || m.id === otherModel}>{m.name} ({m.provider}){!m.is_available ? ' · unavailable' : ''}</option>)}
+-    </select>
+-    <label htmlFor={`debate-lens-${slot}`}>Perspective</label>
+-    <select id={`debate-lens-${slot}`} value={lens} onChange={(e) => setLens(e.target.value)}>
+-      <option value="" disabled>Select a perspective</option>
+-      {archetypes.map((a) => <option key={a.id} value={a.id}>{a.name} — {a.lens}</option>)}
+-    </select>
+-  </fieldset>
+-}
++import { battlesApi } from '../../services/api'
++import { StudioIcon } from '../../components/ArenaStudio'
++import { ModelChoices, useArenaChoices } from './ArenaControls'
++import { draftLimits } from './arenaPolicy'
+ 
+ export function ArenaNewPage() {
+   const { user } = useAuth()
+-  const [search] = useSearchParams()
+-  const [models, setModels] = useState([])
+-  const [archetypes, setArchetypes] = useState([])
+-  const [catalogError, setCatalogError] = useState('')
+-  const [catalogLoading, setCatalogLoading] = useState(true)
+-  const [modelA, setModelA] = useState('')
+-  const [modelB, setModelB] = useState('')
+-  const [archetypeA, setArchetypeA] = useState('')
+-  const [archetypeB, setArchetypeB] = useState('')
+-  const [prompt, setPrompt] = useState(() => search.get('q') || '')
+-  const [context, setContext] = useState(() => search.get('context') || '')
+-  const [contextVisible, setContextVisible] = useState(() => search.has('context'))
+-  const [loading, setLoading] = useState(false)
+-  const [loadAttempt, setLoadAttempt] = useState(0)
+-  const promptRef = useRef(null)
+-  const navigate = useNavigate()
+-  const { showToast } = useToast()
+   const location = useLocation()
+-  const preferredModel = search.get('m1')
+-  const preferredSecond = search.get('m2')
+-
+-  useEffect(() => {
+-    let active = true
+-    Promise.all([catalogApi.models(), catalogApi.archetypes()]).then(([modelList, archetypeList]) => {
+-      if (!active) return
+-      setModels(modelList)
+-      setArchetypes(archetypeList)
+-      const available = modelList.filter((model) => model.is_available)
+-      const first = available.find((m) => m.id === preferredModel) || available[0]
+-      setModelA(first?.id || '')
+-      const other = available.filter((m) => m.id !== first?.id)
+-      setModelB((other.find((m) => m.id === preferredSecond) || other[0])?.id || '')
+-      setArchetypeA(archetypeList[0]?.id || '')
+-      setArchetypeB(archetypeList[1]?.id || archetypeList[0]?.id || '')
+-    }).catch((error) => { if (active) setCatalogError(error.message) })
+-      .finally(() => { if (active) setCatalogLoading(false) })
+-    return () => { active = false }
+-  }, [preferredModel, preferredSecond, loadAttempt])
+-
++  const from = location.pathname + location.search + location.hash
+   if (user?.email_verified === false) {
+-    const from = location.pathname + location.search + location.hash
+-    return <Navigate to="/auth/verify-email" replace state={{ fromArena: true, from }} />
++    return <Navigate to="/auth/verify-email" replace state={{ from, fromArena: true }} />
++  }
++  if (user?.onboarding_completed === false) {
++    return <Navigate to="/onboarding" replace state={{ from }} />
+   }
++  return <Composer key={location.key} preferences={user?.preferences} />
++}
+ 
+-  const ready = Boolean(modelA && modelB && modelA !== modelB && archetypeA && archetypeB && !catalogError && !catalogLoading)
+-  const canSubmit = ready && !!prompt.trim() && !loading
++function Composer({ preferences }) {
++  const [search] = useSearchParams()
++  const navigate = useNavigate()
++  const choices = useArenaChoices(preferences, search)
++  const [question, setQuestion] = useState(() => search.get('q') || '')
++  const [context, setContext] = useState(() => search.get('context') || '')
++  const [expanded, setExpanded] = useState(() => search.has('context'))
++  const [busy, setBusy] = useState(false)
++  const [failure, setFailure] = useState(null)
++  const inFlight = useRef(false)
++  const lastRequest = useRef(null)
++  const {length, contextLength, valid} = draftLimits(question, context)
++  const canStart = choices.ready && valid && !busy
++  const badQuestion = length > 1000 || (question.length > 0 && length < 10)
++  const badContext = contextLength > 4000
+ 
+-  async function handleStartBattle(e) {
+-    e.preventDefault()
+-    if (!canSubmit) return
++  async function start(event) {
++    event.preventDefault()
++    if (inFlight.current || !canStart) return
++    inFlight.current = true
++    setBusy(true)
++    setFailure(null)
+     try {
+-      setLoading(true)
+-      const created = await battlesApi.create({ question: prompt.trim(), modelA, modelB, archetypeA, archetypeB, context })
+-      navigate(`/app/arena/${created.battleId}`)
++      const [modelA, modelB] = choices.order
++      const [archetypeA, archetypeB] = choices.perspectives
++      const payload = { question: question.trim(), context, modelA, modelB, archetypeA, archetypeB }
++      // An interrupted response may already have started a battle on the server.
++      const signature = JSON.stringify(payload)
++      if (lastRequest.current?.signature !== signature) {
++        lastRequest.current = { signature, id: crypto.randomUUID() }
++      }
++      const created = await battlesApi.create({ ...payload, clientBattleId: lastRequest.current.id })
++      if (!created?.battleId) throw new Error('Missing battle ID')
++      navigate('/app/arena/' + encodeURIComponent(created.battleId))
+     } catch (err) {
+-      showToast(err.message || 'Failed to start the debate.', 'error')
+-    } finally {
+-      setLoading(false)
++      setFailure(err.status === 429 ? 'quota' : 'connection')
++      inFlight.current = false
++      setBusy(false)
++    }
++  }
++
++  function shortcut(event) {
++    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
++      event.preventDefault()
++      if (!event.repeat && canStart) event.currentTarget.requestSubmit()
+     }
+   }
+ 
+-  return <div className="studio-workspace">
+-    <header className="studio-workspace-heading">
+-      <div className="studio-workspace-mark"><StudioIcon name="arena" size={24} /></div>
+-      <p className="studio-kicker">New debate</p>
+-      <h1>What should the models debate?</h1>
+-      <p>Give two models the same question and see how their answers hold up.</p>
++  return <section className="aw-workspace" aria-labelledby="aw-title">
++    <header>
++      <div className="aw-wave" aria-hidden="true">
++        {[0,1].map(side => <svg key={side} viewBox="0 0 125 48" fill="none">
++          {Array.from({length: 10}, (_, i) => <path key={i} opacity={0.23 + i * 0.055}
++            d={'M0 24 C 34 24 48 ' + (6+i*4) + ' 75 24 S 103 ' + (53-i*6) + ' 125 24'} />)}
++        </svg>)}
++        <img src="/sangram-logo.png" alt="" width="58" height="58"/>
++      </div>
++      <h1 id="aw-title">What should we debate?</h1>
++      <p>Two models, two perspectives, one synthesis.</p>
+     </header>
+-    <form onSubmit={handleStartBattle} className="studio-arena-form">
+-      <div className="studio-composer">
+-        <label htmlFor="prompt-input" className="studio-sr-only">Debate question</label>
+-        <textarea ref={promptRef} id="prompt-input" rows={3} placeholder="Ask a question, compare options, or describe a trade-off…" value={prompt}
+-          onChange={(e) => setPrompt(e.target.value)} required
+-          onKeyDown={(e) => { if (!e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); if (canSubmit) e.currentTarget.form.requestSubmit() } }} />
+-        <div className="studio-composer-toolbar">
+-          <div><StudioIcon name="arena" size={17} /> Two-model debate</div>
+-          <span className="studio-shortcut">Ctrl / ⌘ + Enter</span>
+-          <Button type="submit" className="studio-run" loading={loading} disabled={!canSubmit} iconRight={<StudioIcon name="send" size={17} />}>Start debate</Button>
++    <form onSubmit={start} onKeyDown={shortcut} aria-busy={busy} noValidate>
++      <fieldset disabled={busy} className="aw-composer">
++        <legend className="aw-sr">New battle</legend>
++        <div className="aw-question">
++          <label className="aw-sr" htmlFor="prompt-input">Debate question</label>
++          <textarea id="prompt-input" rows={3} placeholder="Ask a question or describe a decision…"
++            value={question} onChange={e => setQuestion(e.target.value)} required
++            aria-invalid={badQuestion} aria-describedby="aw-count"/>
++          <div className="aw-row">
++            <button type="button" className="aw-add" aria-expanded={expanded} aria-controls="aw-context"
++              onClick={() => setExpanded(!expanded)}>
++              <StudioIcon name={expanded ? 'chevron' : 'plus'} size={16}/>
++              {expanded ? 'Hide context' : context ? 'Show context' : 'Add context'}
++            </button>
++            <span id="aw-count" className={badQuestion ? 'aw-invalid' : ''}>
++              {length < 10 && question ? '10 minimum' : length + ' / 1,000'}
++            </span>
++          </div>
++          <div id="aw-context" hidden={!expanded}>
++            <label htmlFor="context-input">Context</label>
++            <textarea id="context-input" rows={2} value={context} placeholder="Add constraints or background…"
++              onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count"/>
++          </div>
++          <p id="aw-context-count" hidden={!expanded && !badContext} className={badContext ? 'aw-invalid' : ''}>
++            {badContext ? 'Shorten context to 4,000 characters. ' : ''}{contextLength} / 4,000
++          </p>
+         </div>
+-      </div>
+-      <div className="studio-suggestions" aria-label="Sample debate questions">
+-        {debateExamples.map((entry) => <button key={entry.label} type="button" onClick={() => { setPrompt(entry.question); promptRef.current?.focus() }}>
+-          <span>{entry.label}</span><StudioIcon name="arrow" size={15}/>
+-          <span>{entry.question}</span>
+-        </button>)}
+-      </div>
+-      <div className="studio-model-heading"><h2>Models and perspectives</h2><span>Choose two distinct models</span></div>
+-      {models.some(m => m.id === 'ember') && <p className="studio-catalog-note">
+-        Free beta · One battle per verified account and four across Sangram every 24 hours.
+-        Failed attempts count. Your question, context and debate replies go to OpenRouter and its model providers. Avoid sensitive data.
+-      </p>}
+-      {catalogLoading && <p className="studio-catalog-note" role="status">Loading models and perspectives…</p>}
+-      {catalogError && <div className="auth-alert error-alert" role="alert">{catalogError} <button className="studio-retry" type="button" onClick={() => { setCatalogError(''); setCatalogLoading(true); setLoadAttempt((n) => n + 1) }}>Try again</button></div>}
+-      {!catalogLoading && !catalogError && !ready && <p className="studio-catalog-note" role="status">Two available models and at least one perspective are required. Check your provider configuration.</p>}
+-      <div className="studio-model-grid">
+-        <ModelPanel slot="a" models={models} archetypes={archetypes} model={modelA} otherModel={modelB} lens={archetypeA} setModel={setModelA} setLens={setArchetypeA} />
+-        <ModelPanel slot="b" models={models} archetypes={archetypes} model={modelB} otherModel={modelA} lens={archetypeB} setModel={setModelB} setLens={setArchetypeB} />
+-      </div>
+-      <details className="studio-context" open={contextVisible} onToggle={(e) => setContextVisible(e.currentTarget.open)}>
+-        <summary>Add context <span>Optional</span><StudioIcon name="chevron" size={17}/></summary>
+-        <label className="studio-sr-only" htmlFor="context-input">Supporting context</label>
+-        <textarea id="context-input" rows={3} value={context} onChange={(e) => setContext(e.target.value)} placeholder="Share constraints, background, or how you’ll judge the answer." />
+-      </details>
++        <ModelChoices choices={choices}/>
++        {failure && <div role="alert" className="aw-warning">
++          <strong>{failure === 'quota' ? 'Free beta limit reached' : 'Could not start this battle'}</strong>
++          <p>{failure === 'quota' ? 'Try again when a slot opens. Your draft is still here.' :
++            'Check your connection and retry. Your draft is still here.'}</p>
++        </div>}
++        <div className="aw-actions">
++          <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
++          <button type="submit" className="aw-primary" disabled={!canStart}>
++            {busy ? 'Starting…' : failure ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
++          </button>
++        </div>
++      </fieldset>
+     </form>
+-    <p className="studio-arena-footnote">Model output can be wrong. Verify important claims before acting.</p>
+-  </div>
++    <footer>
++      <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Failed attempts count.</p>
++      <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>
++    </footer>
++  </section>
+ }
+diff --git a/frontend/src/pages/app/arenaPolicy.js b/frontend/src/pages/app/arenaPolicy.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a16d23064c964b8b384b31db7a04a757f8307e1
+--- /dev/null
++++ b/frontend/src/pages/app/arenaPolicy.js
+@@ -0,0 +1,42 @@
++// Keep in sync with FREE_BETA.md and backend/app/services/model_gateway.py.
++const free = {
++  ember: 'meta/muse-ember-1.1:free',
++  nemotron: 'nvidia/nemotron-3-ultra-550b-a55b:free',
++}
++
++export function freePair(catalog) {
++  if (!Array.isArray(catalog)) return []
++  const pair = []
++  for (const [id, apiModel] of Object.entries(free)) {
++    const matches = catalog.filter(m => m?.id === id)
++    const m = matches[0]
++    if (matches.length !== 1 || m.provider !== 'OpenRouter' ||
++        m.apiModel !== apiModel || m.is_available !== true) return []
++    pair.push(m)
++  }
++  return pair
++}
++
++export function initialOrder(models, draft = [], saved = []) {
++  if (models.length !== 2) return []
++  const ids = models.map(m => m.id)
++  for (const [a, b] of [draft, saved || []]) {
++    if (ids.includes(a)) return [a, ids.find(id => id !== a)]
++    if (ids.includes(b)) return [ids.find(id => id !== b), b]
++  }
++  return ids
++}
++
++export function chooseModel(order, slot, id) {
++  return order.length === 2 && order[1 - slot] === id ? [order[1], order[0]] : order
++}
++
++export function draftLimits(question, context) {
++  const length = Array.from(question.trim()).length
++  const contextLength = Array.from(context).length
++  return {length, contextLength, valid: length >= 10 && length <= 1000 && contextLength <= 4000}
++}
++
++export function validReturn(from) {
++  return typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app'
++}
+diff --git a/frontend/src/pages/auth/OnboardingPage.jsx b/frontend/src/pages/auth/OnboardingPage.jsx
+index 7020bda1a4b521f974cf0c7f63f0b3accef370c8..e2b1dded295b7a38c4f8ca7f8e42fc4f00ef17a9 100644
+--- a/frontend/src/pages/auth/OnboardingPage.jsx
++++ b/frontend/src/pages/auth/OnboardingPage.jsx
+@@ -1,171 +1,99 @@
+-import React, { useEffect, useState } from 'react';
+-import { useLocation, useNavigate } from 'react-router-dom';
+-import { useAuth } from '../../context/AuthContext';
+-import { useToast } from '../../context/ToastContext';
+-import { Button } from '../../components/common/Button';
+-import { Logo } from '../../components/common/Logo';
+-import { catalogApi, userApi } from '../../services/api';
+-
+-export const OnboardingPage = () => {
+-  const [step, setStep] = useState(1);
+-  const [selectedRole, setSelectedRole] = useState('Engineer / Architect');
+-  const [favoriteModels, setFavoriteModels] = useState([]);
+-  const [favoriteArchetype, setFavoriteArchetype] = useState('');
+-  const [models, setModels] = useState([]);
+-  const [archetypes, setArchetypes] = useState([]);
+-  const [saving, setSaving] = useState(false);
+-
+-  const { user, setUser } = useAuth();
+-  const { showToast } = useToast();
+-  const navigate = useNavigate();
+-  const from = useLocation().state?.from;
+-  const next = typeof from === 'string' && /^\/app(?:[/?#]|$)/.test(from) && !from.includes('\\') ? from : '/app';
+-
+-  useEffect(() => { Promise.all([catalogApi.models(), catalogApi.archetypes()]).then(([modelList, archetypeList]) => {
+-    setModels(modelList); setArchetypes(archetypeList);
+-    setFavoriteModels(modelList.filter((model) => model.is_available).slice(0, 2).map((model) => model.id));
+-    setFavoriteArchetype(archetypeList[0]?.id || '');
+-  }).catch((err) => showToast(err.message, 'error')); }, []);
+-
+-  const toggleModel = (id) => {
+-    if (favoriteModels.includes(id)) {
+-      if (favoriteModels.length > 2) {
+-        setFavoriteModels(favoriteModels.filter(m => m !== id));
+-      } else {
+-        showToast('Please keep at least 2 models selected for arena battles.', 'warn');
+-      }
+-    } else {
+-      setFavoriteModels([...favoriteModels, id]);
++import React, { useEffect, useRef, useState } from 'react'
++import { Navigate, useLocation, useNavigate } from 'react-router-dom'
++import { useAuth } from '../../context/AuthContext'
++import { Logo } from '../../components/common/Logo'
++import { StudioIcon } from '../../components/ArenaStudio'
++import { userApi } from '../../services/api'
++import { DemoNotice, ModelChoices, useArenaChoices } from '../app/ArenaControls'
++import { validReturn } from '../app/arenaPolicy'
++
++const roles = ['Software Engineer / Architect', 'AI Researcher / Data Scientist',
++  'Product Manager / Strategist', 'Technical Leader / Founder', 'Student / Researcher']
++const steps = ['Your role', 'Model order', 'Perspective']
++
++export function OnboardingPage() {
++  const { user, loading, setUser } = useAuth()
++  const from = validReturn(useLocation().state?.from)
++  if (loading) return <p className="aw-wait" role="status">Loading your profile…</p>
++  if (!user) return <Navigate replace to="/auth/login" state={{from}}/>
++  if (user.email_verified === false) return <Navigate replace to="/auth/verify-email" state={{from}}/>
++  if (user.onboarding_completed) return <Navigate replace to={from}/>
++  return <Setup user={user} setUser={setUser} from={from}/>
++}
++
++function Setup({ user, setUser, from }) {
++  const navigate = useNavigate()
++  const choices = useArenaChoices(user.preferences)
++  const [step, setStep] = useState(0)
++  const [role, setRole] = useState(user.occupation || roles[0])
++  const [error, setError] = useState('')
++  const [saving, setSaving] = useState(false)
++  const submitting = useRef(false)
++  const heading = useRef(null)
++  const occupations = roles.includes(role) ? roles : [role, ...roles]
++
++  useEffect(() => { heading.current?.focus() }, [step])
++
++  async function advance(event) {
++    event.preventDefault()
++    if (submitting.current) return
++    if (step < 2) {
++      setStep(step + 1)
++      return
+     }
+-  };
+-
+-  const handleFinish = async () => {
+-    setSaving(true);
++    submitting.current = true
++    setSaving(true)
++    setError('')
+     try {
+-      const updated = await userApi.completeOnboarding({ occupation: selectedRole, models: favoriteModels, archetype: favoriteArchetype });
+-      setUser(updated); showToast('Preferences saved.', 'success'); navigate(next, { replace: true });
+-    } catch (err) { showToast(err.message, 'error'); }
+-    finally { setSaving(false); }
+-  };
+-
+-  const roles = [
+-    'Software Engineer / Architect',
+-    'AI Researcher / Data Scientist',
+-    'Product Manager / Strategist',
+-    'Technical Leader / Founder',
+-    'Student / Researcher'
+-  ];
+-
+-  return (
+-    <div className="onboarding-card animate-scale-in">
+-      <div className="flex justify-center mb-6">
+-        <Logo size="md" showWordmark={true} href="/home" />
++      const updated = await userApi.completeOnboarding({
++        occupation: role,
++        models: choices.ready ? choices.order : user.preferences?.default_models || [],
++        archetype: choices.perspectives[0] || user.preferences?.default_archetype || null
++      })
++      setUser(updated)
++      navigate(from, { replace: true })
++    } catch {
++      setError('Could not save your preferences. Try again.')
++      submitting.current = false
++      setSaving(false)
++    }
++  }
++
++  return <main className="aw-setup">
++    <div className="aw-setup-top"><Logo href="/home" size={36}/><DemoNotice/></div>
++    <form onSubmit={advance}>
++      <div className="aw-progress" aria-label="Setup progress">
++        {steps.map((name, i) => <span key={name} aria-current={i === step ? 'step' : undefined}
++          className={i <= step ? 'aw-done' : ''}>{name}</span>)}
+       </div>
+-
+-      <div className="onboarding-progress-bar">
+-        <div className={`step-dot ${step >= 1 ? 'active' : ''}`}>1</div>
+-        <div className="step-line"></div>
+-        <div className={`step-dot ${step >= 2 ? 'active' : ''}`}>2</div>
+-        <div className="step-line"></div>
+-        <div className={`step-dot ${step >= 3 ? 'active' : ''}`}>3</div>
++      <p className="aw-step">Step {step + 1} of 3</p>
++      <h1 tabIndex={-1} ref={heading}>{['What best describes you?', 'Which model goes first?', 'Choose a perspective'][step]}</h1>
++      <p className="aw-intro">{[
++        'Choose the closest match. You can change it later.',
++        'Choose either model to swap their order in the Arena.',
++        'Set the default approach for Model A. You can adjust it before each battle.'
++      ][step]}</p>
++      <fieldset disabled={saving}>
++        <legend className="aw-sr">{steps[step]}</legend>
++        {step === 1 ? <ModelChoices choices={choices} withLenses={false}/> :
++          (step === 0 ? occupations.map(name => ({id: name, name})) : choices.lenses).map(item =>
++            <label key={item.id} className="aw-radio">
++              <input type="radio" name={steps[step]} value={item.id}
++                checked={(step === 0 ? role : choices.perspectives[0]) === item.id}
++                onChange={() => step === 0 ? setRole(item.id) : choices.setLens(0, item.id)}/>
++              <span>{item.name}{item.tag && <small>{item.tag}</small>}</span>
++            </label>)}
++        {step === 2 && !choices.lenses.length && <ModelChoices choices={choices}/>}
++        {step > 0 && !choices.loading && !choices.ready &&
++          <p className="aw-intro">You can finish setup now and retry the free pair in the Arena.</p>}
++      </fieldset>
++      {error && <p className="aw-warning" role="alert">{error}</p>}
++      <div className="aw-actions">
++        {step > 0 && <button type="button" disabled={saving} onClick={() => { setStep(step - 1); setError('') }}>Back</button>}
++        <button className="aw-primary" disabled={saving || (step > 0 && choices.loading)} type="submit">
++          {saving ? 'Saving…' : step === 2 ? 'Enter Arena' : 'Continue'} <StudioIcon name="arrow"/>
++        </button>
+       </div>
+-
+-      {step === 1 && (
+-        <div className="onboarding-step-content animate-fade-in">
+-          <h2 className="onboarding-title">How do you plan to use Sangram AI?</h2>
+-          <p className="onboarding-sub">Tell us your focus so we can tailor the dialectic consensus weighting.</p>
+-
+-          <div className="role-options-list">
+-            {roles.map(role => (
+-              <button
+-                key={role}
+-                type="button"
+-                className={`role-select-card ${selectedRole === role ? 'selected' : ''}`}
+-                onClick={() => setSelectedRole(role)}
+-              >
+-                <span className="role-radio">{selectedRole === role ? '●' : '○'}</span>
+-                <span className="role-text">{role}</span>
+-              </button>
+-            ))}
+-          </div>
+-
+-          <div className="onboarding-actions">
+-            <div></div>
+-            <Button variant="primary" onClick={() => setStep(2)}>
+-              Next: Select Models →
+-            </Button>
+-          </div>
+-        </div>
+-      )}
+-
+-      {step === 2 && (
+-        <div className="onboarding-step-content animate-fade-in">
+-          <h2 className="onboarding-title">Pick your core debate combatants</h2>
+-          <p className="onboarding-sub">Choose at least two models to confront each other in your arena.</p>
+-
+-          <div className="models-onboarding-grid">
+-            {models.map(m => {
+-              const selected = favoriteModels.includes(m.id);
+-              return (
+-                <div
+-                  key={m.id}
+-                  className={`model-pick-card ${selected ? 'picked' : ''} ${!m.is_available ? 'unavailable' : ''}`}
+-                  onClick={() => m.is_available && toggleModel(m.id)}
+-                >
+-                  <div className="model-pick-top">
+-                    <span className="model-pick-dot" style={{ backgroundColor: m.accent.color }}></span>
+-                    <span className="model-pick-name">{m.name}</span>
+-                    <span className="pick-checkbox">{selected ? '✓' : '+'}</span>
+-                  </div>
+-                  <span className="model-pick-provider">{m.provider} · {m.modelLabel}</span>
+-                  <p className="model-pick-desc">{m.desc}</p>
+-                </div>
+-              );
+-            })}
+-          </div>
+-
+-          <div className="onboarding-actions">
+-            <Button variant="outline" onClick={() => setStep(1)}>
+-              ← Back
+-            </Button>
+-            <Button variant="primary" onClick={() => setStep(3)}>
+-              Next: Cognitive Lens →
+-            </Button>
+-          </div>
+-        </div>
+-      )}
+-
+-      {step === 3 && (
+-        <div className="onboarding-step-content animate-fade-in">
+-          <h2 className="onboarding-title">Default Cognitive Lens</h2>
+-          <p className="onboarding-sub">Assign a thinking style that challenges baseline consensus.</p>
+-
+-          <div className="archetypes-onboarding-grid">
+-            {archetypes.slice(0, 4).map(arch => (
+-              <div
+-                key={arch.id}
+-                className={`archetype-pick-card ${favoriteArchetype === arch.id ? 'picked' : ''}`}
+-                onClick={() => setFavoriteArchetype(arch.id)}
+-              >
+-                <div className="arch-top">
+-                  <span className="arch-name">{arch.name}</span>
+-                  {favoriteArchetype === arch.id && <span className="arch-check">✓</span>}
+-                </div>
+-                <p className="arch-desc">{arch.description}</p>
+-              </div>
+-            ))}
+-          </div>
+-
+-          <div className="onboarding-actions">
+-            <Button variant="outline" onClick={() => setStep(2)}>
+-              ← Back
+-            </Button>
+-            <Button variant="primary" onClick={handleFinish} loading={saving} disabled={saving || favoriteModels.length < 2}>
+-              Enter Workspace Chamber 🚀
+-            </Button>
+-          </div>
+-        </div>
+-      )}
+-    </div>
+-  );
+-};
++    </form>
++  </main>
++}
+diff --git a/frontend/src/styles/arenaWorkspace.css b/frontend/src/styles/arenaWorkspace.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f5a6fe12870a62add0b3999e06fe7089291438e
+--- /dev/null
++++ b/frontend/src/styles/arenaWorkspace.css
+@@ -0,0 +1,166 @@
++.aw-shell.dashboard-shell, .aw-setup, .aw-wait {
++  --aw-bg:#141517; --aw-panel:#1e2023; --aw-line:#34373c; --aw-text:#f4f5f7;
++  --aw-muted:#a9afb9; --aw-mint:#72e6d4; --accent-primary:var(--aw-mint);
++  color:var(--aw-text); background:var(--aw-bg); min-height:100dvh;
++  font-family:Inter, "Segoe UI", Arial, sans-serif; color-scheme:dark;
++}
++.aw-shell.dashboard-shell { display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start }
++.aw-shell :is(.aw-side,.aw-top,.aw-workspace), .aw-setup { line-height:1.45; font-size:14px }
++:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) :is(button,select,input[type=radio]) { cursor:pointer; font:inherit }
++:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) button:disabled { cursor:not-allowed; opacity:.56 }
++:is(.aw-side,.aw-top,.aw-workspace,.aw-setup) :is(button,a,input,select,textarea):focus-visible {
++  outline:2px solid var(--aw-mint); outline-offset:3px
++}
++:is(.aw-side,.aw-setup) .brand-logo-component { display:flex; align-items:center; gap:10px }
++:is(.aw-side,.aw-setup) .brand-wordmark { font:650 20px/1.2 "Segoe UI",sans-serif; color:white; letter-spacing:-.7px }
++:is(.aw-side,.aw-setup) .brand-accent { color:var(--aw-mint); margin-left:3px }
++:is(.aw-side,.aw-setup) .brand-logo-img,.aw-wave img { mix-blend-mode:screen }
++body:has(.aw-setup,.aw-shell) { background:#141517 }
++.aw-wait { display:grid; place-items:center }
++.aw-sr { position:absolute; height:1px; width:1px; padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
++.aw-side {
++  background:#101113; position:sticky; top:0; height:100dvh; display:flex; flex-direction:column;
++  padding:0 14px; border-right:1px solid #292b2e; min-width:0;
++}
++.aw-top,.aw-brand,.aw-account,.aw-new,.aw-side nav a,.aw-account a,.aw-actions,.aw-add,.aw-row,.aw-primary,.aw-setup-top {
++  display:flex; gap:10px; align-items:center;
++}
++.aw-brand { min-height:72px; padding:0 9px; justify-content:space-between }
++.aw-new { background:#202326; border:1px solid #3b4044; border-radius:12px; padding:11px 14px; margin:10px 2px 17px; font-weight:600 }
++.aw-new svg { color:var(--aw-mint) }
++.aw-scroll { flex:1; overflow:auto; padding:4px; scrollbar-width:thin }
++.aw-side nav a,.aw-account a { color:#c1c5cc; min-height:39px; border-radius:9px; padding:0 12px; gap:13px; margin-bottom:2px }
++.aw-side nav a.aw-current { background:#1b302e; color:var(--aw-mint); font-weight:600 }
++.aw-side :is(a,button):hover { color:white; background:#282b30 }
++.aw-recent { margin-top:22px; border-top:1px solid #292c30; padding:22px 10px 12px; color:var(--aw-muted) }
++.aw-recent h2 { margin:0 0 10px; text-transform:uppercase; letter-spacing:1.4px; font-weight:600; font-size:11px; color:#929aa6 }
++.aw-recent a { display:block; padding:9px 0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
++.aw-account { border-top:1px solid #292c30; min-height:68px; justify-content:space-between }
++.aw-account button,.aw-top button,.aw-brand button { display:grid; place-items:center; width:40px; height:40px; color:#c2c6cd; border-radius:9px }
++.aw-brand button,.aw-top button { display:none }
++.aw-body { min-width:0 }
++.aw-top { height:62px; border-bottom:1px solid #2a2c2f; padding:0 30px; gap:18px }
++.aw-top strong { font-size:16px; letter-spacing:-.3px; margin-right:auto }
++.aw-avatar { background:#35313f; color:#ddcbff; border:1px solid #504761; width:33px; height:33px; border-radius:50%; display:grid; place-items:center; font-weight:600 }
++.aw-beta,.aw-demo { font-size:12px; font-weight:500 }
++.aw-beta { display:flex; gap:7px; align-items:center; color:var(--aw-mint) }
++.aw-beta::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
++.aw-demo { color:#c0c4cd; border:1px dashed #50545c; border-radius:6px; padding:4px 8px }
++.aw-main { min-width:0; padding:clamp(16px,3vw,40px) }
++.aw-main:has(>.aw-workspace) { min-height:calc(100dvh - 62px); display:grid; place-items:center; padding:32px 24px }
++.aw-workspace { width:min(100%,780px); min-width:0; margin:auto; text-align:center; color:var(--aw-muted) }
++.aw-workspace header { margin-bottom:28px }
++.aw-wave { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 14px }
++.aw-wave img { order:1; mask-image:radial-gradient(circle, #000 54%, transparent 73%) }
++.aw-wave svg { width:108px; stroke:#55dfce; stroke-width:.85 }
++.aw-wave svg+svg { order:2; transform:scaleX(-1); stroke:#b89dfc }
++.aw-workspace h1,.aw-setup h1 { color:var(--aw-text); font:600 clamp(30px,3vw,42px)/1.16 "Segoe UI",sans-serif; letter-spacing:-.045em; margin:0 0 10px }
++.aw-workspace header p { font-size:16px }
++.aw-workspace fieldset,.aw-setup fieldset { min-width:0; border:0 }
++.aw-workspace .aw-composer,.aw-setup form {
++  background:var(--aw-panel); border:1px solid #404349; border-radius:24px;
++  box-shadow:0 16px 44px #0002; padding:22px; text-align:left; color:var(--aw-text)
++}
++.aw-question { padding:0 4px 15px; border-bottom:1px solid var(--aw-line) }
++.aw-question textarea {
++  display:block; width:100%; font-size:19px; font-weight:450; line-height:1.45; border:0;
++  padding:3px; background:transparent; resize:vertical; min-height:72px; border-radius:5px; color:var(--aw-text)
++}
++.aw-question textarea::placeholder { color:#9da4ae }
++.aw-row { margin-top:10px; justify-content:space-between; font-size:13px; color:var(--aw-muted) }
++.aw-row .aw-add { min-height:34px; border-radius:9px; padding:0 10px; gap:6px; color:#e4e6eb; background:#2c2f34 }
++.aw-add:hover,.aw-swap:hover { background:#41464d }
++.aw-row span,.aw-question p { font-variant-numeric:tabular-nums; font-size:12px }
++.aw-question p { text-align:right; color:var(--aw-muted); margin-top:3px }
++.aw-question .aw-invalid { color:#ffb2a2 }
++#aw-context { padding-top:12px; font-size:13px; color:var(--aw-muted) }
++#context-input { margin-top:6px; color:#e4e6eb; padding:10px 12px; background:#181a1d; font-size:16px; border-radius:10px; border:1px solid var(--aw-line) }
++.aw-models { display:grid; grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr); gap:12px; align-items:center; margin:18px 0 }
++.aw-model { min-width:0; border:1px solid #3b3e44; padding:8px 12px; border-radius:14px; background:#24272b }
++.aw-model:last-of-type { grid-column:3 }
++.aw-select { position:relative; display:block; min-width:0 }
++.aw-letter { position:absolute; top:50%; transform:translateY(-50%); display:grid; place-items:center; pointer-events:none; background:#204540; color:var(--aw-mint); width:26px; height:26px; font-size:13px; font-weight:650; border-radius:8px }
++.aw-model:last-of-type .aw-letter { color:#d5bcff; background:#403254 }
++.aw-select svg { position:absolute; right:3px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--aw-muted) }
++.aw-select select {
++  appearance:none; background:transparent; border:0; border-radius:5px; width:100%; display:block;
++  min-height:36px; padding:0 21px 0 36px; font-size:15px; font-weight:600; color:var(--aw-text)
++}
++.aw-select option { color:#fff; background:#24272b }
++.aw-lens select { color:#bec4cd; font-weight:400; font-size:13px; min-height:32px }
++.aw-swap { grid-column:2; grid-row:1; justify-self:center; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; border:1px solid #474b52; color:#d2d7de }
++.aw-actions { justify-content:space-between; gap:14px }
++.aw-actions .aw-primary { margin-left:auto; min-height:46px; color:#10221f; padding:0 20px; background:var(--aw-mint); border-radius:13px; font-weight:650; justify-content:center; gap:12px }
++.aw-actions .aw-primary:hover:enabled { background:#9df7e7 }
++.aw-key { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--aw-muted) }
++.aw-key kbd { font:inherit; border:1px solid #41454b; padding:2px 6px; border-radius:5px }
++.aw-workspace footer { margin:20px auto 0; font-size:12px; color:#a6abb4; line-height:1.7 }
++.aw-warning,.aw-status { background:#342a21; color:#f8ce9c; line-height:1.5; font-size:14px; border:1px solid #674c34; border-radius:12px; padding:12px 16px; margin:0 0 16px }
++.aw-status { margin:16px 0; background:#262a30; border-color:#40444b; color:#d9dce2 }
++.aw-status button { color:var(--aw-mint); margin-left:12px; text-decoration:underline; min-height:34px }
++.aw-setup { padding:24px; display:flex; flex-direction:column; align-items:center; gap:22px; justify-content:center }
++.aw-setup-top { justify-content:space-between; width:min(100%,600px) }
++.aw-setup form { width:min(100%,600px); padding:clamp(20px,4vw,36px); border-color:var(--aw-line) }
++.aw-setup h1 { font-size:clamp(25px,3vw,32px); outline:none }
++.aw-progress { display:flex; gap:10px; margin-bottom:28px; color:var(--aw-muted); font-size:13px }
++.aw-progress span { flex:1; border-top:3px solid #474a50; padding-top:9px }
++.aw-progress .aw-done { border-color:var(--aw-mint); color:var(--aw-mint) }
++.aw-step { color:var(--aw-mint); font-size:13px; margin-bottom:5px }
++.aw-intro { color:#b4bbc7; margin:8px 0 20px }
++.aw-setup fieldset { display:grid; gap:8px; margin:16px 0 24px }
++.aw-radio { border-radius:12px; padding:13px; min-height:50px; display:flex; align-items:center; gap:12px; background:#26282d; border:1px solid #3b3e44; cursor:pointer }
++.aw-radio:has(:checked) { background:#1a3431; border-color:#58bbae }
++.aw-radio input { width:17px; height:17px; flex-shrink:0; accent-color:var(--aw-mint) }
++.aw-radio small { display:block; color:#b9bec6; margin-top:3px }
++.aw-radio:hover { border-color:#a8cec7 }
++.aw-setup .aw-actions button { min-height:44px }
++.aw-setup .aw-actions button:first-child:not(.aw-primary) { padding:0 8px }
++.aw-workspace .aw-actions .aw-primary,.aw-setup .aw-actions .aw-primary { font-size:15px; font-weight:600 }
++.aw-setup .aw-model { padding-inline:8px }
++.aw-setup .aw-select select { font-size:14px; padding-left:32px }
++@media (max-width:900px) {
++  .aw-shell.dashboard-shell { display:block }
++  .aw-side { position:fixed; z-index:60; left:0; top:0; width:min(280px,88vw); visibility:hidden }
++  .aw-side.aw-open { visibility:visible }
++  .aw-brand button,.aw-top button { display:grid }
++  .aw-brand button { font-size:24px }
++  .aw-shade { position:fixed; inset:0; background:#000a; z-index:59 }
++  .aw-top { padding:0 18px; gap:12px }
++}
++@media (max-width:610px) {
++  .aw-main:has(>.aw-workspace) { padding:23px 12px; align-items:start; grid-template-columns:minmax(0,1fr) }
++  .aw-top { padding:0 12px 0 6px; gap:9px; height:56px }
++  .aw-top .aw-demo { font-size:11px; padding:3px 6px }
++  .aw-top .aw-beta { display:none }
++  .aw-workspace header { margin-bottom:20px }
++  .aw-wave { margin-bottom:9px; gap:5px }
++  .aw-wave img { width:44px; height:44px }
++  .aw-wave svg { width:76px }
++  .aw-workspace header p { font-size:14px }
++  .aw-workspace h1 { font-size:clamp(23px,6.8vw,31px); margin-bottom:6px }
++  .aw-workspace .aw-composer { border-radius:19px; padding:14px }
++  .aw-question { padding:0 0 12px }
++  .aw-question textarea { font-size:17px }
++  .aw-actions .aw-primary { flex:1 }
++  .aw-key { display:none }
++  .aw-workspace footer { font-size:12px; margin-top:16px; line-height:1.6 }
++  .aw-workspace footer p+p { margin-top:5px }
++  .aw-setup { padding:16px 12px; gap:18px }
++  .aw-setup form { padding:18px 15px; border-radius:17px }
++  .aw-setup-top .brand-wordmark { font-size:17px }
++  .aw-progress { font-size:12px; gap:6px; margin-bottom:20px }
++  .aw-models { grid-template-columns:minmax(0,1fr); gap:12px; position:relative; margin:14px 0 }
++  .aw-model:last-of-type { grid-column:auto }
++  .aw-model { padding:5px 11px }
++  .aw-models .aw-swap { position:absolute; right:14px; top:50%; transform:translateY(-50%) rotate(90deg); background:#2e3237; width:34px; height:34px }
++  .aw-model:first-of-type .aw-lens, .aw-model:last-of-type .aw-select:first-child { margin-right:40px }
++  .aw-setup .aw-model { padding:9px }
++  .aw-setup .aw-model:first-of-type .aw-select { margin-right:40px }
++  .aw-lens select { min-height:36px }
++}
++@media (max-width:365px) {
++  .aw-select select { font-size:14px; padding-left:31px }
++  .aw-lens select { font-size:12px; padding-left:4px }
++  .aw-setup .aw-models .aw-select { margin-right:0 }
++  .aw-setup .aw-models { gap:32px }
++}
