@@ -1,5 +1,4 @@
 import React, { useId, useState } from 'react'
-import { Link, createSearchParams } from 'react-router-dom'
 
 const paths = {
   arena: <><path d="m4 7 5 5-5 5M20 7l-5 5 5 5"/><path d="M9 12h6"/></>,
@@ -107,13 +106,15 @@ function DebateMotion({ id, priority }) {
   )
 }
 
-export function ArenaStudio({ interactive = true }) {
+// The public home supplies its handoff. Preview controls work without a router.
+export function ArenaStudio({ interactive = true, Action }) {
   const [index, setIndex] = useState(0)
   const [caseIndex, setCaseIndex] = useState(0)
   const id = useId()
   const example = debateExamples[index]
   const scenario = example.cases[caseIndex]
-  const target = `/app/arena/new?${createSearchParams({ q: example.question, context: scenario.context })}`
+  const discloseInBar = interactive && !Action
+  const disclosure = 'Illustrative, not live model output'
 
   return (
     <section className={`studio-demo studio-decision ${interactive ? 'studio-decision-interactive' : ''}`} aria-label="Illustrative debate">
@@ -121,6 +122,7 @@ export function ArenaStudio({ interactive = true }) {
         <span className="studio-window-dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="studio-demo-title">Decision Lab</span>
         <span className="studio-demo-label">Example</span>
+        {discloseInBar && <span className="studio-demo-disclosure">{disclosure}</span>}
       </div>
       {interactive && <div className="studio-demo-controls" role="group" aria-label="Choose a sample debate">
         {debateExamples.map((item, i) => <button key={item.label} type="button" aria-pressed={i === index} onClick={() => {
@@ -156,9 +158,9 @@ export function ArenaStudio({ interactive = true }) {
             </div>
           </div>
         </div>
-        {interactive && <div className="studio-demo-footer">
-          <span>Illustrative, not live model output</span>
-          <Link to={target}>Try this question <StudioIcon name="arrow" size={15} /></Link>
+        {!discloseInBar && <div className="studio-demo-footer">
+          <span>{disclosure}</span>
+          {Action && <Action example={example} scenario={scenario} />}
         </div>}
       </div>
     </section>
