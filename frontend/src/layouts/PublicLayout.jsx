@@ -118,6 +118,7 @@ export const PublicLayout = () => {
               <ul className="footer-links">
                 <li><Link to="/about">About Sangram AI</Link></li>
                 <li><Link to="/faq">Frequently Asked Questions</Link></li>
+                <li><a href="/nikhil-mahale.html">Nikhil Mahale, Founder</a></li>
                 <li><Link to="/contact">Contact Support</Link></li>
                 <li><Link to="/features">Product Features</Link></li>
               </ul>
