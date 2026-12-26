@@ -1,16 +1,78 @@
-Task 02 | Simulated JavaScript handler runs | IDs grouped by round 1 through 4
-Before
-Burst 1 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
-Burst 2 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
-Burst 3 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
-Battle creates 0
-Error: wrong round in 3 bursts
+SANGRAM AI   /   TASK 02   /   BATTLE REPLAY
+Chrome 159.0.8154.58   ·   Mock data   ·   Node 24.24.0
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51897909118
 
-After
-Burst 1 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
-Burst 2 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
-Burst 3 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
-Battle creates 0
-PASS stored parity, paced chunks, disconnect, GET recovery, unmount, error then done. Battle creates 0
+All three original bursts failed. All three corrected bursts passed.
+Each corrected replay has eight unique messages, A followed by B per round.
+POST /api/battles across all 18 browser cases: 0
+Unrecognized API calls: 0. No live credentials or providers used.
 
-These are deferred state updates, not browser screenshots or live API traffic.
+MESSAGE IDs IN RENDERED ORDER
+The original view exposed no DOM message IDs. Before the fix, the test maps
+each unique rendered reply back to its fixture ID. After the fix, it reads
+data-message-id from each card and checks the speaker, model, stage, text
+and any challenge against the matching fixture. A dash means no cards.
+
+BEFORE  1/3   FAIL   |   POST /api/battles = 0
+  Round 1   -
+  Round 2   -
+  Round 3   -
+  Round 4   luma-1A  luma-1B  luma-2A  luma-2B  luma-3A  luma-3B  luma-4A  luma-4B
+
+BEFORE  2/3   FAIL   |   POST /api/battles = 0
+  Round 1   -
+  Round 2   -
+  Round 3   -
+  Round 4   luma-1A  luma-1B  luma-2A  luma-2B  luma-3A  luma-3B  luma-4A  luma-4B
+
+BEFORE  3/3   FAIL   |   POST /api/battles = 0
+  Round 1   -
+  Round 2   -
+  Round 3   -
+  Round 4   luma-1A  luma-1B  luma-2A  luma-2B  luma-3A  luma-3B  luma-4A  luma-4B
+
+AFTER  1/3   PASS   |   POST /api/battles = 0
+  Round 1   luma-1A  luma-1B
+  Round 2   luma-2A  luma-2B
+  Round 3   luma-3A  luma-3B
+  Round 4   luma-4A  luma-4B
+
+AFTER  2/3   PASS   |   POST /api/battles = 0
+  Round 1   luma-1A  luma-1B
+  Round 2   luma-2A  luma-2B
+  Round 3   luma-3A  luma-3B
+  Round 4   luma-4A  luma-4B
+
+AFTER  3/3   PASS   |   POST /api/battles = 0
+  Round 1   luma-1A  luma-1B
+  Round 2   luma-2A  luma-2B
+  Round 3   luma-3A  luma-3B
+  Round 4   luma-4A  luma-4B
+
+AFTER THE FIX   /   15 of 15 passed
+Case            Result   Battle POSTs    Battle GET IDs
+burst           PASS     0               luma > lake > luma
+burst           PASS     0               luma > lake > luma
+burst           PASS     0               luma > lake > luma
+native          PASS     0               luma
+paced           PASS     0               luma
+pinned          PASS     0               luma
+duplicate       PASS     0               luma
+disconnect      PASS     0               luma > luma
+navigation      PASS     0               luma > lake > luma
+failure         PASS     0               luma
+stored          PASS     0               luma
+round=1         PASS     0               luma
+round=2         PASS     0               luma
+round=3         PASS     0               luma
+round=4         PASS     0               luma
+
+The burst test delivers an entire simulated SSE response in one turn and
+compares every round again after a fresh completed GET. The native test
+uses Chrome EventSource and one loopback text/event-stream response.
+Disconnect reloads luma once without creating a battle. History returns
+from lake to luma. Copy and save use the exact final answer. No score is
+displayed for a null agreement. Error followed by done stays failed.
+
+See evidence/before.json and evidence/after.json for the machine records.
+The four screenshots show the actual Chrome result, one per round.

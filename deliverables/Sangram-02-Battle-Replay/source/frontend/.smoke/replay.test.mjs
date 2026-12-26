@@ -1,73 +1,110 @@
-// Run against trusted checkout files. Batch the page's state setters until flush().
-import {readFileSync} from 'node:fs'
-const read=path=>readFileSync(new URL(path,import.meta.url),'utf8')
-const page=read('../src/pages/app/ArenaViewPage.jsx')
-const api=read('../src/services/api.js')
-const fixtureSource=read('./replay-fixture.js')
-const {fixture,dispatch}=Function(fixtureSource+'\nreturn {fixture,dispatch}')()
-const effect=page.slice(page.indexOf('  useEffect(() => {'),page.indexOf('  const saveToLibrary'))
-const adapter=api.slice(api.indexOf('export function subscribeBattle')).replace('export function','function')
-const check=(ok,msg)=>{if (!ok) throw Error(msg)}
-let posts=0
-async function mount(id,stored=false) {
-  let source,cleanup,battle,error,queue=[],live
-  class EventSource {
-    constructor(){source=this;this.listeners={};this.closed=false}
-    addEventListener(name,fn){this.listeners[name]=fn}
-    close(){this.closed=true}
+// Run from frontend with Node 24, Chrome and a matching ChromeDriver on PATH.
+// No live backend, accounts, model calls, provider credentials or real clipboard.
+import { build } from 'esbuild'
+import { createServer } from 'node:http'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fixture, wire } from './replay-fixture.js'
+
+const before = process.argv.includes('--before')
+const out = process.env.REPLAY_OUT || 'replay-evidence'
+mkdirSync(out,{recursive:true})
+const files = new Map([
+  ['/replay.html',['text/html; charset=utf-8',readFileSync('.smoke/replay.html')]],
+  ['/sangram-logo.png',['image/png',readFileSync('public/sangram-logo.png')]]
+])
+let responses=0
+const server=createServer((req,res)=>{
+  const path = new URL(req.url,'http://127.0.0.1').pathname
+  if (req.method==='GET' && path==='/api/battles/luma/events') {
+    responses++
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+    res.end(wire(fixture().events))
+    return
   }
-  const env={id,attempt:0,apiBaseUrl:'',EventSource,useEffect:fn=>{cleanup=fn()},
-    battlesApi:{get:async key=>{check(key===id,'GET id');return fixture(key)[stored?'completed':'initial']},
-      create:()=>{posts++;throw Error('unexpected create')}},
-    setBattle:v=>queue.push(v),setError:v=>{error=v},setLiveRound:v=>{live=v},
-    setSelectedRound:()=>{},setSaved:()=>{},setSaving:()=>{}}
-  Function(...Object.keys(env),adapter+'\n'+effect)(...Object.values(env))
-  await Promise.resolve()
-  function flush(){
-    for(const op of queue) battle=typeof op==='function'?op(battle):op
-    queue=[]
-    return {battle,error,live}
-  }
-  flush()
-  return {flush,source,cleanup,send:events=>dispatch(source,events)}
+  if (!files.has(path)) { res.writeHead(404); res.end(); return }
+  const [mime,body]=files.get(path)
+  res.writeHead(200,{'Content-Type':mime,'Cache-Control':'no-store'})
+  res.end(body)
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+const base='http://127.0.0.1:'+server.address().port
+const port=Number(process.env.CHROMEDRIVER_PORT || 9515)
+const driver=spawn('chromedriver',['--port='+port],{stdio:'inherit'})
+let startupError,session
+driver.on('error',e=>{startupError=e})
+async function request(path,body,method=body?'POST':'GET') {
+  const res=await fetch('http://127.0.0.1:'+port+path,{
+    method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)
+  })
+  const {value}=await res.json()
+  if(!res.ok) throw Error(value.message)
+  return value
 }
-const {events,completed}=fixture()
-let failures=0
-for(let i=1;i<=3;i++){
-  const run=await mount('luma')
-  run.send(events)
-  const {battle}=run.flush()
-  const ids=[1,2,3,4].map(r=>battle.messages.filter(m=>m.round===r).map(m=>m.id))
-  const ok=ids.every((row,i)=>row.join()===['luma-'+(i+1)+'A','luma-'+(i+1)+'B'].join())
-  console.log('Burst',i,ok?'PASS':'FAIL',JSON.stringify(ids))
-  if(!ok) failures++
-  else {
-    check(battle.messages.length===8 && completed.messages.every((m,i)=>Object.keys(m).every(k=>m[k]===battle.messages[i][k])),'stored parity')
-    check(run.source.closed && battle.status==='completed' && battle.finalAnswer===completed.finalAnswer,'completion')
-    run.source.onerror()
-    check(!run.flush().error,'late error')
+const evaluate=script=>request(session+'/execute/sync',{script,args:[]})
+try {
+  const result=await build({
+    entryPoints:{app:'src/main.jsx','replay-browser':'.smoke/replay-browser.js'},
+    bundle:true,minify:true,write:false,outdir:'replay-out',
+    define:{'import.meta.env':JSON.stringify({VITE_API_BASE_URL:base,VITE_LOCAL_DEMO:'true',VITE_GOOGLE_CLIENT_ID:'mock-id'})}
+  })
+  for(const file of result.outputFiles) {
+    const name=file.path.replaceAll('\\','/').split('/').pop()
+    files.set('/'+name,[name.endsWith('.css')?'text/css':'text/javascript',file.contents])
   }
-  run.cleanup()
+  for(let i=0;i<80;i++) {
+    if(startupError) throw startupError
+    try { await request('/status'); break } catch { await delay(100) }
+  }
+  const start=await request('/session',{capabilities:{alwaysMatch:{
+    browserName:'chrome','goog:chromeOptions':{args:[
+      '--headless=new','--window-size=1440,1240','--disable-background-networking','--disable-dev-shm-usage'
+    ]}
+  }}})
+  session='/session/'+start.sessionId
+  const modes=['burst','burst','burst']
+  if(!before) modes.push('native','paced','pinned','duplicate','disconnect','navigation','failure','stored',
+    'round=1','round=2','round=3','round=4')
+  const results=[]
+  for(const mode of modes) {
+    await request(session+'/url',{url:base+'/replay.html?'+mode})
+    let report
+    for(let i=0;i<150 && !report;i++) {
+      await delay(100)
+      report=await evaluate("return document.querySelector('#report')?.dataset.result")
+    }
+    if(!report) {
+      console.log(await evaluate('return document.body.innerText.slice(-1200)'))
+      throw Error('No browser report for '+mode)
+    }
+    const row=JSON.parse(report)
+    console.log('REPLAY',JSON.stringify(row))
+    results.push(row)
+    if(mode.startsWith('round=') && row.status==='PASS') {
+      await delay(350)
+      const visible=await evaluate(`return ['#studio-round-title','.aw-demo', '.debate-round-box'].every(s=>
+        [...document.querySelectorAll(s)].every(el=>{
+          const r=el.getBoundingClientRect()
+          return r.height>0 && r.top>=0 && r.bottom<=innerHeight
+        }))`)
+      if(!visible) throw Error('Round or simulation label off screen')
+      const jpeg=await request(session+'/goog/cdp/execute',{cmd:'Page.captureScreenshot',params:{format:'jpeg',quality:88}})
+      writeFileSync(out+'/round-'+mode.at(-1)+'.jpg',Buffer.from(jpeg.data,'base64'))
+    }
+  }
+  const phase=before?'before':'after'
+  writeFileSync(out+'/'+phase+'.json',JSON.stringify({phase,chrome:start.capabilities.browserVersion,responses,results},null,2)+'\n')
+  const broken=results.filter(row=>row.status!=='PASS'||row.creations||row.unknown.length)
+  if(before && results.every(row=>row.status==='FAIL' && row.reviews[0]?.rows.map(x=>x.length).join()==='0,0,0,8'
+      && row.creations===0 && !row.unknown.length)) {
+    console.log('REPRODUCED 0,0,0,8 in all three bursts')
+    process.exitCode=1
+  } else if(before || broken.length || responses!==1) {
+    throw Error('Unexpected result in '+phase+': '+broken.map(r=>r.mode).join(',')+', SSE responses '+responses)
+  }
+} finally {
+  if(session) await request(session,undefined,'DELETE').catch(()=>{})
+  driver.kill()
+  server.close()
 }
-console.log('Battle creates',posts)
-check(!failures,'wrong round in '+failures+' bursts')
-const paced=await mount('luma')
-for(const e of events){paced.send([e]);paced.flush()}
-check(paced.flush().battle.messages.every((m,i)=>m.text===completed.messages[i].text && m.round===completed.messages[i].round),'paced')
-const drop=await mount('luma')
-drop.send(events.slice(0,14))
-drop.source.onerror()
-drop.send(events.slice(14))
-check(drop.source.closed && drop.flush().error && drop.flush().battle.messages.length===3,'disconnect')
-drop.cleanup()
-const stored=await mount('luma',true)
-check(!stored.source && stored.flush().battle.messages.length===8 && stored.flush().battle.agreement.score===null,'stored')
-const old=await mount('old')
-old.cleanup()
-const other=await mount('lake')
-old.send(events)
-check(old.source.closed && !old.flush().battle.messages.length && !other.flush().battle.messages.length,'stale')
-other.send([['battle.error',{message:'fixture failure'}],['battle.done',{battleId:'lake'}]])
-check(other.source.closed && other.flush().error==='fixture failure' && other.flush().battle.status!=='completed','failure overwritten')
-check(!posts,'unexpected battle creation')
-console.log('PASS stored parity, paced chunks, disconnect, GET recovery, unmount, error then done. Battle creates',posts)

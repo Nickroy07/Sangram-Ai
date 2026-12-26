@@ -25,8 +25,7 @@ function BattleReplay({ id }) {
     setError('')
     setBattle(null)
     setLiveRound(1)
-    setSelectedRound(null)
-    setSaved(false)
+    // A retry keeps the reviewer's choice. Changing IDs remounts BattleReplay.
     let closeStream = () => {}
     const stop = () => {
       if (!active) return
@@ -42,17 +41,32 @@ function BattleReplay({ id }) {
       try {
         const initial = await battlesApi.get(id)
         if (!active) return
+        if (initial.status === 'failed') {
+          fail({ message: initial.finalAnswer })
+          return
+        }
+        if (initial.status === 'completed') {
+          setBattle(initial)
+          return
+        }
+
+        // A new subscription replays the persisted messages from the beginning.
         setBattle({ ...initial, messages: [], roundSummaries: [] })
-        if (initial.status === 'failed') { setError(initial.finalAnswer || 'The battle failed.'); return }
-        if (initial.status === 'completed') { setBattle(initial); return }
-        let currentRound = 1, currentStage = ''
+        let stage = { round: 1, stageKey: '' }
+        const started = new Set()
+        const finished = new Set()
         closeStream = subscribeBattle(id, (type, data) => {
           if (!active) return
-          if (type === 'battle.stage') { currentRound = data.round; currentStage = data.stageKey; setLiveRound(data.round); return }
+          if (type === 'battle.stage') {
+            stage = data
+            setLiveRound(data.round)
+            return
+          }
           if (type === 'battle.message.start') {
             // A burst can advance several stages before React applies this update.
-            const round = currentRound
-            const stageKey = currentStage
+            const { round, stageKey } = stage
+            if (started.has(data.messageId)) return
+            started.add(data.messageId)
             const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
             setBattle((value) => ({ ...value, messages: [...value.messages, {
               id: data.messageId, round, stageKey, stageLabel: data.stageLabel,
@@ -61,18 +75,25 @@ function BattleReplay({ id }) {
             }] }))
             return
           }
+          if (type === 'battle.message.chunk' || type === 'battle.message.done') {
+            if (!started.has(data.messageId) || finished.has(data.messageId)) return
+          }
           if (type === 'battle.message.chunk') {
             setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, text: message.text + data.delta } : message) }))
             return
           }
           if (type === 'battle.message.done') {
+            finished.add(data.messageId)
             setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, challenges: data.challenges, contention: data.contention, converging: data.converging } : message) }))
             return
           }
           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
           if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
           if (type === 'battle.error') { fail(data); return }
-          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); stop() }
+          if (type === 'battle.done') {
+            setBattle((value) => ({ ...value, status: 'completed' }))
+            stop()
+          }
         }, fail)
         if (!active) closeStream()
       } catch (err) { fail(err) }

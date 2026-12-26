@@ -1,263 +1,11 @@
-diff --git a/frontend/src/pages/app/ArenaViewPage.jsx b/frontend/src/pages/app/ArenaViewPage.jsx
---- a/frontend/src/pages/app/ArenaViewPage.jsx
-+++ b/frontend/src/pages/app/ArenaViewPage.jsx
-@@ -7,6 +7,11 @@
- 
- export const ArenaViewPage = () => {
-   const { id } = useParams()
-+  return <BattleReplay key={id} id={id} />
-+}
-+
-+function BattleReplay({ id }) {
-+  const [attempt, setAttempt] = useState(0)
-   const { showToast } = useToast()
-   const [battle, setBattle] = useState(null)
-   const [error, setError] = useState('')
-@@ -23,6 +28,16 @@
-     setSelectedRound(null)
-     setSaved(false)
-     let closeStream = () => {}
-+    const stop = () => {
-+      if (!active) return
-+      active = false
-+      closeStream()
-+    }
-+    const fail = (err) => {
-+      if (!active) return
-+      setError(err?.message || 'The battle failed.')
-+      stop()
-+    }
-     const load = async () => {
-       try {
-         const initial = await battlesApi.get(id)
-@@ -30,14 +45,17 @@
-         setBattle({ ...initial, messages: [], roundSummaries: [] })
-         if (initial.status === 'failed') { setError(initial.finalAnswer || 'The battle failed.'); return }
-         if (initial.status === 'completed') { setBattle(initial); return }
--        let currentRound = 1
-+        let currentRound = 1, currentStage = ''
-         closeStream = subscribeBattle(id, (type, data) => {
-           if (!active) return
--          if (type === 'battle.stage') { currentRound = data.round; setLiveRound(data.round); return }
-+          if (type === 'battle.stage') { currentRound = data.round; currentStage = data.stageKey; setLiveRound(data.round); return }
-           if (type === 'battle.message.start') {
-+            // A burst can advance several stages before React applies this update.
-+            const round = currentRound
-+            const stageKey = currentStage
-             const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
-             setBattle((value) => ({ ...value, messages: [...value.messages, {
--              id: data.messageId, round: currentRound, stageKey: '', stageLabel: data.stageLabel,
-+              id: data.messageId, round, stageKey, stageLabel: data.stageLabel,
-               speaker: data.speaker, modelId: data.modelId, modelName: fighter?.name || data.modelId,
-               provider: fighter?.provider || '', modelLabel: fighter?.modelLabel || '', text: '', challenges: null,
-             }] }))
-@@ -53,14 +71,15 @@
-           }
-           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
-           if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
--          if (type === 'battle.error') { setError(data.message || 'The battle failed.'); closeStream(); return }
--          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); closeStream() }
--        }, (err) => { if (active) setError(err.message) })
--      } catch (err) { if (active) setError(err.message) }
-+          if (type === 'battle.error') { fail(data); return }
-+          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); stop() }
-+        }, fail)
-+        if (!active) closeStream()
-+      } catch (err) { fail(err) }
-     }
-     load()
--    return () => { active = false; closeStream() }
--  }, [id])
-+    return stop
-+  }, [id, attempt])
- 
-   const saveToLibrary = async () => {
-     if (saving || !battle?.finalAnswer) return
-@@ -77,7 +96,8 @@
- 
-   if (error) return <div className="arena-loading-screen py-16 text-center">
-     <p className="auth-alert error-alert" role="alert">{error}</p>
--    <Link to="/app/arena" className="studio-primary">Start another debate</Link>
-+    <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
-+    <Link to="/app/history" className="studio-secondary">History</Link>
-   </div>
-   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
- 
-@@ -115,7 +135,7 @@
-           </div>
-         </div>
-       </section>}
--    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
-+    <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
-       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
-     <div className="studio-round-toolbar">
-       <nav className="stage-nav-pillbox" aria-label="Debate rounds">
-@@ -127,7 +147,7 @@
-       </nav>
-       {running && <div className="studio-live-controls">
-         <span role="status">Live: round {liveRound}</span>
--        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound((previous) => previous === null ? liveRound : null)}>
-+        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound(null)}>
-           <span aria-hidden="true" /> Follow live
-         </button>
-       </div>}
-@@ -136,9 +156,9 @@
-         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
-         <div className="debate-rounds-stack">
-           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
--          {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
-+          {visibleMessages.map((message) => <article key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
-             <div className="round-box-header"><div className="speaker-identity">
--              <span className="speaker-name">{message.modelName}</span>
-+              <span className="speaker-name">{message.speaker} · {message.modelName}</span>
-               <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
-             </div></div>
-             <p className="round-speech-text">{message.text || 'Waiting for response…'}</p>
-diff --git a/frontend/.smoke/replay-fixture.js b/frontend/.smoke/replay-fixture.js
-new file mode 100644
---- /dev/null
-+++ b/frontend/.smoke/replay-fixture.js
-@@ -0,0 +1,38 @@
-+// Fictional replay. Each message has two chunks and a distinct ID.
-+function fixture(id='luma') {
-+  const fighters = ['ember','nemotron'].map((modelId,i)=>({ modelId, speaker:'AB'[i],
-+    name:['Muse Ember 1.1','Nemotron 3 Ultra'][i], provider:'OpenRouter', modelLabel:modelId }))
-+  const initial={id,question:'Should Luma open a library? ('+id+')',status:'running',fighters,
-+    messages:[],roundSummaries:[],source:'local-mock'}
-+  const events=[], messages=[]
-+  const lines=[
-+    'A library gives students a quiet refuge.', 'A garden provides shade for everyone.',
-+    'Books are useful even in winter.', 'A greenhouse could serve year-round.',
-+    'Free classes need a room.', 'A garden can host outdoor lessons.',
-+    'Start with a small reading room.', 'Leave space for a courtyard garden.'
-+  ]
-+  for (let round=1;round<=4;round++) {
-+    const stageKey=['opening','counter','rebuttal','final'][round-1]
-+    const stageLabel=['Opening','Counterarguments','Rebuttals','Final positions'][round-1]
-+    events.push(['battle.stage',{round,stageKey}])
-+    for (const {speaker,modelId,name,provider,modelLabel} of fighters) {
-+      const messageId=id+'-'+round+speaker, text=lines[messages.length]
-+      const meta={challenges:round>1?lines[(round-2)*2+(speaker==='A'?1:0)]:null,contention:null,converging:round===4}
-+      messages.push({id:messageId,round,stageKey,stageLabel,speaker,modelId,modelName:name,provider,modelLabel,text,...meta})
-+      events.push(['battle.message.start',{messageId,speaker,modelId,stageLabel}],
-+        ['battle.message.chunk',{messageId,delta:text.slice(0,8)}],
-+        ['battle.message.chunk',{messageId,delta:text.slice(8)}],
-+        ['battle.message.done',{messageId,...meta}])
-+    }
-+  }
-+  const final={finalAnswer:'Open a reading room with a courtyard garden.',agreement:{score:null},insights:{a:lines[6],b:lines[7]}}
-+  events.push(['battle.synthesis.start',{status:'synthesizing'}],['battle.final',final],['battle.done',{battleId:id}])
-+  return {events,initial,completed:{...initial,messages,...final,status:'completed'}}
-+}
-+function dispatch(source,events) {
-+  const response=events.map(([name,data])=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n').join('')
-+  for (const block of response.trim().split('\n\n')) {
-+    const [type,data]=block.split('\n')
-+    source.listeners[type.slice(7)]({data:data.slice(6)})
-+  }
-+}
-diff --git a/frontend/.smoke/replay.test.mjs b/frontend/.smoke/replay.test.mjs
-new file mode 100644
---- /dev/null
-+++ b/frontend/.smoke/replay.test.mjs
-@@ -0,0 +1,73 @@
-+// Run against trusted checkout files. Batch the page's state setters until flush().
-+import {readFileSync} from 'node:fs'
-+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8')
-+const page=read('../src/pages/app/ArenaViewPage.jsx')
-+const api=read('../src/services/api.js')
-+const fixtureSource=read('./replay-fixture.js')
-+const {fixture,dispatch}=Function(fixtureSource+'\nreturn {fixture,dispatch}')()
-+const effect=page.slice(page.indexOf('  useEffect(() => {'),page.indexOf('  const saveToLibrary'))
-+const adapter=api.slice(api.indexOf('export function subscribeBattle')).replace('export function','function')
-+const check=(ok,msg)=>{if (!ok) throw Error(msg)}
-+let posts=0
-+async function mount(id,stored=false) {
-+  let source,cleanup,battle,error,queue=[],live
-+  class EventSource {
-+    constructor(){source=this;this.listeners={};this.closed=false}
-+    addEventListener(name,fn){this.listeners[name]=fn}
-+    close(){this.closed=true}
-+  }
-+  const env={id,attempt:0,apiBaseUrl:'',EventSource,useEffect:fn=>{cleanup=fn()},
-+    battlesApi:{get:async key=>{check(key===id,'GET id');return fixture(key)[stored?'completed':'initial']},
-+      create:()=>{posts++;throw Error('unexpected create')}},
-+    setBattle:v=>queue.push(v),setError:v=>{error=v},setLiveRound:v=>{live=v},
-+    setSelectedRound:()=>{},setSaved:()=>{},setSaving:()=>{}}
-+  Function(...Object.keys(env),adapter+'\n'+effect)(...Object.values(env))
-+  await Promise.resolve()
-+  function flush(){
-+    for(const op of queue) battle=typeof op==='function'?op(battle):op
-+    queue=[]
-+    return {battle,error,live}
-+  }
-+  flush()
-+  return {flush,source,cleanup,send:events=>dispatch(source,events)}
-+}
-+const {events,completed}=fixture()
-+let failures=0
-+for(let i=1;i<=3;i++){
-+  const run=await mount('luma')
-+  run.send(events)
-+  const {battle}=run.flush()
-+  const ids=[1,2,3,4].map(r=>battle.messages.filter(m=>m.round===r).map(m=>m.id))
-+  const ok=ids.every((row,i)=>row.join()===['luma-'+(i+1)+'A','luma-'+(i+1)+'B'].join())
-+  console.log('Burst',i,ok?'PASS':'FAIL',JSON.stringify(ids))
-+  if(!ok) failures++
-+  else {
-+    check(battle.messages.length===8 && completed.messages.every((m,i)=>Object.keys(m).every(k=>m[k]===battle.messages[i][k])),'stored parity')
-+    check(run.source.closed && battle.status==='completed' && battle.finalAnswer===completed.finalAnswer,'completion')
-+    run.source.onerror()
-+    check(!run.flush().error,'late error')
-+  }
-+  run.cleanup()
-+}
-+console.log('Battle creates',posts)
-+check(!failures,'wrong round in '+failures+' bursts')
-+const paced=await mount('luma')
-+for(const e of events){paced.send([e]);paced.flush()}
-+check(paced.flush().battle.messages.every((m,i)=>m.text===completed.messages[i].text && m.round===completed.messages[i].round),'paced')
-+const drop=await mount('luma')
-+drop.send(events.slice(0,14))
-+drop.source.onerror()
-+drop.send(events.slice(14))
-+check(drop.source.closed && drop.flush().error && drop.flush().battle.messages.length===3,'disconnect')
-+drop.cleanup()
-+const stored=await mount('luma',true)
-+check(!stored.source && stored.flush().battle.messages.length===8 && stored.flush().battle.agreement.score===null,'stored')
-+const old=await mount('old')
-+old.cleanup()
-+const other=await mount('lake')
-+old.send(events)
-+check(old.source.closed && !old.flush().battle.messages.length && !other.flush().battle.messages.length,'stale')
-+other.send([['battle.error',{message:'fixture failure'}],['battle.done',{battleId:'lake'}]])
-+check(other.source.closed && other.flush().error==='fixture failure' && other.flush().battle.status!=='completed','failure overwritten')
-+check(!posts,'unexpected battle creation')
-+console.log('PASS stored parity, paced chunks, disconnect, GET recovery, unmount, error then done. Battle creates',posts)
-diff --git a/frontend/.smoke/replay.html b/frontend/.smoke/replay.html
-new file mode 100644
---- /dev/null
-+++ b/frontend/.smoke/replay.html
-@@ -0,0 +1,13 @@
-+<!doctype html>
-+<html lang="en">
-+<meta charset="utf-8">
-+<meta name="viewport" content="width=device-width,initial-scale=1">
-+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
-+<title>Task 02 · Simulated replay</title>
-+<link rel="stylesheet" href="/app.css">
-+<div id="root"></div>
-+<output id="report" style="position:fixed;bottom:0;left:0;background:#142225;color:white;padding:6px;z-index:99999;max-width:100%;font:13px monospace">Simulated replay</output>
-+<script src="/replay-fixture.js"></script>
-+<script src="/replay-browser.js"></script>
-+<script src="/app.js"></script>
-+</html>
 diff --git a/frontend/.smoke/replay-browser.js b/frontend/.smoke/replay-browser.js
 new file mode 100644
+index 0000000000000000000000000000000000000000..9c057a9a03656f6e3bd252a17a87886bfc746286
 --- /dev/null
 +++ b/frontend/.smoke/replay-browser.js
-@@ -0,0 +1,172 @@
-+// Load before the app. Only fictional data, with network access blocked by CSP.
+@@ -0,0 +1,202 @@
++import {fixture, dispatch} from './replay-fixture.js'
++// Load before the app. Only fictional data, with CSP permitting only loopback requests.
 +;(() => {
 +  const mode = location.search.slice(1) || 'burst'
 +  const report = document.querySelector('#report')
@@ -265,6 +13,11 @@ new file mode 100644
 +  let creations = 0, copied, stored = mode === 'stored'
 +  const {events,completed} = fixture()
 +  const answer = completed.finalAnswer
++  const evidence = {mode, reviews:[], gets, unknown}
++  function finish(status, message) {
++    note(message)
++    report.dataset.result = JSON.stringify({...evidence,status,message,creations,saves:saves.length})
++  }
 +  const note = s => { report.textContent = 'Simulated data · '+mode+' · '+s+' · POST /api/battles = '+creations }
 +  const check = (ok,why) => { if (!ok) throw Error(why) }
 +  const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms))
@@ -309,12 +62,22 @@ new file mode 100644
 +    unknown.push(method+' '+p)
 +    return Response.json({message:'Unexpected request'},400)
 +  }
-+  window.EventSource = class {
++  const NativeSource = window.EventSource
++  if (mode === 'native') {
++    window.EventSource = class extends NativeSource {
++      constructor(url, options) {
++        super(url,options)
++        streams.push(this)
++      }
++    }
++  } else window.EventSource = class {
 +    constructor(url) {
 +      this.listeners={}
 +      this.closed=false
 +      this.url=url
 +      streams.push(this)
++      // Deliver every frame in one turn, before React flushes the initial state.
++      if (mode==='burst') queueMicrotask(()=>this.send(events))
 +    }
 +    addEventListener(name,fn) { this.listeners[name]=fn }
 +    close() { this.closed=true }
@@ -347,6 +110,7 @@ new file mode 100644
 +      })
 +      rows.push(ids)
 +    }
++    evidence.reviews.push({id, rows})
 +    console.log(mode,id,JSON.stringify(rows))
 +    note(JSON.stringify(rows))
 +    check(!errors.length && rows.every(row=>row.length===2),'rounds '+JSON.stringify(rows))
@@ -355,9 +119,21 @@ new file mode 100644
 +  async function run() {
 +    note('running')
 +    if (!stored) {
-+      const source=await wait(()=>streams.find(s=>!s.closed),'stream')
++      const source=await wait(()=>streams.at(-1),'stream')
 +      check(source.url.endsWith('/api/battles/luma/events'),'wrong stream')
-+      if (mode==='paced') {
++      if (mode==='native' || mode==='burst') {
++        await wait(()=>$('.verdict-text-box'),'burst completion')
++        check(mode==='native' ? source.readyState===NativeSource.CLOSED : source.closed,'stream not closed')
++      } else if (mode==='duplicate') {
++        source.send([...events.slice(0,5),...events.slice(1)])
++      } else if (mode==='pinned') {
++        source.send(events.slice(0,19))
++        await wait(()=>selected(3),'round three')
++        await select(1)
++        source.send(events.slice(19))
++        await wait(()=>$('.verdict-text-box'),'completed while pinned')
++        check(selected(1) && $('.studio-battle details').open,'lost review on completion')
++      } else if (mode==='paced') {
 +        for (let i=0;i<events.length;i++) {
 +          source.send([events[i]])
 +          await sleep(50)
@@ -426,6 +202,339 @@ new file mode 100644
 +  }
 +  window.addEventListener('load',()=>run().then(()=>{
 +    check(creations===0 && !unknown.length,'unexpected requests '+unknown.join())
-+    note('PASS')
-+  }).catch(e=>note('FAIL '+e.message)))
++    check($('.aw-demo')?.textContent.includes('Simulated'),'missing simulation label')
++    finish('PASS','PASS')
++  }).catch(e=>finish('FAIL','FAIL '+e.message)))
 +})()
+diff --git a/frontend/.smoke/replay-fixture.js b/frontend/.smoke/replay-fixture.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc495b3479d544ddb002b4f644c1aafab30240e0
+--- /dev/null
++++ b/frontend/.smoke/replay-fixture.js
+@@ -0,0 +1,40 @@
++// Fictional replay. Each message has two chunks and a distinct ID.
++export function fixture(id='luma') {
++  const fighters = ['ember','nemotron'].map((modelId,i)=>({ modelId, speaker:'AB'[i],
++    name:['Muse Ember 1.1','Nemotron 3 Ultra'][i], provider:'OpenRouter', modelLabel:modelId }))
++  const initial={id,question:'Should Luma open a library? ('+id+')',status:'running',fighters,
++    messages:[],roundSummaries:[],source:'local-mock'}
++  const events=[], messages=[]
++  const lines=[
++    'A library gives students a quiet refuge.', 'A garden provides shade for everyone.',
++    'Books are useful even in winter.', 'A greenhouse could serve year-round.',
++    'Free classes need a room.', 'A garden can host outdoor lessons.',
++    'Start with a small reading room.', 'Leave space for a courtyard garden.'
++  ]
++  for (let round=1;round<=4;round++) {
++    const stageKey=['opening','counter','rebuttal','final'][round-1]
++    const stageLabel=['Opening','Counterarguments','Rebuttals','Final positions'][round-1]
++    events.push(['battle.stage',{round,stageKey}])
++    for (const {speaker,modelId,name,provider,modelLabel} of fighters) {
++      const messageId=id+'-'+round+speaker, text=lines[messages.length]
++      const meta={challenges:round>1?lines[(round-2)*2+(speaker==='A'?1:0)]:null,contention:null,converging:round===4}
++      messages.push({id:messageId,round,stageKey,stageLabel,speaker,modelId,modelName:name,provider,modelLabel,text,...meta})
++      events.push(['battle.message.start',{messageId,speaker,modelId,stageLabel}],
++        ['battle.message.chunk',{messageId,delta:text.slice(0,8)}],
++        ['battle.message.chunk',{messageId,delta:text.slice(8)}],
++        ['battle.message.done',{messageId,...meta}])
++    }
++  }
++  const final={finalAnswer:'Open a reading room with a courtyard garden.',agreement:{score:null},insights:{a:lines[6],b:lines[7]}}
++  events.push(['battle.synthesis.start',{status:'synthesizing'}],['battle.final',final],['battle.done',{battleId:id}])
++  return {events,initial,completed:{...initial,messages,...final,status:'completed'}}
++}
++export function wire(events) {
++  return events.map(([name,data])=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n').join('')
++}
++export function dispatch(source,events) {
++  for (const block of wire(events).trim().split('\n\n')) {
++    const [type,data]=block.split('\n')
++    source.listeners[type.slice(7)]({data:data.slice(6)})
++  }
++}
+diff --git a/frontend/.smoke/replay.html b/frontend/.smoke/replay.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..6247c7adbcb65a67c2601a727f5ed6e244affbfb
+--- /dev/null
++++ b/frontend/.smoke/replay.html
+@@ -0,0 +1,12 @@
++<!doctype html>
++<html lang="en">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'self'; img-src 'self' data:; font-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
++<title>Task 02 · Simulated replay</title>
++<link rel="stylesheet" href="/app.css">
++<div id="root"></div>
++<output id="report" style="position:fixed;bottom:12px;right:16px;background:#142225;color:#b1f3e4;padding:8px 12px;border-radius:8px;z-index:99999;max-width:100%;font:13px monospace">Simulated replay</output>
++<script src="/replay-browser.js"></script>
++<script src="/app.js"></script>
++</html>
+diff --git a/frontend/.smoke/replay.test.mjs b/frontend/.smoke/replay.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2fd25b871010d036012e79d7ff649ad1f0ae1b6
+--- /dev/null
++++ b/frontend/.smoke/replay.test.mjs
+@@ -0,0 +1,110 @@
++// Run from frontend with Node 24, Chrome and a matching ChromeDriver on PATH.
++// No live backend, accounts, model calls, provider credentials or real clipboard.
++import { build } from 'esbuild'
++import { createServer } from 'node:http'
++import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
++import { spawn } from 'node:child_process'
++import { setTimeout as delay } from 'node:timers/promises'
++import { fixture, wire } from './replay-fixture.js'
++
++const before = process.argv.includes('--before')
++const out = process.env.REPLAY_OUT || 'replay-evidence'
++mkdirSync(out,{recursive:true})
++const files = new Map([
++  ['/replay.html',['text/html; charset=utf-8',readFileSync('.smoke/replay.html')]],
++  ['/sangram-logo.png',['image/png',readFileSync('public/sangram-logo.png')]]
++])
++let responses=0
++const server=createServer((req,res)=>{
++  const path = new URL(req.url,'http://127.0.0.1').pathname
++  if (req.method==='GET' && path==='/api/battles/luma/events') {
++    responses++
++    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
++    res.end(wire(fixture().events))
++    return
++  }
++  if (!files.has(path)) { res.writeHead(404); res.end(); return }
++  const [mime,body]=files.get(path)
++  res.writeHead(200,{'Content-Type':mime,'Cache-Control':'no-store'})
++  res.end(body)
++})
++await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
++const base='http://127.0.0.1:'+server.address().port
++const port=Number(process.env.CHROMEDRIVER_PORT || 9515)
++const driver=spawn('chromedriver',['--port='+port],{stdio:'inherit'})
++let startupError,session
++driver.on('error',e=>{startupError=e})
++async function request(path,body,method=body?'POST':'GET') {
++  const res=await fetch('http://127.0.0.1:'+port+path,{
++    method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)
++  })
++  const {value}=await res.json()
++  if(!res.ok) throw Error(value.message)
++  return value
++}
++const evaluate=script=>request(session+'/execute/sync',{script,args:[]})
++try {
++  const result=await build({
++    entryPoints:{app:'src/main.jsx','replay-browser':'.smoke/replay-browser.js'},
++    bundle:true,minify:true,write:false,outdir:'replay-out',
++    define:{'import.meta.env':JSON.stringify({VITE_API_BASE_URL:base,VITE_LOCAL_DEMO:'true',VITE_GOOGLE_CLIENT_ID:'mock-id'})}
++  })
++  for(const file of result.outputFiles) {
++    const name=file.path.replaceAll('\\','/').split('/').pop()
++    files.set('/'+name,[name.endsWith('.css')?'text/css':'text/javascript',file.contents])
++  }
++  for(let i=0;i<80;i++) {
++    if(startupError) throw startupError
++    try { await request('/status'); break } catch { await delay(100) }
++  }
++  const start=await request('/session',{capabilities:{alwaysMatch:{
++    browserName:'chrome','goog:chromeOptions':{args:[
++      '--headless=new','--window-size=1440,1240','--disable-background-networking','--disable-dev-shm-usage'
++    ]}
++  }}})
++  session='/session/'+start.sessionId
++  const modes=['burst','burst','burst']
++  if(!before) modes.push('native','paced','pinned','duplicate','disconnect','navigation','failure','stored',
++    'round=1','round=2','round=3','round=4')
++  const results=[]
++  for(const mode of modes) {
++    await request(session+'/url',{url:base+'/replay.html?'+mode})
++    let report
++    for(let i=0;i<150 && !report;i++) {
++      await delay(100)
++      report=await evaluate("return document.querySelector('#report')?.dataset.result")
++    }
++    if(!report) {
++      console.log(await evaluate('return document.body.innerText.slice(-1200)'))
++      throw Error('No browser report for '+mode)
++    }
++    const row=JSON.parse(report)
++    console.log('REPLAY',JSON.stringify(row))
++    results.push(row)
++    if(mode.startsWith('round=') && row.status==='PASS') {
++      await delay(350)
++      const visible=await evaluate(`return ['#studio-round-title','.aw-demo', '.debate-round-box'].every(s=>
++        [...document.querySelectorAll(s)].every(el=>{
++          const r=el.getBoundingClientRect()
++          return r.height>0 && r.top>=0 && r.bottom<=innerHeight
++        }))`)
++      if(!visible) throw Error('Round or simulation label off screen')
++      const jpeg=await request(session+'/goog/cdp/execute',{cmd:'Page.captureScreenshot',params:{format:'jpeg',quality:88}})
++      writeFileSync(out+'/round-'+mode.at(-1)+'.jpg',Buffer.from(jpeg.data,'base64'))
++    }
++  }
++  const phase=before?'before':'after'
++  writeFileSync(out+'/'+phase+'.json',JSON.stringify({phase,chrome:start.capabilities.browserVersion,responses,results},null,2)+'\n')
++  const broken=results.filter(row=>row.status!=='PASS'||row.creations||row.unknown.length)
++  if(before && results.every(row=>row.status==='FAIL' && row.reviews[0]?.rows.map(x=>x.length).join()==='0,0,0,8'
++      && row.creations===0 && !row.unknown.length)) {
++    console.log('REPRODUCED 0,0,0,8 in all three bursts')
++    process.exitCode=1
++  } else if(before || broken.length || responses!==1) {
++    throw Error('Unexpected result in '+phase+': '+broken.map(r=>r.mode).join(',')+', SSE responses '+responses)
++  }
++} finally {
++  if(session) await request(session,undefined,'DELETE').catch(()=>{})
++  driver.kill()
++  server.close()
++}
+diff --git a/frontend/src/pages/app/ArenaViewPage.jsx b/frontend/src/pages/app/ArenaViewPage.jsx
+index 3cd9579d9c84c61a846ac17a201171ddd5e4669a..d558b4cd6a63caadcb9917204a38cb89b6738179 100644
+--- a/frontend/src/pages/app/ArenaViewPage.jsx
++++ b/frontend/src/pages/app/ArenaViewPage.jsx
+@@ -7,6 +7,11 @@ import { StudioIcon } from '../../components/ArenaStudio'
+ 
+ export const ArenaViewPage = () => {
+   const { id } = useParams()
++  return <BattleReplay key={id} id={id} />
++}
++
++function BattleReplay({ id }) {
++  const [attempt, setAttempt] = useState(0)
+   const { showToast } = useToast()
+   const [battle, setBattle] = useState(null)
+   const [error, setError] = useState('')
+@@ -20,47 +25,82 @@ export const ArenaViewPage = () => {
+     setError('')
+     setBattle(null)
+     setLiveRound(1)
+-    setSelectedRound(null)
+-    setSaved(false)
++    // A retry keeps the reviewer's choice. Changing IDs remounts BattleReplay.
+     let closeStream = () => {}
++    const stop = () => {
++      if (!active) return
++      active = false
++      closeStream()
++    }
++    const fail = (err) => {
++      if (!active) return
++      setError(err?.message || 'The battle failed.')
++      stop()
++    }
+     const load = async () => {
+       try {
+         const initial = await battlesApi.get(id)
+         if (!active) return
++        if (initial.status === 'failed') {
++          fail({ message: initial.finalAnswer })
++          return
++        }
++        if (initial.status === 'completed') {
++          setBattle(initial)
++          return
++        }
++
++        // A new subscription replays the persisted messages from the beginning.
+         setBattle({ ...initial, messages: [], roundSummaries: [] })
+-        if (initial.status === 'failed') { setError(initial.finalAnswer || 'The battle failed.'); return }
+-        if (initial.status === 'completed') { setBattle(initial); return }
+-        let currentRound = 1
++        let stage = { round: 1, stageKey: '' }
++        const started = new Set()
++        const finished = new Set()
+         closeStream = subscribeBattle(id, (type, data) => {
+           if (!active) return
+-          if (type === 'battle.stage') { currentRound = data.round; setLiveRound(data.round); return }
++          if (type === 'battle.stage') {
++            stage = data
++            setLiveRound(data.round)
++            return
++          }
+           if (type === 'battle.message.start') {
++            // A burst can advance several stages before React applies this update.
++            const { round, stageKey } = stage
++            if (started.has(data.messageId)) return
++            started.add(data.messageId)
+             const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
+             setBattle((value) => ({ ...value, messages: [...value.messages, {
+-              id: data.messageId, round: currentRound, stageKey: '', stageLabel: data.stageLabel,
++              id: data.messageId, round, stageKey, stageLabel: data.stageLabel,
+               speaker: data.speaker, modelId: data.modelId, modelName: fighter?.name || data.modelId,
+               provider: fighter?.provider || '', modelLabel: fighter?.modelLabel || '', text: '', challenges: null,
+             }] }))
+             return
+           }
++          if (type === 'battle.message.chunk' || type === 'battle.message.done') {
++            if (!started.has(data.messageId) || finished.has(data.messageId)) return
++          }
+           if (type === 'battle.message.chunk') {
+             setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, text: message.text + data.delta } : message) }))
+             return
+           }
+           if (type === 'battle.message.done') {
++            finished.add(data.messageId)
+             setBattle((value) => ({ ...value, messages: value.messages.map((message) => message.id === data.messageId ? { ...message, challenges: data.challenges, contention: data.contention, converging: data.converging } : message) }))
+             return
+           }
+           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
+           if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
+-          if (type === 'battle.error') { setError(data.message || 'The battle failed.'); closeStream(); return }
+-          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); closeStream() }
+-        }, (err) => { if (active) setError(err.message) })
+-      } catch (err) { if (active) setError(err.message) }
++          if (type === 'battle.error') { fail(data); return }
++          if (type === 'battle.done') {
++            setBattle((value) => ({ ...value, status: 'completed' }))
++            stop()
++          }
++        }, fail)
++        if (!active) closeStream()
++      } catch (err) { fail(err) }
+     }
+     load()
+-    return () => { active = false; closeStream() }
+-  }, [id])
++    return stop
++  }, [id, attempt])
+ 
+   const saveToLibrary = async () => {
+     if (saving || !battle?.finalAnswer) return
+@@ -77,7 +117,8 @@ export const ArenaViewPage = () => {
+ 
+   if (error) return <div className="arena-loading-screen py-16 text-center">
+     <p className="auth-alert error-alert" role="alert">{error}</p>
+-    <Link to="/app/arena" className="studio-primary">Start another debate</Link>
++    <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
++    <Link to="/app/history" className="studio-secondary">History</Link>
+   </div>
+   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
+ 
+@@ -115,7 +156,7 @@ export const ArenaViewPage = () => {
+           </div>
+         </div>
+       </section>}
+-    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
++    <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
+       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
+     <div className="studio-round-toolbar">
+       <nav className="stage-nav-pillbox" aria-label="Debate rounds">
+@@ -127,7 +168,7 @@ export const ArenaViewPage = () => {
+       </nav>
+       {running && <div className="studio-live-controls">
+         <span role="status">Live: round {liveRound}</span>
+-        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound((previous) => previous === null ? liveRound : null)}>
++        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound(null)}>
+           <span aria-hidden="true" /> Follow live
+         </button>
+       </div>}
+@@ -136,9 +177,9 @@ export const ArenaViewPage = () => {
+         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+         <div className="debate-rounds-stack">
+           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
+-          {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
++          {visibleMessages.map((message) => <article key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
+             <div className="round-box-header"><div className="speaker-identity">
+-              <span className="speaker-name">{message.modelName}</span>
++              <span className="speaker-name">{message.speaker} · {message.modelName}</span>
+               <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
+             </div></div>
+             <p className="round-speech-text">{message.text || 'Waiting for response…'}</p>

@@ -1,0 +1,100 @@
+{
+  "phase": "before",
+  "chrome": "159.0.8154.58",
+  "responses": 0,
+  "results": [
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [],
+            [],
+            [],
+            [
+              "luma-1A",
+              "luma-1B",
+              "luma-2A",
+              "luma-2B",
+              "luma-3A",
+              "luma-3B",
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "FAIL",
+      "message": "FAIL rounds [[],[],[],[\"luma-1A\",\"luma-1B\",\"luma-2A\",\"luma-2B\",\"luma-3A\",\"luma-3B\",\"luma-4A\",\"luma-4B\"]]",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [],
+            [],
+            [],
+            [
+              "luma-1A",
+              "luma-1B",
+              "luma-2A",
+              "luma-2B",
+              "luma-3A",
+              "luma-3B",
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "FAIL",
+      "message": "FAIL rounds [[],[],[],[\"luma-1A\",\"luma-1B\",\"luma-2A\",\"luma-2B\",\"luma-3A\",\"luma-3B\",\"luma-4A\",\"luma-4B\"]]",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [],
+            [],
+            [],
+            [
+              "luma-1A",
+              "luma-1B",
+              "luma-2A",
+              "luma-2B",
+              "luma-3A",
+              "luma-3B",
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "FAIL",
+      "message": "FAIL rounds [[],[],[],[\"luma-1A\",\"luma-1B\",\"luma-2A\",\"luma-2B\",\"luma-3A\",\"luma-3B\",\"luma-4A\",\"luma-4B\"]]",
+      "creations": 0,
+      "saves": 0
+    }
+  ]
+}

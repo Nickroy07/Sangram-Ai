@@ -1,4 +1,5 @@
-// Load before the app. Only fictional data, with network access blocked by CSP.
+import {fixture, dispatch} from './replay-fixture.js'
+// Load before the app. Only fictional data, with CSP permitting only loopback requests.
 ;(() => {
   const mode = location.search.slice(1) || 'burst'
   const report = document.querySelector('#report')
@@ -6,6 +7,11 @@
   let creations = 0, copied, stored = mode === 'stored'
   const {events,completed} = fixture()
   const answer = completed.finalAnswer
+  const evidence = {mode, reviews:[], gets, unknown}
+  function finish(status, message) {
+    note(message)
+    report.dataset.result = JSON.stringify({...evidence,status,message,creations,saves:saves.length})
+  }
   const note = s => { report.textContent = 'Simulated data · '+mode+' · '+s+' · POST /api/battles = '+creations }
   const check = (ok,why) => { if (!ok) throw Error(why) }
   const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms))
@@ -50,12 +56,22 @@
     unknown.push(method+' '+p)
     return Response.json({message:'Unexpected request'},400)
   }
-  window.EventSource = class {
+  const NativeSource = window.EventSource
+  if (mode === 'native') {
+    window.EventSource = class extends NativeSource {
+      constructor(url, options) {
+        super(url,options)
+        streams.push(this)
+      }
+    }
+  } else window.EventSource = class {
     constructor(url) {
       this.listeners={}
       this.closed=false
       this.url=url
       streams.push(this)
+      // Deliver every frame in one turn, before React flushes the initial state.
+      if (mode==='burst') queueMicrotask(()=>this.send(events))
     }
     addEventListener(name,fn) { this.listeners[name]=fn }
     close() { this.closed=true }
@@ -88,6 +104,7 @@
       })
       rows.push(ids)
     }
+    evidence.reviews.push({id, rows})
     console.log(mode,id,JSON.stringify(rows))
     note(JSON.stringify(rows))
     check(!errors.length && rows.every(row=>row.length===2),'rounds '+JSON.stringify(rows))
@@ -96,9 +113,21 @@
   async function run() {
     note('running')
     if (!stored) {
-      const source=await wait(()=>streams.find(s=>!s.closed),'stream')
+      const source=await wait(()=>streams.at(-1),'stream')
       check(source.url.endsWith('/api/battles/luma/events'),'wrong stream')
-      if (mode==='paced') {
+      if (mode==='native' || mode==='burst') {
+        await wait(()=>$('.verdict-text-box'),'burst completion')
+        check(mode==='native' ? source.readyState===NativeSource.CLOSED : source.closed,'stream not closed')
+      } else if (mode==='duplicate') {
+        source.send([...events.slice(0,5),...events.slice(1)])
+      } else if (mode==='pinned') {
+        source.send(events.slice(0,19))
+        await wait(()=>selected(3),'round three')
+        await select(1)
+        source.send(events.slice(19))
+        await wait(()=>$('.verdict-text-box'),'completed while pinned')
+        check(selected(1) && $('.studio-battle details').open,'lost review on completion')
+      } else if (mode==='paced') {
         for (let i=0;i<events.length;i++) {
           source.send([events[i]])
           await sleep(50)
@@ -167,6 +196,7 @@
   }
   window.addEventListener('load',()=>run().then(()=>{
     check(creations===0 && !unknown.length,'unexpected requests '+unknown.join())
-    note('PASS')
-  }).catch(e=>note('FAIL '+e.message)))
+    check($('.aw-demo')?.textContent.includes('Simulated'),'missing simulation label')
+    finish('PASS','PASS')
+  }).catch(e=>finish('FAIL','FAIL '+e.message)))
 })()

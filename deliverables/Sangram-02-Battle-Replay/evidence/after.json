@@ -1,0 +1,588 @@
+{
+  "phase": "after",
+  "chrome": "159.0.8154.58",
+  "responses": 1,
+  "results": [
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        },
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma",
+        "lake",
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        },
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma",
+        "lake",
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "burst",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        },
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma",
+        "lake",
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "native",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "paced",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "pinned",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "duplicate",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "disconnect",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma",
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "navigation",
+      "reviews": [
+        {
+          "id": "lake",
+          "rows": [
+            [
+              "lake-1A",
+              "lake-1B"
+            ],
+            [
+              "lake-2A",
+              "lake-2B"
+            ],
+            [
+              "lake-3A",
+              "lake-3B"
+            ],
+            [
+              "lake-4A",
+              "lake-4B"
+            ]
+          ]
+        },
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma",
+        "lake",
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "failure",
+      "reviews": [],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "stored",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 1
+    },
+    {
+      "mode": "round=1",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "round=2",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "round=3",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 0
+    },
+    {
+      "mode": "round=4",
+      "reviews": [
+        {
+          "id": "luma",
+          "rows": [
+            [
+              "luma-1A",
+              "luma-1B"
+            ],
+            [
+              "luma-2A",
+              "luma-2B"
+            ],
+            [
+              "luma-3A",
+              "luma-3B"
+            ],
+            [
+              "luma-4A",
+              "luma-4B"
+            ]
+          ]
+        }
+      ],
+      "gets": [
+        "luma"
+      ],
+      "unknown": [],
+      "status": "PASS",
+      "message": "PASS",
+      "creations": 0,
+      "saves": 0
+    }
+  ]
+}

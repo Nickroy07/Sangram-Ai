@@ -1,5 +1,5 @@
 // Fictional replay. Each message has two chunks and a distinct ID.
-function fixture(id='luma') {
+export function fixture(id='luma') {
   const fighters = ['ember','nemotron'].map((modelId,i)=>({ modelId, speaker:'AB'[i],
     name:['Muse Ember 1.1','Nemotron 3 Ultra'][i], provider:'OpenRouter', modelLabel:modelId }))
   const initial={id,question:'Should Luma open a library? ('+id+')',status:'running',fighters,
@@ -29,9 +29,11 @@ function fixture(id='luma') {
   events.push(['battle.synthesis.start',{status:'synthesizing'}],['battle.final',final],['battle.done',{battleId:id}])
   return {events,initial,completed:{...initial,messages,...final,status:'completed'}}
 }
-function dispatch(source,events) {
-  const response=events.map(([name,data])=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n').join('')
-  for (const block of response.trim().split('\n\n')) {
+export function wire(events) {
+  return events.map(([name,data])=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n').join('')
+}
+export function dispatch(source,events) {
+  for (const block of wire(events).trim().split('\n\n')) {
     const [type,data]=block.split('\n')
     source.listeners[type.slice(7)]({data:data.slice(6)})
   }

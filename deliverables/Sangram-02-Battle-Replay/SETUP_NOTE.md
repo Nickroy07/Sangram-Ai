@@ -1,80 +1,86 @@
-# Task 02 · Battle replay
+# Sangram AI · Task 02 · Battle replay
 
-**Review build. Browser evidence and the private QA baseline check are pending.** The patch targets Nickroy07/Sangram-Ai at b181ec463800605ab4a333358f86e2404b9ed0d8 with the prior Google/OTP and Task 01 changes. Neither earlier handoff changes ArenaViewPage.jsx. The private QA snapshot and its demo adapter were unavailable. Preserve local edits and the existing simulation banner when integrating.
+**One incremental patch** · 02-battle-replay.patch · [Chrome and Git check run](https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51897909118)
 
-## Changes
+The old view read a mutable round inside queued React updates. A single burst could therefore assign every reply to round 4. The fix snapshots the stage and round when a message starts and handles later chunks and completion by message ID. It ignores repeated starts, closed messages and callbacks from obsolete streams.
 
-The stream sends the round and stage key on battle.stage. The following message start supplies the speaker, model ID and stage label. The page now captures both stage values before enqueueing each React update. Chunks and completion metadata still match by message ID. Selecting a round pins it through completion. Follow live clears the selection. Closing a stream invalidates later callbacks, including done after an error. Changing IDs remounts the view. Reload this battle repeats the existing GET without invoking creation.
+A selected round stays open through completion. Follow live resumes tracking. Reload this battle uses the existing ID. A route change resets the view. A trailing done event cannot clear a failure.
 
-The single patch changes the result page and adds four test files in frontend/.smoke. No API, gateway, composer, database or provider configuration changes. No missing required field identified in the source contract. No live provider calls.
+## Evidence
 
-## Apply and reproduce in a private copy
-
-Use PowerShell 7 at the repository root. Extract the ZIP beside the checkout. Use a clean copy of the QA baseline. Stop on conflicts. The source folder on GitHub is for review only. Apply the patch once.
-
-```powershell
-$patch = "../Sangram-02-Battle-Replay/02-battle-replay.patch"
-git apply --check $patch
-if ($LASTEXITCODE -ne 0) { throw "Review local differences first" }
-git apply --include="frontend/.smoke/*" $patch
-node frontend/.smoke/replay.test.mjs
-```
-
-Expect three failing bursts before applying the page change. To capture the original browser behavior, run the browser commands below now with burst mode, then stop the server with Ctrl+C. Apply the remaining hunk and rerun both checks.
-
-```powershell
-git apply --include="frontend/src/pages/app/ArenaViewPage.jsx" $patch
-node frontend/.smoke/replay.test.mjs
-```
-
-## Browser handoff for QA 05
-
-Use existing Windows x64 dependencies only. From the repository root, run the following after each page change. This builds a temporary bundle without a production backend. The fixture replaces fetch, EventSource and clipboard before the app loads. A content security policy blocks real connections. Use a fresh browser profile.
-
-```powershell
-$qa = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("replay-" + [guid]::NewGuid()))).FullName
-Push-Location frontend
-& .\node_modules\@esbuild\win32-x64\esbuild.exe src/main.jsx --bundle --minify "--outfile=$qa/app.js" --define:import.meta.env='{"VITE_LOCAL_DEMO":"true","VITE_GOOGLE_CLIENT_ID":"mock-id"}'
-if ($LASTEXITCODE -ne 0) { throw "Bundle failed" }
-Copy-Item .smoke/replay*.js,.smoke/replay.html,public/sangram-logo.png -Destination $qa
-Pop-Location
-python -m http.server 4194 --bind 127.0.0.1 --directory $qa
-```
-
-Open each URL directly. The fixture replaces the address with the battle route. Reopen the original fixture URL to repeat. Read the bottom status line and browser console. The burst delivers all event frames together through a mock EventSource. Native network framing is outside this fixture.
-
-| URL suffix after http://127.0.0.1:4194/replay.html | Expected browser result |
+| Check | Observed |
 | --- | --- |
-| ?burst | Open three times. Eight unique responses, A then B each round, identical after a fresh GET |
-| ?paced | Two chunks per reply. Pin round 1 in round 3, then follow round 4 |
-| ?disconnect | Drop in round 2, reload the same ID once and ignore late callbacks |
-| ?navigation | Switch to lake, reject stale events, return through History |
-| ?failure | Failure remains visible after trailing done |
-| ?stored | No fabricated score. Mock copy and save match the final answer |
-| ?round=1 through ?round=4 | Open each separately at desktop width. Capture four labeled screenshots with the round heading, both replies and simulation notice visible |
+| Before, three Chrome bursts | Failed as expected every time. Counts were 0, 0, 0, 8. |
+| After, three Chrome bursts | Passed every time. Counts were 2, 2, 2, 2 with A then B. |
+| Native EventSource | Passed with one response from the loopback server. |
+| Navigation and recovery | Passed paced chunks, pinning, Follow live, completion while pinned, repeated message, round 2 disconnect, same-ID reload, stale events and History. |
+| Completed GET and actions | Passed stored comparison, copy, save, null score and error followed by done. |
+| Requests | Zero battle creations across all 18 cases. All data and save actions were simulated. |
+| Build and rollback | Vite production build, Git whitespace check, fresh apply check, byte comparison and reverse check passed. |
 
-## Test record
+[Per-round message IDs](REPLAY_RESULTS.txt) · [Before](evidence/before.json) · [After](evidence/after.json)
 
-See REPLAY_RESULTS.txt for the observed message IDs. The JavaScript handler harness runs the page effect and stream adapter with deferred state updates. It does not render React. The source reader was supplied in memory for this run. The packaged Node entry point reads those same files from disk.
-
-| Check | Status |
+| Round | Chrome screenshot |
 | --- | --- |
-| Original deferred bursts | Reproduced 3/3 with 0, 0, 0, 8 |
-| Patched deferred bursts | Passed 3/3 with 2, 2, 2, 2 |
-| Two chunks, stored message fields, disconnect, stale callbacks, failure then done | Passed in handler harness |
-| Battle creation calls | 0 in harness. Browser count pending |
-| Patch context, hunk lengths, forward transformation and exact reverse | Passed in memory against pinned page |
-| Native git apply --check on private QA copy | Pending. Windows execution unavailable |
-| Browser rendering, History, Follow live, copy, save and four screenshots | Pending. Browser test script syntax checked only |
+| 1 | [Opening](screenshots/round-1.jpg) |
+| 2 | [Counterarguments](screenshots/round-2.jpg) |
+| 3 | [Rebuttals](screenshots/round-3.jpg) |
+| 4 | [Final positions](screenshots/round-4.jpg) |
+
+## Baseline and scope
+
+Tested on a disposable Ubuntu runner with `Nickroy07/Sangram-Ai` at `b181ec463800605ab4a333358f86e2404b9ed0d8`, then the verified Google/OTP handoff and Task 01 patch in that order. The separate private QA edits and demo adapter were unavailable. Run the check below on that copy before integrating. Stop on conflicts and preserve any local edits.
+
+Only `frontend/src/pages/app/ArenaViewPage.jsx` and four focused files under `frontend/.smoke/` change. The browser fixture and runner are in the patch. No change to the backend, API, stream contract, composer, database or credentials. No missing required field was observed in the reviewed event contract.
+
+## Apply once
+
+Extract the ZIP beside the repository. From the repository root in a private working copy with the prerequisites already applied, run the following. If the check fails, do not apply.
+
+```sh
+git apply --check ../Sangram-02-Battle-Replay/02-battle-replay.patch
+git apply --whitespace=error ../Sangram-02-Battle-Replay/02-battle-replay.patch
+```
+
+## QA 05 · Repeat the Chrome checks
+
+Use Node 24, Chrome and matching ChromeDriver on PATH, plus the project's locked frontend dependencies. The isolated verification used `npm ci --ignore-scripts --no-fund --no-audit` in frontend. Use existing dependencies on the private copy. ChromeDriver uses port 9515 by default. Set CHROMEDRIVER_PORT to change it.
+
+After applying the full patch, from the repository root run
+
+```sh
+cd frontend
+node .smoke/replay.test.mjs
+npm run build
+cd ..
+```
+
+The runner builds a temporary test bundle in memory, launches a loopback server and closes the browser session after testing. Results and screenshots go to frontend/replay-evidence unless REPLAY_OUT is set. The fixture is .smoke/replay-fixture.js. No real account, API key or backend is needed.
+
+### Reproduce both sides in a second fresh baseline copy
+
+Use these steps instead of the full apply above. The first test should print REPRODUCED and exit 1. Continue only if the three failures are the expected 0, 0, 0, 8 pattern.
+
+```sh
+git apply --check ../Sangram-02-Battle-Replay/02-battle-replay.patch
+git apply --include="frontend/.smoke/*" ../Sangram-02-Battle-Replay/02-battle-replay.patch
+cd frontend
+node .smoke/replay.test.mjs --before
+cd ..
+git apply --include="frontend/src/pages/app/ArenaViewPage.jsx" ../Sangram-02-Battle-Replay/02-battle-replay.patch
+cd frontend
+node .smoke/replay.test.mjs
+cd ..
+```
 
 ## Rollback
 
-After both steps have been applied, stop the test server and run from the repository root.
+After the full patch is present, check first. If intervening changes conflict, review them before reversing.
 
-```powershell
-$patch = "../Sangram-02-Battle-Replay/02-battle-replay.patch"
-git apply -R --check $patch
-if ($LASTEXITCODE -ne 0) { throw "Review intervening edits" }
-git apply -R $patch
+```sh
+git apply -R --check ../Sangram-02-Battle-Replay/02-battle-replay.patch
+git apply -R ../Sangram-02-Battle-Replay/02-battle-replay.patch
 git status --short
 ```
+
+Generated screenshots, test logs and build output are separate from the patch.
