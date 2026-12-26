@@ -3,12 +3,24 @@ import { authApi } from '../services/api'
 
 const AuthContext = createContext(null)
 
+const DEFAULT_AUTH_CONFIG = {
+  google_enabled: false,
+  sms_enabled: false,
+  otp_expire_minutes: 5,
+  otp_resend_cooldown_seconds: 60
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [authConfig, setAuthConfig] = useState(DEFAULT_AUTH_CONFIG)
 
   useEffect(() => {
     let active = true
+    authApi.config()
+      .then((cfg) => { if (active && cfg) setAuthConfig({ ...DEFAULT_AUTH_CONFIG, ...cfg }) })
+      .catch(() => { /* fail closed to defaults */ })
+
     authApi.me().then((profile) => { if (active) setUser(profile) })
       .catch(() => { if (active) setUser(null) })
       .finally(() => { if (active) setLoading(false) })
@@ -35,6 +47,22 @@ export const AuthProvider = ({ children }) => {
     } finally { setLoading(false) }
   }
 
+  const loginWithMobile = async (countryCode, number, code) => {
+    setLoading(true)
+    try {
+      await authApi.mobileLoginVerify(countryCode, number, code)
+      const profile = await authApi.me()
+      setUser(profile)
+      return profile
+    } finally { setLoading(false) }
+  }
+
+  const refreshProfile = async () => {
+    const profile = await authApi.me()
+    setUser(profile)
+    return profile
+  }
+
   const signup = async (data) => {
     setLoading(true)
     try {
@@ -48,7 +76,25 @@ export const AuthProvider = ({ children }) => {
     try { await authApi.logout() } finally { setUser(null) }
   }
 
-  return <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, loginWithGoogle, signup, logout, loading, setUser }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        authConfig,
+        login,
+        loginWithGoogle,
+        loginWithMobile,
+        refreshProfile,
+        signup,
+        logout,
+        loading,
+        setUser
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export const useAuth = () => {

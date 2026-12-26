@@ -4,8 +4,9 @@ Configures lifespan, CORS, middleware, central exception handlers,
 and OpenAPI schema generation.
 """
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import AsyncGenerator
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -23,6 +24,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.db.session import close_db_engine
+from app.services.battle_service import recovery_loop
 
 logger = logging.getLogger("sangram_ai.app")
 
@@ -40,11 +42,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Note: External AI model providers, payment gateways, and email services
     # are NEVER contacted at startup to allow zero-dependency booting.
 
-    yield
-
-    logger.info("Initiating graceful backend shutdown...")
-    await close_db_engine()
-    logger.info("Shutdown complete.")
+    recovery = None
+    if settings.DATABASE_URL.startswith("postgresql+asyncpg://"):
+        recovery = asyncio.create_task(recovery_loop(), name="battle-recovery")
+    try:
+        yield
+    finally:
+        logger.info("Initiating graceful backend shutdown...")
+        if recovery is not None:
+            recovery.cancel()
+            with suppress(asyncio.CancelledError):
+                await recovery
+        await close_db_engine()
+        logger.info("Shutdown complete.")
 
 
 def create_app() -> FastAPI:

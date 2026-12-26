@@ -6,6 +6,7 @@ coverage
 
 frontend/node_modules
 frontend/dist
+frontend/.vite-local-demo-cache
 frontend/.env
 
 # AI tool artifacts

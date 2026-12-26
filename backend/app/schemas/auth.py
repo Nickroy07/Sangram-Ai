@@ -70,6 +70,9 @@ class UserProfileResponse(BaseSchema):
     avatar: Optional[str] = Field(None, description="Avatar image URL")
     occupation: Optional[str] = Field(None, description="Role chosen during onboarding")
     email_verified: bool = Field(False, description="Whether the email has been confirmed")
+    google_linked: bool = Field(False, description="Whether a Google identity is linked")
+    phone_verified: bool = Field(False, description="Whether a mobile number has been verified")
+    phone_masked: Optional[str] = Field(None, description="Masked E.164 mobile number if linked")
     onboarding_completed: bool = Field(False, description="Whether onboarding has been finished")
     preferences: UserPreferences = Field(default_factory=UserPreferences)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -142,4 +145,61 @@ class ConfirmEmailChangeRequest(BaseSchema):
 class GoogleLoginRequest(BaseSchema):
     """Google Sign-In credential issued by Google Identity Services."""
 
-    credential: str = Field(..., min_length=10, description="Google ID Token (JWT)")
+    credential: str = Field(..., min_length=10, max_length=8192, description="Google ID Token (JWT)")
+
+
+class GoogleLinkRequest(BaseSchema):
+    """Link a Google account to the currently authenticated account."""
+
+    credential: str = Field(..., min_length=10, max_length=8192, description="Google ID Token (JWT)")
+    password: str = Field(..., min_length=1, max_length=128, description="Current Sangram password for ownership proof")
+
+
+class AuthConfigResponse(BaseSchema):
+    """Public authentication capability flags (no secrets)."""
+
+    google_enabled: bool = Field(False)
+    sms_enabled: bool = Field(False)
+    otp_expire_minutes: int = Field(5)
+    otp_resend_cooldown_seconds: int = Field(60)
+
+
+class MobileSendRequest(BaseSchema):
+    """Request an SMS OTP for mobile login."""
+
+    country_code: str = Field(..., min_length=1, max_length=5)
+    number: str = Field(..., min_length=4, max_length=20)
+
+
+class MobileVerifyRequest(BaseSchema):
+    """Verify an SMS OTP to sign in with mobile."""
+
+    country_code: str = Field(..., min_length=1, max_length=5)
+    number: str = Field(..., min_length=4, max_length=20)
+    code: str = Field(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class MobileLinkSendRequest(BaseSchema):
+    """Request an SMS OTP to link a mobile number after confirming account ownership."""
+
+    country_code: str = Field(..., min_length=1, max_length=5)
+    number: str = Field(..., min_length=4, max_length=20)
+    password: Optional[str] = Field(None, min_length=1, max_length=128)
+    google_credential: Optional[str] = Field(None, min_length=10, max_length=8192)
+
+
+class MobileLinkVerifyRequest(BaseSchema):
+    """Verify an SMS OTP to finalize linking a mobile number."""
+
+    country_code: str = Field(..., min_length=1, max_length=5)
+    number: str = Field(..., min_length=4, max_length=20)
+    code: str = Field(..., min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class MobileActionResponse(BaseSchema):
+    """Generic response for SMS OTP send/link operations."""
+
+    success: bool = True
+    message: str
+    resend_after_seconds: Optional[int] = None
+    phone_masked: Optional[str] = None

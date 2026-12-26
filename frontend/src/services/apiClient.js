@@ -1,7 +1,13 @@
+import { localDemoRequest } from './localDemoApi'
+
 const DEFAULT_API_BASE_URL = 'http://localhost:8000'
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '')
 const REQUEST_TIMEOUT_MS = 30000
 let refreshInFlight = null
+
+// `local-demo` is deliberately a Vite development mode. A production build
+// cannot activate the local adapter, even if given the same mode name.
+export const isLocalDemo = import.meta.env.DEV && import.meta.env.MODE === 'local-demo'
 
 // Remove credentials left behind by earlier browser builds.
 try { globalThis.localStorage?.removeItem('sangram_token') } catch { /* storage disabled */ }
@@ -18,6 +24,18 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(path, options = {}) {
+  if (isLocalDemo) {
+    try {
+      return await localDemoRequest(path, options)
+    } catch (error) {
+      if (error instanceof ApiError) throw error
+      throw new ApiError(error?.message || 'The local demo request failed.', {
+        status: error?.status || 500,
+        code: error?.code || 'LOCAL_DEMO_ERROR',
+      })
+    }
+  }
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs || REQUEST_TIMEOUT_MS)
   try {
@@ -33,7 +51,7 @@ export async function apiRequest(path, options = {}) {
       }
     }
     let response = await fetch(url, requestOptions)
-    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|logout|refresh)(?:\?|$)/.test(path)
+    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|google|mobile\/login\/(?:send|verify)|logout|refresh)(?:\?|$)/.test(path)
     if (response.status === 401 && !isSessionEndpoint) {
       refreshInFlight ||= fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST', credentials: 'include', signal: controller.signal,

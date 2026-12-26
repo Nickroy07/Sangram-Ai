@@ -4,7 +4,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.core.config import Settings
-from app.core.errors import AppErrorCode, AppException, ValidationError
+from app.core.errors import AppErrorCode, AppException, ForbiddenError
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -33,29 +33,25 @@ def test_gemini_model_configuration_override():
     assert settings.GEMINI_MODEL == "gemini-3.8-flash"
 
 
-def test_provider_for_gemini_success():
+def test_direct_gemini_held_with_key():
     gateway = ModelGatewayService()
     gateway.settings.GOOGLE_API_KEY = "test-api-key"
     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
 
-    provider, model, key = gateway.provider_for("gemini")
-    assert provider == "google"
-    assert model == "gemini-3.5-flash"
-    assert key == "test-api-key"
+    with pytest.raises(ForbiddenError):
+        gateway.provider_for("gemini")
 
 
-def test_provider_for_gemini_missing_key():
+def test_direct_gemini_held_without_key():
     gateway = ModelGatewayService()
     gateway.settings.GOOGLE_API_KEY = ""
 
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ForbiddenError):
         gateway.provider_for("gemini")
-    assert "Google is not configured" in str(exc_info.value.message)
-    assert exc_info.value.details["configuration"] == "GOOGLE_API_KEY"
 
 
 @pytest.mark.asyncio
-async def test_get_active_models_includes_gemini():
+async def test_gemini_metadata_is_unavailable():
     gateway = ModelGatewayService()
     gateway.settings.GOOGLE_API_KEY = "test-google-key"
     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
@@ -63,12 +59,11 @@ async def test_get_active_models_includes_gemini():
     models = await gateway.get_active_models()
     gemini_profile = next((m for m in models if m.id == "gemini"), None)
     assert gemini_profile is not None
-    assert gemini_profile.is_available is True
-    assert gemini_profile.apiModel == "gemini-3.5-flash"
+    assert gemini_profile.is_available is False
 
 
 @pytest.mark.asyncio
-async def test_gemini_sdk_completion_success():
+async def test_gemini_sdk_completion_success(monkeypatch):
     gateway = ModelGatewayService()
     gateway.settings.GOOGLE_API_KEY = "test-key"
     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
@@ -79,13 +74,17 @@ async def test_gemini_sdk_completion_success():
     mock_client = MagicMock()
     mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
 
+    # Exercise the isolated SDK adapter, never direct model selection.
+    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
+    monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
+    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
     with patch("google.genai.Client", return_value=mock_client):
-        result = await gateway.complete("gemini", "System role", "What is AI arena?")
+        result = await gateway._complete_gemini(gateway.settings.GEMINI_MODEL, "fixture-only", "System role", "What is AI arena?")
         assert result == "This is a genuine response from Gemini."
 
 
 @pytest.mark.asyncio
-async def test_gemini_empty_response_handling():
+async def test_gemini_empty_response_handling(monkeypatch):
     gateway = ModelGatewayService()
     gateway.settings.GOOGLE_API_KEY = "test-key"
 
@@ -95,14 +94,18 @@ async def test_gemini_empty_response_handling():
     mock_client = MagicMock()
     mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
 
+    # Exercise the isolated SDK adapter, never direct model selection.
+    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
+    monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
+    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
     with patch("google.genai.Client", return_value=mock_client):
         with pytest.raises(AppException) as exc_info:
-            await gateway.complete("gemini", "System role", "Prompt")
+            await gateway._complete_gemini(gateway.settings.GEMINI_MODEL, "fixture-only", "System role", "Prompt")
         assert exc_info.value.code == AppErrorCode.EMPTY_RESPONSE
 
 
 @pytest.mark.asyncio
-async def test_multi_model_availability_openai_and_gemini():
+async def test_direct_models_unavailable_even_with_keys():
     gateway = ModelGatewayService()
     gateway.settings.OPENAI_API_KEY = "test-openai-key"
     gateway.settings.GOOGLE_API_KEY = "test-google-key"
@@ -110,5 +113,5 @@ async def test_multi_model_availability_openai_and_gemini():
     models = await gateway.get_active_models()
     model_dict = {m.id: m for m in models}
 
-    assert model_dict["chatgpt"].is_available is True
-    assert model_dict["gemini"].is_available is True
+    assert model_dict["chatgpt"].is_available is False
+    assert model_dict["gemini"].is_available is False

@@ -1,24 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../services/api';
-import { models as modelStyles } from '../../data/models';
 import { Button } from '../../components/common/Button';
 
 export const ModelsPage = () => {
   const [models, setModels] = useState([]);
   const [loadError, setLoadError] = useState('');
-  useEffect(() => { catalogApi.models().then(setModels).catch((error) => setLoadError(error.message)); }, []);
-  const [selectedModels, setSelectedModels] = useState(['chatgpt', 'claude']);
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [selectedModels, setSelectedModels] = useState([]);
+  useEffect(() => {
+    catalogApi.models().then(list => {
+      setModels(list);
+      setSelectedModels(list.filter(m => m.is_available).slice(0, 2).map(m => m.id));
+    }).catch((error) => setLoadError(error.message));
+  }, []);
+  const available = models.filter(m => m.is_available);
+  const ready = selectedModels.length === 2 && selectedModels.every(id => available.some(m => m.id === id));
+  const freeBeta = models.some(m => m.provider === 'OpenRouter' && m.apiModel?.endsWith(':free'));
 
   const toggleSelect = (id) => {
-    if (selectedModels.includes(id)) {
-      if (selectedModels.length > 2) {
-        setSelectedModels(selectedModels.filter(m => m !== id));
-      }
-    } else {
-      setSelectedModels([...selectedModels, id]);
-    }
+    if (!available.some(m => m.id === id)) return;
+    setSelectedModels(current => current.includes(id)
+      ? current.filter(m => m !== id)
+      : [...current.slice(-1), id]);
   };
 
   const modelSpecs = {
@@ -59,7 +62,7 @@ export const ModelsPage = () => {
       <div className="page-hero-banner">
         <div className="section-container text-center">
           <span className="section-tag">CATALOG & PROFILES</span>
-          <h1 className="page-hero-title">The Six Combatants of Sangram AI</h1>
+          <h1 className="page-hero-title">{freeBeta ? "Free Beta Combatants" : "Sangram AI Model Catalog"}</h1>
           <p className="page-hero-sub">
             Compare the models enabled for Sangram AI battles. Availability depends on the provider integrations configured for the service.
           </p>
@@ -75,14 +78,16 @@ export const ModelsPage = () => {
               {selectedModels.map(id => {
                 const m = models.find(mod => mod.id === id);
                 return m ? m.name : id;
-              }).join(' vs ')}
+              }).join(' vs ') || 'No available matchup'}
             </span>
           </div>
-          <Link to={`/app/arena/new?m1=${selectedModels[0] || 'chatgpt'}&m2=${selectedModels[1] || 'claude'}`}>
-            <Button variant="primary" size="sm" icon="⚔">
-              Enter Arena with this Matchup →
-            </Button>
-          </Link>
+          {ready ? (
+            <Link to={`/app/arena/new?${new URLSearchParams({m1: selectedModels[0], m2: selectedModels[1]})}`}>
+              <Button variant="primary" size="sm" icon="⚔">Enter Arena with this Matchup →</Button>
+            </Link>
+          ) : (
+            <Button variant="primary" size="sm" disabled>Two available models required</Button>
+          )}
         </div>
 
         {/* Models Grid */}
@@ -96,11 +101,11 @@ export const ModelsPage = () => {
               <div
                 key={m.id}
                 className={`model-detail-card ${isSelected ? 'is-selected' : ''}`}
-                style={{ '--accent-color': modelStyles.find((item) => item.id === m.id)?.accent.color || '#5B9DFF' }}
+                style={{ '--accent-color': m.accent?.color || '#5B9DFF' }}
               >
                 <div className="card-top-row">
                   <div className="model-brand-group">
-                    <span className="color-indicator" style={{ backgroundColor: modelStyles.find((item) => item.id === m.id)?.accent.color || '#5B9DFF' }}></span>
+                    <span className="color-indicator" style={{ backgroundColor: m.accent?.color || '#5B9DFF' }}></span>
                     <div>
                       <h3 className="model-title-text">{m.name}</h3>
                       <span className="provider-name">{m.provider} · {m.modelLabel}</span>
@@ -110,31 +115,32 @@ export const ModelsPage = () => {
                     type="button"
                     className={`select-chip-btn ${isSelected ? 'active' : ''}`}
                     onClick={() => toggleSelect(m.id)}
+                    disabled={!m.is_available}
                   >
-                    {isSelected ? '✓ In Matchup' : '+ Add to Matchup'}
+                    {!m.is_available ? "Unavailable" : isSelected ? '✓ In Matchup' : '+ Add to Matchup'}
                   </button>
                 </div>
 
                 <p className="model-core-desc">{m.desc}</p>
 
-                <div className="traits-section">
+                {extra.traits && <div className="traits-section">
                   <span className="traits-heading">Cognitive Traits:</span>
                   <div className="traits-chips-row">
                     {extra.traits?.map((trait, idx) => (
                       <span key={idx} className="trait-tag">{trait}</span>
                     ))}
                   </div>
-                </div>
+                </div>}
 
                 <div className="spec-meta-list">
-                  <div className="meta-item">
+                  {extra.strengths && <div className="meta-item">
                     <span className="meta-key">Arena Strengths:</span>
                     <span className="meta-val">{extra.strengths}</span>
-                  </div>
-                  <div className="meta-item">
+                  </div>}
+                  {extra.style && <div className="meta-item">
                     <span className="meta-key">Debate Style:</span>
                     <span className="meta-val">{extra.style}</span>
-                  </div>
+                  </div>}
                   <div className="meta-item">
                     <span className="meta-key">Availability:</span>
                     <span className="meta-status">{m.is_available ? 'Available' : 'Provider key required'}</span>

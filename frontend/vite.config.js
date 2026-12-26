@@ -2,19 +2,17 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
+  cacheDir: '.vite-local-demo-cache',
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
-    port: 3000,
+    host: '127.0.0.1',
+    port: 5173,
     strictPort: true,
-    cors: true,
-    allowedHosts: true,
-    headers: {
-      'X-Frame-Options': 'ALLOWALL'
-    }
+    cors: false,
   },
   preview: {
-    host: '0.0.0.0',
-    port: 3000
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
   }
 })

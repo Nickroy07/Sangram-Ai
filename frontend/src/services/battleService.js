@@ -23,7 +23,7 @@
  * sequence alone, which is all a live debate timeline genuinely has.
  */
 
-import { defaultArchetypeForModel } from '../data/archetypes'
+import { defaultArchetypeForModel } from '../data/archetypes.js'
 
 export const stages = [
   { id: 1, key: 'opening', label: 'Opening Arguments', round: 1, short: 'Open' },

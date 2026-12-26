@@ -8,7 +8,7 @@ Provides dependencies for:
 
 import logging
 from typing import AsyncGenerator, Optional
-from fastapi import Cookie, Depends, Header
+from fastapi import BackgroundTasks, Cookie, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppException, AuthenticationError, ModuleNotImplementedError
@@ -25,6 +25,7 @@ from app.interfaces.model_gateway import IModelGatewayService
 from app.schemas.auth import CurrentPrincipal
 from app.services.auth_service import AuthService
 from app.services.email import IEmailSender, build_email_sender
+from app.services.sms import ISmsSender, build_sms_sender
 from app.services.user_service import UserService
 from app.services.model_gateway import ModelGatewayService
 from app.services.battle_service import BattleService
@@ -45,12 +46,19 @@ def get_email_sender() -> IEmailSender:
     return build_email_sender()
 
 
+def get_sms_sender() -> ISmsSender:
+    """SMS OTP delivery backend (disabled unless configured; test sender blocked in production)."""
+    return build_sms_sender()
+
+
 def get_auth_service(
+    tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db_session),
     email_sender: IEmailSender = Depends(get_email_sender),
+    sms_sender: ISmsSender = Depends(get_sms_sender),
 ) -> IAuthService:
     """Developer 2: authentication & sessions."""
-    return AuthService(db, email_sender)
+    return AuthService(db, email_sender, sms_sender, tasks.add_task)
 
 
 def get_user_service(db: AsyncSession = Depends(get_db_session)) -> IUserService:

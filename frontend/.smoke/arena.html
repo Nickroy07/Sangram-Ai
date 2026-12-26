@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+<title>Sangram • Simulated Arena</title>
+<link rel="stylesheet" href="/app.css">
+<div id="root"></div>
+<script>
+const scenario = location.search.slice(1)
+const draft = '/app/arena/new?q=Should+Luma+open+a+library+or+a+community+garden%3F&context=Residents+can+fund+one+project.+Both+sites+are+accessible.&m1=nemotron_lightning&m2=gemma&a1=skeptic&a2=logician#draft'
+const routes = { finished:'/onboarding', unavailable:'/onboarding', onboarding:'/onboarding', auth:draft, deep:draft, dashboard:'/app/dashboard', new:'/app/arena/new', arena:'/app/arena' }
+history.replaceState(null,'',routes[scenario] || '/app')
+let signedIn = scenario !== 'auth', verified = signedIn, complete = signedIn && !['onboarding','unavailable'].includes(scenario)
+const models = [
+  { id:'gemma', name:'Gemma 4 26B A4B', apiModel:'google/gemma-4-26b-a4b-it:free' },
+  { id:'nemotron_lightning', name:'Nemotron 3.5 Lightning', apiModel:'nvidia/nemotron-3.5-lightning:free' }
+].map(m => ({...m, provider:'OpenRouter', is_available:true}))
+const lenses = [
+  ['logician','Analytical Logician','Formal & Deductive'],
+  ['visionary','Creative Visionary','Lateral & Expansive'],
+  ['pragmatist','Pragmatic Realist','Ground Truth & Feasibility'],
+  ['skeptic','Inquisitive Skeptic','Falsification & Inquiry']
+].map(([id,name,tag]) => ({id,name,tag}))
+const recent = ['Solar roofs for Nova School','A night train for Amber Bay','A quieter town square','Should Luma fund a makerspace?','Shared bikes on Iris Island']
+let preferences = {default_models:['gemma','nemotron_lightning'], default_archetype:'logician'}
+if (scenario === 'saved') preferences = {default_models:['nemotron_lightning','gemma'],default_archetype:'visionary'}
+const profile = () => ({
+  id:'mock-01', name:'Asha', email:'asha@example.org', email_verified:verified,
+  onboarding_completed:complete, tier:'free', preferences
+})
+const delay = n => new Promise(r => setTimeout(r,n))
+let posts = [], catalogs = 0, saves = 0
+window.fetch = async (url, opts={}) => {
+  const path = new URL(url,location.href).pathname.slice(4)
+  const ok = (body,status=200) => Response.json(body,{status})
+  if (path === '/auth/config') return ok({google_enabled:false,sms_enabled:false})
+  if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
+  if (path === '/auth/refresh') return ok({},401)
+  if (path === '/auth/login') { signedIn=true; return ok({}) }
+  if (path === '/auth/verify-email') { verified=true; return ok({verified}) }
+  if (path === '/users/me/onboarding') {
+    saves++
+    const data = JSON.parse(opts.body)
+    preferences = {default_models:data.models, default_archetype:data.archetype}
+    complete=true
+    return ok(profile())
+  }
+  if (path === '/models') {
+    catalogs++
+    if (scenario === 'unavailable') return ok([])
+    if (scenario === 'loading') await delay(1200)
+    if (catalogs === 1) {
+      if (scenario === 'offline') throw Error('offline')
+      if (scenario === 'empty') return ok([])
+      if (scenario === 'missing') return ok(models.slice(0,1))
+      if (scenario === 'duplicate') return ok([...models,models[0]])
+      if (scenario === 'paid') return ok([models[0],{...models[1],apiModel:'paid'}])
+      if (scenario === 'provider') return ok([{...models[0],provider:'Meta'},models[1]])
+      if (scenario === 'nokey') return ok(models.map(m => ({...m,is_available:false})))
+    }
+    return ok(models)
+  }
+  if (path === '/archetypes') return ok(lenses)
+  if (path === '/saved') return ok({items:[]})
+  if (path === '/battles' && opts.method === 'POST') {
+    posts.push(JSON.parse(opts.body))
+    await delay(200)
+    if (scenario === 'connection') throw Error('offline')
+    if (scenario === 'success') return ok({battleId:'test-result'})
+    return ok({message:'Simulated quota limit'},429)
+  }
+  if (path === '/battles') return ok({items:recent.map((title,i)=>({id:'mock-'+i,title,models:['gemma','nemotron_lightning'],status:'completed'})),total:5})
+  return ok({},404)
+}
+</script>
+<script src="/app.js"></script>
+<script src="/arena-checks.js"></script>
+</html>

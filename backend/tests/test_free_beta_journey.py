@@ -13,6 +13,8 @@ from app.services.model_gateway import FREE_MODELS
 
 async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch):
     monkeypatch.setattr(get_settings(), "FREE_ONLY", True)
+    monkeypatch.setattr(get_settings(), "ENVIRONMENT", "test")
+    monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", True)
     monkeypatch.setattr(get_settings(), "OPENROUTER_API_KEY", "test-only")
     for module in (battle_service, battle_stream_service, free_budget):
         monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)
@@ -36,7 +38,7 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
         assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
         calls.append(body)
         answer = verdict if len(calls) == 9 else f"argument-{len(calls)}"
-        return httpx.Response(200, json={"choices": [{"message": {"content": answer}}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": answer}}], "usage": {"cost": 0}})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", provider)
 
@@ -52,7 +54,7 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
 
     account = {"name": "Beta Tester", "email": "beta@example.org", "password": "test-only-123"}
     assert (await client.post("/api/auth/register", json=account)).status_code == 201
-    payload = {"modelA": "ember", "modelB": "nemotron", "clientBattleId": "first",
+    payload = {"modelA": "gemma", "modelB": "nemotron_lightning", "clientBattleId": "first",
                "question": "Should I take the train or the bus?", "context": "Arrival time matters."}
     assert (await client.post("/api/battles", json=payload)).status_code == 403
     assert not calls

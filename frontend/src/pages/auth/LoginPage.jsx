@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
+import { MobileOtpLogin } from '../../components/common/MobileOtpLogin';
+import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
 export const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -13,9 +15,15 @@ export const LoginPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const intent = workspaceReturnFromState(state);
+  const continueWith = profile => {
+    const next = workspaceStep(profile, intent);
+    navigate(next.to, { replace: true, state: next.state });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,9 +36,9 @@ export const LoginPage = () => {
 
     try {
       setLoading(true);
-      await login({ email, password });
+      const profile = await login({ email, password });
       showToast('Successfully signed in.', 'success');
-      navigate('/app');
+      continueWith(profile);
     } catch (err) {
       setError(err.message || 'Login failed.');
     } finally {
@@ -95,11 +103,20 @@ export const LoginPage = () => {
         <span>OR</span>
       </div>
 
-      <GoogleSignInButton text="Sign In with Google" />
+      <GoogleSignInButton
+        text="Continue with Google"
+        onSuccess={async (credential) => {
+          const profile = await loginWithGoogle(credential);
+          showToast('Signed in with Google.', 'success');
+          continueWith(profile);
+        }}
+      />
+
+      <MobileOtpLogin onAuthenticated={continueWith} />
 
       <div className="auth-box-footer">
         <span>Need an account? </span>
-        <Link to="/auth/signup" className="auth-action-link">
+        <Link to="/auth/signup" state={{ workspaceReturn: intent }} className="auth-action-link">
           Create one now
         </Link>
       </div>

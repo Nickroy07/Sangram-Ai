@@ -1,10 +1,17 @@
-import { apiBaseUrl, apiRequest } from './apiClient'
+import { apiBaseUrl, apiRequest, isLocalDemo } from './apiClient'
+import { subscribeLocalDemoBattle } from './localDemoApi'
 
 const json = (method, body) => ({ method, body: JSON.stringify(body) })
 
 export const authApi = {
+  config: () => apiRequest('/api/auth/config'),
   login: (data) => apiRequest('/api/auth/login', json('POST', data)),
   googleLogin: (credential) => apiRequest('/api/auth/google', json('POST', { credential })),
+  googleLink: (credential, password) => apiRequest('/api/auth/google/link', json('POST', { credential, password })),
+  mobileLoginSend: (country_code, number) => apiRequest('/api/auth/mobile/login/send', json('POST', { country_code, number })),
+  mobileLoginVerify: (country_code, number, code) => apiRequest('/api/auth/mobile/login/verify', json('POST', { country_code, number, code })),
+  mobileLinkSend: (payload) => apiRequest('/api/auth/mobile/link/send', json('POST', payload)),
+  mobileLinkVerify: (country_code, number, code) => apiRequest('/api/auth/mobile/link/verify', json('POST', { country_code, number, code })),
   register: (data) => apiRequest('/api/auth/register', json('POST', data)),
   me: () => apiRequest('/api/users/me/profile'),
   logout: () => apiRequest('/api/auth/logout', json('POST', {})),
@@ -54,6 +61,7 @@ export const billingApi = {
 }
 
 export function subscribeBattle(battleId, onEvent, onError) {
+  if (isLocalDemo) return subscribeLocalDemoBattle(battleId, onEvent, onError)
   const source = new EventSource(`${apiBaseUrl}/api/battles/${encodeURIComponent(battleId)}/events`, { withCredentials: true })
   const eventTypes = ['battle.stage', 'battle.message.start', 'battle.message.chunk', 'battle.message.done', 'battle.round.summary', 'battle.synthesis.start', 'battle.final', 'battle.error', 'battle.done']
   eventTypes.forEach((type) => source.addEventListener(type, (event) => {

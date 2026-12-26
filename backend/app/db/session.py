@@ -31,6 +31,7 @@ def get_engine() -> AsyncEngine:
         settings = get_settings()
         kwargs = {
             "echo": settings.DEBUG,
+            "hide_parameters": True,  # Never include phone numbers or auth values in SQL logs.
             "pool_pre_ping": True,
         }
         is_sqlite = "sqlite" in settings.DATABASE_URL

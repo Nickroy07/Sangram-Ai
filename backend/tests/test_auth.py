@@ -36,7 +36,7 @@ async def test_protected_route_with_dummy_token_fails_closed(async_client: Async
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("free_only,expected", [
-    (True, {"ember", "nemotron"}),
+    (True, {"gemma", "nemotron_lightning"}),
     (False, {"chatgpt", "gemini", "claude", "llama", "mistral", "grok"}),
 ])
 async def test_public_models_catalog_accessible_without_credentials(

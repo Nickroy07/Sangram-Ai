@@ -1,197 +1,131 @@
-import React, { useEffect, useState } from 'react';
-import { NavLink, Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { StudioIcon } from '../components/ArenaStudio';
-import { Logo } from '../components/common/Logo';
+import React, { useEffect, useRef, useState } from 'react'
+import { NavLink, Link, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { StudioIcon } from '../components/ArenaStudio'
+import { Logo } from '../components/common/Logo'
+import { battlesApi } from '../services/api'
+import { workspaceReturnFromLocation, workspaceStep } from '../utils/workspaceReturn'
+import { LocalDemoNotice } from '../components/LocalDemoNotice'
 
-export const DashboardLayout = () => {
-  const { user, logout, loading } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const location = useLocation();
-  const navigate = useNavigate();
+const navigation = [
+  ['arena', 'Arena', 'arena'], ['history', 'History', 'history'], ['saved', 'Saved answers', 'saved'],
+  ['dashboard', 'Dashboard', 'dashboard'], ['war-room', 'War Room', 'war'],
+  ['models', 'Models', 'models'], ['usage', 'Usage', 'usage'], ['billing', 'Billing', 'billing'],
+]
 
+function Recent({ close }) {
+  const [items, setItems] = useState(null)
+  const { pathname } = useLocation()
   useEffect(() => {
-    if (!sidebarOpen) return undefined;
-    document.getElementById('dashboard-close-menu')?.focus();
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') {
-        setSidebarOpen(false);
-        document.getElementById('dashboard-menu-toggle')?.focus();
-      }
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [sidebarOpen]);
+    let active = true
+    battlesApi.history(1, 5).then(data => {
+      if (active) setItems((data.items || []).filter(b => b.id).slice(0, 5))
+    }).catch(() => { if (active) setItems([]) })
+    return () => { active = false }
+  }, [pathname])
+  return <section className="aw-recent" aria-label="Recent battles">
+    <h2>Recent battles</h2>
+    {!items ? <p>Loading…</p> : !items.length ? <Link to="/app/history" onClick={close}>View history</Link> :
+      items.map(b => <Link key={b.id} onClick={close} title={b.title}
+        to={'/app/arena/' + encodeURIComponent(b.id)}>{b.title || 'Untitled battle'}</Link>)}
+  </section>
+}
 
-  const handleLogout = async () => {
-    try { await logout(); } finally { navigate('/auth/login'); }
-  };
+export function DashboardLayout() {
+  const {user, logout, loading} = useAuth()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const closeButton = useRef(null)
+  const restoreFocus = useRef(false)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const active = location.pathname.split('/')[2] || 'arena'
+  const title = navigation.find(([path]) => path === active)?.[1] || 'Settings'
 
-  if (loading) return <div className="arena-loading-screen py-16 text-center"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Loading your workspace…</p></div>;
-  if (!user) return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
-
-  const getBreadcrumb = () => {
-    const parts = location.pathname.split('/').filter(Boolean);
-    if (parts.length <= 1) return 'Workspace / Dashboard';
-    const sub = parts[1];
-    switch (sub) {
-      case 'arena':
-        return 'Workspace / Arena';
-      case 'war-room':
-        return 'Workspace / War Room';
-      case 'history':
-        return 'Workspace / Battle History';
-      case 'saved':
-        return 'Workspace / Saved Answers';
-      case 'models':
-        return 'Workspace / Models';
-      case 'usage':
-        return 'Account / Usage';
-      case 'billing':
-        return 'Account / Billing & Plans';
-      case 'settings':
-        return 'Account / Settings';
-      default:
-        return 'Workspace / Dashboard';
+  function close() {
+    setOpen(false)
+  }
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const reset = e => { if (e.matches) setOpen(false) }
+    desktop.addEventListener('change', reset)
+    return () => desktop.removeEventListener('change', reset)
+  }, [])
+  useEffect(() => {
+    setOpen(false)
+  }, [location.key])
+  useEffect(() => {
+    if (!open) {
+      if (restoreFocus.current) trigger.current?.focus()
+      restoreFocus.current = false
+      return
     }
-  };
+    restoreFocus.current = true
+    // Wait for the menu to become visible and the page to become inert.
+    const frame = requestAnimationFrame(() => {
+      closeButton.current?.focus({ preventScroll: true })
+    })
+    const escape = e => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', escape)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [open])
 
-  const navItems = [
-    { label: 'AI Arena', path: '/app/arena', icon: 'arena' },
-    { label: 'War Room', path: '/app/war-room', icon: 'war' },
-    { label: 'Dashboard', path: '/app', icon: 'dashboard', end: true },
-    { label: 'History', path: '/app/history', icon: 'history' },
-    { label: 'Saved Answers', path: '/app/saved', icon: 'saved' },
-    { label: 'Models', path: '/app/models', icon: 'models' },
-    { label: 'Usage', path: '/app/usage', icon: 'usage' },
-    { label: 'Billing', path: '/app/billing', icon: 'billing' },
-    { label: 'Settings', path: '/app/settings/profile', icon: 'settings' }
-  ];
+  if (loading) return <div role="status" className="aw-wait">Loading your workspace…</div>
+  if (!user || user.email_verified !== true || user.onboarding_completed !== true) {
+    const next = workspaceStep(user, workspaceReturnFromLocation(location))
+    return <Navigate to={next.to} replace state={next.state}/>
+  }
 
-  return (
-    <div className="dashboard-shell">
-      {/* Mobile Backdrop */}
-      {sidebarOpen && (
-        <div
-          className="dashboard-mobile-backdrop"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Modern Compact Sidebar */}
-      <aside id="workspace-nav" className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-inner">
-          {/* Header Brand */}
-          <div className="sidebar-brand">
-            <Logo size="sm" href="/app" />
-            <button
-              type="button"
-              className="sidebar-close-btn"
-              id="dashboard-close-menu"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Close sidebar"
-            >
-              ×
-            </button>
-          </div>
-
-          {/* Primary Action */}
-          <div className="sidebar-cta-block">
-            <Link to="/app/arena" onClick={() => setSidebarOpen(false)} className="studio-new-debate">
-              <StudioIcon name="plus" /> New debate
-            </Link>
-          </div>
-
-          {/* Navigation Links */}
-          <div className="sidebar-scrollable">
-            <nav className="sidebar-nav" aria-label="Application navigation">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  end={item.end}
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-                >
-                  <span className="sidebar-nav-icon"><StudioIcon name={item.icon} size={18} /></span>
-                  <span className="sidebar-nav-label">{item.label}</span>
-                </NavLink>
-              ))}
-            </nav>
-
-            <div className="sidebar-marketing-link">
-              <Link to="/home" className="external-portal-btn">
-                <span>← Public Website</span>
-                <span className="portal-arrow">↗</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* User Profile Bar */}
-          <div className="sidebar-user-card">
-            <div className="user-info-row">
-              <div className="user-avatar-circle">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
-              </div>
-              <div className="user-meta">
-                <span className="user-name">{user.name}</span>
-                <span className="user-tier">{user.tier || 'Free'} plan</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="logout-btn"
-              title="Sign Out"
-              aria-label="Sign Out"
-            >
-              ⎋
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      {/* Main Content Viewport */}
-      <div className="dashboard-main-wrapper">
-        {/* Sticky Top Bar */}
-        <header className="dashboard-topbar">
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="topbar-hamburger"
-              id="dashboard-menu-toggle"
-              aria-expanded={sidebarOpen}
-              aria-controls="workspace-nav"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation menu"
-            >
-              ☰
-            </button>
-            <span className="crumb-segment">{getBreadcrumb()}</span>
-          </div>
-
-          <div className="topbar-right">
-            <div className="dialectic-status-pill">
-              <span className="status-live-dot"></span>
-              <span>Sangram AI Workspace</span>
-            </div>
-            <Link to="/app/billing" className="upgrade-pill-btn">
-              {user.tier?.toLowerCase() === 'free' ? 'View Plans' : (user.tier || 'Free') + ' Plan'}
-            </Link>
-            <Link to="/app/settings/profile" className="topbar-avatar" title="Settings">
-              <div className="avatar-img-circle">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
-              </div>
-            </Link>
-          </div>
-        </header>
-
-        {/* Dynamic Route Content */}
-        <main className="dashboard-content-area">
-          <Outlet />
-        </main>
+  return <div className="dashboard-shell aw-shell">
+    {open && <div className="aw-shade" aria-hidden="true" onClick={close}/>}
+    <aside id="workspace-nav" aria-label="Workspace navigation"
+      role={open ? 'dialog' : undefined} aria-modal={open || undefined} className={'aw-side' + (open ? ' aw-open' : '')}>
+      <div className="aw-brand">
+        <Logo size={34} href="/app"/>
+        <button type="button" id="dashboard-close-menu" ref={closeButton} aria-label="Close sidebar" onClick={close}>×</button>
       </div>
+      <Link className="aw-new" to="/app/arena/new" onClick={close}><StudioIcon name="plus"/> New battle</Link>
+      <div className="aw-scroll">
+        <nav aria-label="Workspace">
+          {navigation.map(([path, label, icon]) =>
+            <NavLink key={path} to={'/app/' + path} onClick={close}
+              aria-current={active === path ? 'page' : undefined}
+              className={active === path ? 'aw-current' : ''}>
+              <StudioIcon name={icon} size={17}/>{label}
+            </NavLink>)}
+        </nav>
+        <Link className="aw-public" to="/home">Public website</Link>
+        <Recent key={user.id} close={close}/>
+      </div>
+      <div className="aw-account">
+        <Link to="/app/settings/profile" onClick={close}><StudioIcon name="settings"/>Settings</Link>
+        <button type="button" aria-label="Sign out" title="Sign out"
+          onClick={async () => { try { await logout() } finally { navigate('/auth/login') } }}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+    <div className="aw-body" inert={open ? '' : undefined}>
+      <header className="aw-top">
+        <button type="button" id="dashboard-menu-toggle" aria-label="Open navigation menu" ref={trigger}
+          aria-expanded={open} aria-controls="workspace-nav" onClick={() => setOpen(true)}>
+          <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18"/>
+          </svg>
+        </button>
+        <strong>{title}</strong>
+        <span className="aw-beta">Free beta</span>
+        <Link to="/app/settings/profile" className="aw-avatar" aria-label="Your profile">{user.name?.[0] || 'A'}</Link>
+      </header>
+      <LocalDemoNotice>Scripted responses and fictional account data stay in this browser. No AI provider is contacted.</LocalDemoNotice>
+      <main className="aw-main"><Outlet/></main>
     </div>
-  );
-};
+  </div>
+}

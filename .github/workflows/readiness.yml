@@ -1,7 +1,7 @@
 name: Sangram readiness
 on:
   push:
-    branches: [audit/jan-2027-readiness]
+    branches: [main, audit/jan-2027-readiness]
   pull_request:
     branches: [main]
 permissions:
@@ -39,6 +39,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: npm test
       - run: npm run build
   migrations:
     runs-on: ubuntu-latest

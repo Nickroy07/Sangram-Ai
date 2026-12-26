@@ -8,6 +8,17 @@ from app.db.session import get_session_factory
 from app.proposals.entities import Battle, FreeBudgetEvent as Event, User
 
 
+# A round (including admission) or synthesis has a 90s deadline. Give a
+# worker another 90s for scheduling and checkpoint I/O before fencing it.
+LEASE = timedelta(seconds=180)
+
+
+def live_checkpoint(db):
+    if db.get_bind().dialect.name == "postgresql":
+        return Battle.updated_at > func.clock_timestamp() - LEASE
+    return True  # SQLite has no competing-worker recovery loop.
+
+
 async def lock_budget(db):
     if db.get_bind().dialect.name == "postgresql":
         await db.execute(text("SELECT pg_advisory_xact_lock(90871226)"))
@@ -47,8 +58,16 @@ async def charge_dispatch(battle_id: str):
         async with db.begin():
             # Cancellation and request admission must agree across workers.
             status = await db.scalar(select(Battle.status).where(
-                Battle.id == battle_id
+                Battle.id == battle_id, live_checkpoint(db)
             ).with_for_update())
             if status != "running":
                 raise ForbiddenError("This battle is no longer running.")
             await count_dispatch(db)
+        # Recheck after commit in case cancellation won while releasing
+        # the transaction. A committed attempt is never refunded.
+        if db.get_bind().dialect.name == "postgresql":
+            active = await db.scalar(select(Battle.id).where(
+                Battle.id == battle_id, Battle.status == "running", live_checkpoint(db)
+            ))
+            if not active:
+                raise ForbiddenError("This battle is no longer running.")

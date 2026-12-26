@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
-from app.core.errors import NotFoundError, ValidationError
+from app.core.errors import ForbiddenError, NotFoundError, ValidationError
 from app.proposals.entities import Profile, User
 from app.schemas.auth import OnboardingRequest, UserPreferences, UserProfileResponse
 from app.services.common import VALID_MOTIONS, VALID_THEMES, build_profile, get_tier
@@ -88,6 +88,8 @@ class UserService:
 
     async def complete_onboarding(self, user_id: str, payload: OnboardingRequest) -> UserProfileResponse:
         user, profile = await self._load(user_id)
+        if not user.is_verified:
+            raise ForbiddenError("Verify your email before completing onboarding.")
         profile.occupation = payload.occupation
         profile.default_models = list(dict.fromkeys(payload.models))
         profile.default_archetype = payload.archetype
