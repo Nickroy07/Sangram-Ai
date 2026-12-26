@@ -17,7 +17,7 @@ export const LoginRootPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, authConfig } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -118,9 +118,7 @@ export const LoginRootPage = () => {
               </Button>
             </form>
 
-            <div className="auth-divider">
-              <span>OR</span>
-            </div>
+            {(authConfig.google_enabled || authConfig.sms_enabled) && <div className="auth-divider"><span>OR</span></div>}
 
             <GoogleSignInButton text="Continue with Google" onSuccess={async (credential) => {
               const profile = await loginWithGoogle(credential);
@@ -128,7 +126,7 @@ export const LoginRootPage = () => {
               continueWith(profile);
             }} />
 
-            <MobileOtpLogin onAuthenticated={continueWith} />
+            {authConfig.sms_enabled && <MobileOtpLogin onAuthenticated={continueWith} />}
 
             <div className="auth-card-footer">
               <span>Don't have an account? </span>

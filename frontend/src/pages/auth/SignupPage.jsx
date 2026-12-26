@@ -18,7 +18,7 @@ export const SignupPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { signup, loginWithGoogle } = useAuth();
+  const { signup, loginWithGoogle, authConfig } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -145,9 +145,7 @@ export const SignupPage = () => {
         </Button>
       </form>
 
-      <div className="auth-divider">
-        <span>OR</span>
-      </div>
+      {authConfig.google_enabled && <div className="auth-divider"><span>OR</span></div>}
 
       <GoogleSignInButton text="Continue with Google" onSuccess={async (credential) => {
         const profile = await loginWithGoogle(credential);
@@ -156,9 +154,9 @@ export const SignupPage = () => {
         navigate(next.to, { replace: true, state: next.state });
       }} />
 
-      <p className="auth-status-note">
-        After email verification, you can link a mobile number in Security Settings when SMS is available.
-      </p>
+      {authConfig.sms_enabled && <p className="auth-status-note">
+        After email verification, you can link a mobile number in Security Settings.
+      </p>}
 
       <div className="auth-box-footer">
         <span>Already have an account? </span>

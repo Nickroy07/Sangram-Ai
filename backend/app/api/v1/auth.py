@@ -117,6 +117,7 @@ async def get_auth_config(sms_sender: ISmsSender = Depends(get_sms_sender)) -> A
     s = get_settings()
     return AuthConfigResponse(
         google_enabled=google_available(),
+        google_client_id=s.GOOGLE_CLIENT_ID.strip() if google_available() else None,
         sms_enabled=bool(sms_sender.enabled),
         otp_expire_minutes=s.SMS_OTP_EXPIRE_MINUTES,
         otp_resend_cooldown_seconds=s.SMS_RESEND_COOLDOWN_SECONDS,

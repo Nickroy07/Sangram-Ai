@@ -29,9 +29,9 @@ if (flow !== 'blocked') window.google = {accounts:{id:{
   }
 }}}
 window.fetch = async (url, opts) => {
-  const path = new URL(url).pathname.slice(4)
+  const path = new URL(url, location.href).pathname.slice(4)
   const ok = (data, status=200) => Response.json(data, {status})
-  if (path === '/auth/config') return ok({google_enabled:flow !== 'disabled', sms_enabled:flow !== 'disabled'})
+  if (path === '/auth/config') return ok({google_enabled:flow !== 'disabled', google_client_id:'mock-id', sms_enabled:flow !== 'disabled'})
   if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
   if (path === '/auth/refresh') return ok({},401)
   if (path === '/auth/sessions') return ok([])
@@ -90,11 +90,18 @@ async function run() {
     await wait('.settings-panel-card strong', e => e.textContent === '***2671')
     return
   }
+  if (flow === 'disabled') {
+    await wait('input[type=email]')
+    await pause(150)
+    check(!$('.mobile-auth-btn') && !$('.google-auth-btn') && !$('#mock-google'), 'unconfigured controls visible')
+    check(!$('input[type=email]').disabled, 'email unavailable')
+    fits()
+    return
+  }
   await wait('.mobile-auth-btn')
   fits()
-  if (flow === 'disabled' || flow === 'blocked') {
-    if (flow === 'disabled') check($('.mobile-auth-btn').disabled, 'SMS enabled')
-    else await wait('.google-auth-wrapper [role=status]')
+  if (flow === 'blocked') {
+    await wait('.google-auth-wrapper [role=status]')
     await click('.google-auth-btn')
     await wait('.google-auth-wrapper [role=status]')
     check(!$('input[type=email]').disabled,'email unavailable')

@@ -23,7 +23,6 @@ def guard(event, args):
         raise RuntimeError("No network in control checks")
 
 
-sys.addaudithook(guard)
 
 from app.api.v1 import health  # noqa: E402
 from app.core.config import Settings  # noqa: E402
@@ -36,6 +35,8 @@ from pydantic import ValidationError  # noqa: E402
 
 
 async def main():
+    # Windows initializes an internal socket pair before this coroutine runs.
+    sys.addaudithook(guard)
     for bad in (dict(FREE_ONLY=False), dict(COOKIE_SECURE=False),
                 dict(EMAIL_BACKEND="console"), dict(ALLOWED_ORIGINS=["*"])):
         try:

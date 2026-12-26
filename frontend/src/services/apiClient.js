@@ -1,7 +1,7 @@
 import { localDemoRequest } from './localDemoApi'
 
-const DEFAULT_API_BASE_URL = 'http://localhost:8000'
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '')
+// Default to the serving origin. Vite proxies the same paths as the production server.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const REQUEST_TIMEOUT_MS = 30000
 let refreshInFlight = null
 
@@ -62,6 +62,9 @@ export async function apiRequest(path, options = {}) {
       }
     }
     const payload = response.status === 204 ? null : await response.json().catch(() => null)
+    if (response.ok && response.status !== 204 && payload === null) {
+      throw new ApiError('The server returned an invalid response. Please try again.', { code: 'INVALID_RESPONSE' })
+    }
     if (!response.ok) {
       throw new ApiError(payload?.message || payload?.detail || `Request failed (${response.status}).`, {
         status: response.status,

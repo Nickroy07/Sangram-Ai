@@ -130,6 +130,7 @@ async def test_auth_config_and_disabled_sms_fail_safely(client, real_app, monkey
     cfg = await client.get("/api/auth/config")
     assert cfg.status_code == 200
     assert cfg.json()["google_enabled"] is False
+    assert cfg.json()["google_client_id"] is None
     assert cfg.json()["sms_enabled"] is False
 
     send = await client.post("/api/auth/mobile/login/send", json={"country_code": "+91", "number": "9876543210"})
