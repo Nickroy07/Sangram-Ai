@@ -1,8 +1,74 @@
+diff --git a/qa05/hindi.sh b/qa05/hindi.sh
+new file mode 100644
+--- /dev/null
++++ b/qa05/hindi.sh
+@@ -0,0 +1,22 @@
++#!/usr/bin/env bash
++# Optional runner-only fallback for minimal Linux Chrome images.
++# Unpack the distro's Hindi font into scratch. No system install or app CSS changes.
++set -euo pipefail
++folder=$(mktemp -d)
++trap 'rm -rf -- "$folder"' EXIT
++if [[ -z "$(fc-list :lang=hi)" ]]; then
++  if (
++    cd "$folder"
++    apt-get download fonts-noto-core || exit 1
++    dpkg-deb -x fonts-noto-core*.deb data
++    mkdir -p fonts
++    cp data/usr/share/fonts/truetype/noto/NotoSansDevanagari*.ttf fonts/ || exit 1
++    echo "<fontconfig><include>/etc/fonts/fonts.conf</include><dir>$folder/fonts</dir></fontconfig>" > config.xml
++  ); then
++    export FONTCONFIG_FILE="$folder/config.xml"
++  else
++    echo 'QA05 BLOCKED no Hindi fallback available'
++  fi
++fi
++fc-match ':lang=hi'
++bash qa05/browser.sh
+diff --git a/qa05/replay.sh b/qa05/replay.sh
+new file mode 100644
+--- /dev/null
++++ b/qa05/replay.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# Reuse Task 02's 15 scenarios on a temporary copy of its test fixtures.
++set -euo pipefail
++cd "$(dirname "$0")/../frontend"
++tmp=$(mktemp -d)
++trap 'rm -rf -- "$tmp"' EXIT
++cp -R .smoke "$tmp/.smoke"
++for d in src node_modules public; do ln -s "$PWD/$d" "$tmp/$d"; done
++cd "$tmp"
++python - <<'PY'
++from pathlib import Path
++p = Path('.smoke/replay-browser.js')
++s = p.read_text()
++# The integrated site exposes LocalDemoNotice only in Vite's local-demo mode.
++# The isolated replay page labels its own fictional stream in #report instead.
++old = "$('.aw-demo')?.textContent.includes('Simulated')"
++assert s.count(old) == 1
++p.write_text(s.replace(old, "$('#report')?.textContent.includes('Simulated') && $('#report').offsetWidth > 0"))
++p = Path('.smoke/replay.test.mjs')
++s = p.read_text()
++assert s.count("'.aw-demo'") == 1
++p.write_text(s.replace("'.aw-demo'", "'#report'"))
++PY
++if ! REPLAY_OUT="$tmp/results" node .smoke/replay.test.mjs > "$tmp/log"; then
++  grep '^REPLAY ' "$tmp/log" | cut -c1-85 || true
++  exit 1
++fi
++python - <<'PY'
++import json
++from pathlib import Path
++rows = json.loads(Path("results/after.json").read_text())["results"]
++assert len(rows) == 15 and all(r['status'] == 'PASS' and r['creations'] == 0 and not r['unknown'] for r in rows)
++print('QA05 PASS Task02 scenarios=15 POSTs=0 unknown=0')
++PY
 diff --git a/qa05/mock_app.py b/qa05/mock_app.py
 new file mode 100644
 --- /dev/null
 +++ b/qa05/mock_app.py
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,109 @@
 +"""Ephemeral FastAPI fixture. Run only through qa05/browser.sh from a clean checkout."""
 +import asyncio
 +import json
@@ -11,6 +77,8 @@ new file mode 100644
 +import re
 +import secrets
 +import sys
++import time
++from datetime import datetime, timezone
 +
 +import httpx
 +import uvicorn
@@ -35,12 +103,29 @@ new file mode 100644
 +
 +
 +sys.addaudithook(guard)
-+from app.api.deps import get_email_sender  # noqa: E402
++from app.api.deps import get_email_sender, get_sms_sender  # noqa: E402
 +from app.db.base import Base  # noqa: E402
-+from app.db.session import get_engine  # noqa: E402
++from app.db.session import get_engine, get_session_factory  # noqa: E402
++from app.proposals.entities import User, Profile  # noqa: E402
++from app.services.auth_service import google_id_token  # noqa: E402
 +from app.main import create_app  # noqa: E402
 +from app.services.model_gateway import FREE_MODELS  # noqa: E402
 +import app.db.auth_models  # noqa: E402,F401
++
++
++class CapturedSMS:
++    enabled = True
++
++    async def send_otp(self, to_e164, code, expires_minutes):
++        assert to_e164 == "+12025550142"
++        (work / "sms").write_text(code)
++
++
++def fake_claims(token, request, audience=None):
++    assert token == "test-fixture-only" and audience == "qa05.apps.example.org"
++    return {"iss": "https://accounts.google.com", "aud": audience,
++            "sub": "fictional-google-fixture", "exp": int(time.time()) + 300,
++            "email": "google-fixture@example.org", "email_verified": True, "name": "QA Example"}
 +
 +
 +class Mailbox:
@@ -72,10 +157,21 @@ new file mode 100644
 +
 +async def main():
 +    httpx.AsyncHTTPTransport.handle_async_request = intercept
++    auth_case = sys.argv[2] == "auth"
++    if auth_case:
++        from app.core.config import get_settings
++        get_settings().GOOGLE_CLIENT_ID = "qa05.apps.example.org"
++        google_id_token.verify_oauth2_token = fake_claims
 +    app = create_app()
 +    app.dependency_overrides[get_email_sender] = Mailbox
 +    async with get_engine().begin() as conn:
 +        await conn.run_sync(Base.metadata.create_all)
++    if auth_case:
++        app.dependency_overrides[get_sms_sender] = CapturedSMS
++        async with get_session_factory().begin() as db:
++            db.add(User(id="test-only", email="phone-fixture@example.org", password_hash="unused",
++                        is_verified=True, phone_e164="+12025550142", phone_verified_at=datetime.now(timezone.utc),
++                        profile=Profile(name="QA Example", onboarding_completed=True)))
 +    await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8105,
 +                                       access_log=False, log_level="warning")).serve()
 +
@@ -86,7 +182,7 @@ diff --git a/qa05/browser.mjs b/qa05/browser.mjs
 new file mode 100644
 --- /dev/null
 +++ b/qa05/browser.mjs
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,416 @@
 +// Node 22 and installed Chrome only. Do not log page text, URLs, codes or request bodies.
 +import { spawn } from 'node:child_process'
 +import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -207,7 +303,7 @@ new file mode 100644
 +  const safe=await evaluate(()=>!document.querySelector('input[type=password],#verification-code') &&
 +    !/@|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9]{6}/i.test(document.body.innerText))
 +  if(!safe) { log('REDACTION skipped',tag); return }
-+  const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:73})
++  const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:69})
 +  writeFileSync(output+'/'+new Date().toISOString().slice(0,10)+'-'+lane+'-'+width+'-'+tag+'.jpg',Buffer.from(data,'base64'))
 +}
 +async function observe(label,fn) {
@@ -290,12 +386,20 @@ new file mode 100644
 +  await observe('reduced-motion',()=>evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches &&
 +    !document.getAnimations().some(a=>a.playState==='running' && a.effect.getTiming().iterations===Infinity)))
 +  if(width<=768) {
-+    await click('#dashboard-menu-toggle')
-+    await wait(()=>document.activeElement.id==='dashboard-close-menu','drawer focus')
++    const point=await evaluate(()=>{
++      const {x,y,width,height}=document.querySelector('#dashboard-menu-toggle').getBoundingClientRect()
++      return {x:x+width/2,y:y+height/2}
++    })
++    for(const type of ['mousePressed','mouseReleased'])
++      await send('Input.dispatchMouseEvent',{...point,type,button:'left',clickCount:1})
++    await wait(()=>document.querySelector('.aw-side.aw-open') &&
++      getComputedStyle(document.querySelector('#dashboard-close-menu')).visibility==='visible','drawer visible')
++    await delay(350)
++    await observe('drawer-focus',()=>evaluate(()=>document.activeElement.id==='dashboard-close-menu'))
++    if(!i && width===390) await shot('drawer')
 +    await press('Escape')
-+    await wait(()=>document.activeElement.id==='dashboard-menu-toggle' &&
-+      document.activeElement.getAttribute('aria-expanded')==='false','restore focus')
-+    log('PASS drawer-escape-focus')
++    await wait(()=>document.querySelector('#dashboard-menu-toggle').getAttribute('aria-expanded')==='false','Escape')
++    await observe('Escape-restore-focus',()=>evaluate(()=>document.activeElement.id==='dashboard-menu-toggle'))
 +  }
 +  if(!i) await shot('arena')
 +}
@@ -413,6 +517,44 @@ new file mode 100644
 +  await send('Fetch.enable',{patterns:[{urlPattern:'http*'}]})
 +  await send('Emulation.setDeviceMetricsOverride',{width,height:width<500?900:1000,deviceScaleFactor:1,mobile:width<500})
 +  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
++  if(lane==='auth') {
++    // Only the external identity widget and signature verifier are fixtures.
++    await send('Page.addScriptToEvaluateOnNewDocument',{source:'('+function(){
++      let receive
++      window.google={accounts:{id:{
++        initialize:opts=>{receive=opts.callback},
++        renderButton:el=>{
++          const button=document.createElement('button')
++          button.id='fake-gis'
++          button.textContent='Mock Google'
++          button.onclick=()=>receive({credential:'test-fixture-only'})
++          el.append(button)
++        }
++      }}}
++    }.toString()+')()'})
++    step='mobile'
++    await go('/auth/login')
++    await click('.mobile-auth-btn')
++    await visible('#mobile-login-number')
++    await evaluate(()=>{
++      const el=document.querySelector('.mobile-select')
++      el.value='+1'
++      el.dispatchEvent(new Event('change',{bubbles:true}))
++    })
++    await fill('#mobile-login-number','2025550142')
++    await click('.mobile-otp-form button[type=submit]')
++    await visible('#mobile-login-otp')
++    await fill('#mobile-login-otp',readFileSync(temp+'/db/sms','utf8'))
++    await click('.mobile-otp-form button[type=submit]')
++    await visible('#prompt-input')
++    log('PASS mock-mobile-login captured-SMS')
++    await logout()
++    step='google'
++    await click('#fake-gis')
++    await visible('.aw-setup input')
++    log('PASS mock-google-login first-onboarding')
++    return
++  }
 +  if(lane==='isolation') {
 +    await go('/auth/login')
 +    await visible('input[type=email]')
@@ -461,7 +603,7 @@ diff --git a/qa05/browser.sh b/qa05/browser.sh
 new file mode 100644
 --- /dev/null
 +++ b/qa05/browser.sh
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,60 @@
 +#!/usr/bin/env bash
 +# Run in a disposable checkout. Only dated, sanitized viewport images leave scratch.
 +set -euo pipefail
@@ -496,7 +638,7 @@ new file mode 100644
 +  local dir="$tmp/$1-$2"
 +  mkdir -p "$dir/db"
 +  if [[ "$1" != demo ]]; then
-+    python qa05/mock_app.py "$dir/db" >"$dir/server.log" 2>&1 &
++    python qa05/mock_app.py "$dir/db" "$1" >"$dir/server.log" 2>&1 &
 +    api=$!
 +    ready http://127.0.0.1:8105/health/ready || { grep -E '^[a-zA-Z]+Error:' "$dir/server.log" | cut -d: -f1 || true; exit 1; }
 +    ready http://127.0.0.1:8105/health/live
@@ -504,6 +646,7 @@ new file mode 100644
 +  timeout 110 node qa05/browser.mjs "$1" "$2" "$dir" "$out" || result=1
 +  if [[ -n "$api" ]]; then kill "$api" || true; wait "$api" || true; api=''; fi
 +}
++export VITE_GOOGLE_CLIENT_ID=qa05.apps.example.org
 +export VITE_API_BASE_URL=http://127.0.0.1:8105
 +run_front --mode local-demo --port 4175
 +ready http://127.0.0.1:4175
@@ -516,6 +659,7 @@ new file mode 100644
 +finish
 +run_front preview --port 4175
 +ready http://127.0.0.1:4175
++journey auth 390
 +for w in 390 320 768 1024 1440; do journey api "$w"; done
 +finish
 +if [[ -z "${QA05_OUT:-}" ]]; then echo 'Set QA05_OUT outside scratch to retain screenshots'; fi
@@ -660,7 +804,7 @@ new file mode 100644
 +      - run: python -m pip install -r backend/requirements.txt
 +      - run: npm ci --prefix frontend --no-audit --no-fund
 +      - run: cd backend && python ../qa05/controls.py
-+      - run: cd frontend && REPLAY_OUT="$RUNNER_TEMP/replay" node .smoke/replay.test.mjs
-+      - run: QA05_OUT="$RUNNER_TEMP/release05" bash qa05/browser.sh
++      - run: bash qa05/replay.sh
++      - run: QA05_OUT="$RUNNER_TEMP/release05" bash qa05/hindi.sh
 +      - run: bash qa05/postgres.sh
 +        if: always()

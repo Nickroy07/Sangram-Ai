@@ -52,7 +52,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/base"
           export QA05_OUT="$RUNNER_TEMP/shots"
-          bash qa05/browser.sh
+          bash qa05/hindi.sh
       - name: Release controls and offline backend
         if: always()
         run: |
@@ -67,9 +67,8 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/base/frontend"
-          REPLAY_OUT="$RUNNER_TEMP/replay" node .smoke/replay.test.mjs > "$RUNNER_TEMP/replay.log"
-          echo "Replay passes $(grep -c '^REPLAY ' "$RUNNER_TEMP/replay.log")"
+          cd "$RUNNER_TEMP/base"
+          bash qa05/replay.sh
       - name: PostgreSQL 16
         if: always()
         run: |
