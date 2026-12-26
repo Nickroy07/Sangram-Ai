@@ -182,10 +182,6 @@
 .studio-context summary span { color: var(--studio-muted); margin-right: auto; font-size: .7rem; font-weight: 400; }
 .studio-context[open] summary svg { transform: rotate(180deg); }
 .studio-context textarea { width: calc(100% - 1.3rem); margin: 0 .65rem .6rem; font-size: .86rem; }
-.local-demo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin: 0 0 .85rem; padding: .68rem .8rem; border: 1px solid #675c82; border-radius: .65rem; background: #211f31; color: #e5e0f5; font-size: .82rem; line-height: 1.5; }
-.local-demo-notice strong { color: var(--studio-accent, #c2baff); }
-.local-demo-code { margin-left: auto; font-variant-numeric: tabular-nums; }
-.local-demo-code code { padding: .15rem .35rem; border-radius: .3rem; background: #12131d; color: #fff; letter-spacing: .08em; }
 .studio-input-guidance { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem .75rem; margin: .38rem .2rem .75rem; color: var(--studio-muted); font-size: .72rem; }
 .studio-validation-error { color: #ffb8af; }
 .studio-model-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; }

@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { Logo } from '../../components/common/Logo'
 import { StudioIcon } from '../../components/ArenaStudio'
 import { userApi } from '../../services/api'
-import { DemoNotice, ModelChoices, useArenaChoices } from '../app/ArenaControls'
+import { ModelChoices, useArenaChoices } from '../app/ArenaControls'
 import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn'
 
 const roles = ['Software Engineer / Architect', 'AI Researcher / Data Scientist',
@@ -62,7 +62,7 @@ function Setup({ user, setUser, intent }) {
   }
 
   return <main className="aw-setup">
-    <div className="aw-setup-top"><Logo href="/home" size={36}/><DemoNotice/></div>
+    <div className="aw-setup-top"><Logo href="/home" size={36}/></div>
     <form onSubmit={advance}>
       <div className="aw-progress" aria-label="Setup progress">
         {steps.map((name, i) => <span key={name} aria-current={i === step ? 'step' : undefined}

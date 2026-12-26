@@ -87,6 +87,14 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
     events = await asyncio.wait_for(client.get(created.json()["streamUrl"]), timeout=5)
     assert events.text.count("event: battle.final\n") == 1 and verdict in events.text
     assert (await client.get("/api/battles")).json()["items"][0]["summary"] == verdict
+    saved = await client.post("/api/saved", json={
+        "battleId": created.json()["battleId"], "question": "stale text",
+        "finalAnswer": "stale text", "fighters": [],
+    })
+    assert saved.is_success, saved.text
+    record = (await client.get("/api/saved")).json()["items"][0]
+    assert record["question"] == payload["question"] and record["finalAnswer"] == verdict
+    assert record["fighters"] == [payload["modelA"], payload["modelB"]]
 
     other = {**account, "email": "other@example.org"}
     assert (await client_b.post("/api/auth/register", json=other)).status_code == 201

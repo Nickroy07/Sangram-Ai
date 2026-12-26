@@ -1,13 +1,7 @@
-import { localDemoRequest } from './localDemoApi'
-
-const DEFAULT_API_BASE_URL = 'http://localhost:8000'
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, '')
+// Default to the serving origin. Vite proxies the same paths as the production server.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const REQUEST_TIMEOUT_MS = 30000
 let refreshInFlight = null
-
-// `local-demo` is deliberately a Vite development mode. A production build
-// cannot activate the local adapter, even if given the same mode name.
-export const isLocalDemo = import.meta.env.DEV && import.meta.env.MODE === 'local-demo'
 
 // Remove credentials left behind by earlier browser builds.
 try { globalThis.localStorage?.removeItem('sangram_token') } catch { /* storage disabled */ }
@@ -24,18 +18,6 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(path, options = {}) {
-  if (isLocalDemo) {
-    try {
-      return await localDemoRequest(path, options)
-    } catch (error) {
-      if (error instanceof ApiError) throw error
-      throw new ApiError(error?.message || 'The local demo request failed.', {
-        status: error?.status || 500,
-        code: error?.code || 'LOCAL_DEMO_ERROR',
-      })
-    }
-  }
-
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs || REQUEST_TIMEOUT_MS)
   try {
@@ -62,6 +44,9 @@ export async function apiRequest(path, options = {}) {
       }
     }
     const payload = response.status === 204 ? null : await response.json().catch(() => null)
+    if (response.ok && response.status !== 204 && payload === null) {
+      throw new ApiError('The server returned an invalid response. Please try again.', { code: 'INVALID_RESPONSE' })
+    }
     if (!response.ok) {
       throw new ApiError(payload?.message || payload?.detail || `Request failed (${response.status}).`, {
         status: response.status,

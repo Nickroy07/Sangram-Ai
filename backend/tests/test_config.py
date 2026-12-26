@@ -95,6 +95,8 @@ def test_valid_production_configuration_passes():
         DEBUG=False,
         SECRET_KEY="a-very-strong-and-cryptographically-secure-production-key-2026",
         ALLOWED_ORIGINS=["https://sangram.ai", "https://app.sangram.ai"],
+        FRONTEND_URL="https://sangram.ai",
+        SMTP_HOST="smtp.example.org",
         DATABASE_URL="postgresql+asyncpg://prod_user:strong_password@db.prod.internal:5432/sangram",
         COOKIE_SECURE=True,
         EMAIL_BACKEND="smtp",

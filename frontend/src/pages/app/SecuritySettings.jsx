@@ -368,7 +368,7 @@ export const SecuritySettings = () => {
         </Card>
 
         {/* Google Account Linking Card */}
-        <Card className="settings-panel-card mt-6">
+        {(authConfig.google_enabled || user?.google_linked) && <Card className="settings-panel-card mt-6">
           <div className="flex justify-between items-center">
             <div>
               <h3 className="panel-title">Google Account</h3>
@@ -406,7 +406,7 @@ export const SecuritySettings = () => {
               />
             </div>
           )}
-        </Card>
+        </Card>}
 
         {/* Two-Factor Authentication Card */}
         <Card className="settings-panel-card mt-6">

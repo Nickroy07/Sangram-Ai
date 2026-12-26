@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { localDemoRequest, resetLocalDemo, subscribeLocalDemoBattle } from '../src/services/localDemoApi.js'
+import { localDemoRequest, resetLocalDemo, subscribeLocalDemoBattle } from './fixtures/localDemoApi.js'
 
 const storage = new Map()
 globalThis.localStorage = {

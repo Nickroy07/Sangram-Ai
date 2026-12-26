@@ -8,7 +8,6 @@ import { Logo } from '../../components/common/Logo';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { MobileOtpLogin } from '../../components/common/MobileOtpLogin';
 import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
-import { LocalDemoNotice } from '../../components/LocalDemoNotice';
 import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
 export const LoginRootPage = () => {
@@ -17,7 +16,7 @@ export const LoginRootPage = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, authConfig } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -67,7 +66,6 @@ export const LoginRootPage = () => {
         </section>
         <section className="root-form-stage">
           <div className="login-card-panel studio-login-panel">
-            <LocalDemoNotice />
             <div className="form-header">
               <h2 className="form-title">Sign in</h2>
               <p className="form-subtitle">Continue to your Sangram AI workspace.</p>
@@ -118,9 +116,7 @@ export const LoginRootPage = () => {
               </Button>
             </form>
 
-            <div className="auth-divider">
-              <span>OR</span>
-            </div>
+            {(authConfig.google_enabled || authConfig.sms_enabled) && <div className="auth-divider"><span>OR</span></div>}
 
             <GoogleSignInButton text="Continue with Google" onSuccess={async (credential) => {
               const profile = await loginWithGoogle(credential);
@@ -128,7 +124,7 @@ export const LoginRootPage = () => {
               continueWith(profile);
             }} />
 
-            <MobileOtpLogin onAuthenticated={continueWith} />
+            {authConfig.sms_enabled && <MobileOtpLogin onAuthenticated={continueWith} />}
 
             <div className="auth-card-footer">
               <span>Don't have an account? </span>

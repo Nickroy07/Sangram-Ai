@@ -1,5 +1,4 @@
-import { apiBaseUrl, apiRequest, isLocalDemo } from './apiClient'
-import { subscribeLocalDemoBattle } from './localDemoApi'
+import { apiBaseUrl, apiRequest } from './apiClient'
 
 const json = (method, body) => ({ method, body: JSON.stringify(body) })
 
@@ -61,7 +60,6 @@ export const billingApi = {
 }
 
 export function subscribeBattle(battleId, onEvent, onError) {
-  if (isLocalDemo) return subscribeLocalDemoBattle(battleId, onEvent, onError)
   const source = new EventSource(`${apiBaseUrl}/api/battles/${encodeURIComponent(battleId)}/events`, { withCredentials: true })
   const eventTypes = ['battle.stage', 'battle.message.start', 'battle.message.chunk', 'battle.message.done', 'battle.round.summary', 'battle.synthesis.start', 'battle.final', 'battle.error', 'battle.done']
   eventTypes.forEach((type) => source.addEventListener(type, (event) => {

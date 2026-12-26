@@ -5,6 +5,8 @@ Enforces strict production security validation.
 """
 
 import json
+from pathlib import Path
+from urllib.parse import urlsplit
 from functools import lru_cache
 from typing import List, Literal, Union
 from pydantic import SecretStr, Field, field_validator, model_validator
@@ -19,6 +21,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=True,
+        hide_input_in_errors=True,
     )
 
     # Runtime Environment
@@ -58,16 +61,22 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
 
     # Email delivery (console = log to stdout in development only)
-    EMAIL_BACKEND: Literal["console", "smtp"] = "console"
+    EMAIL_BACKEND: Literal["console", "file", "smtp"] = "console"
+    LOCAL_MAIL_DIR: Path = Path.home() / ".sangram" / "mail"
     EMAIL_FROM: str = "Sangram AI <no-reply@sangram.ai>"
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_STARTTLS: bool = True
+    SMTP_USE_TLS: bool = False
 
     # Mobile OTP / SMS delivery (disabled by default until a provider is approved)
-    SMS_BACKEND: Literal["disabled", "https"] = "disabled"
+    SMS_BACKEND: Literal["disabled", "https", "twilio"] = "disabled"
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_API_KEY_SID: str = ""
+    TWILIO_API_KEY_SECRET: SecretStr = SecretStr("")
+    TWILIO_MESSAGING_SERVICE_SID: str = ""
     SMS_GATEWAY_URL: str = ""
     SMS_GATEWAY_TOKEN: SecretStr = SecretStr("")
     SMS_OTP_EXPIRE_MINUTES: int = Field(5, ge=1, le=10)
@@ -158,9 +167,27 @@ class Settings(BaseSettings):
                 raise ValueError("COOKIE_SECURE must be true in production.")
             if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
                 raise ValueError("SameSite=None requires COOKIE_SECURE=true.")
-            if self.EMAIL_BACKEND == "console":
-                raise ValueError("EMAIL_BACKEND=console is not allowed in production; configure smtp.")
+            if self.EMAIL_BACKEND != "smtp":
+                raise ValueError("EMAIL_BACKEND must be smtp in production.")
+            if not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
+                raise ValueError("DATABASE_URL must use PostgreSQL with asyncpg in production.")
+            if not self.SMTP_HOST.strip() or not self.EMAIL_FROM.strip():
+                raise ValueError("Set SMTP_HOST and EMAIL_FROM before production.")
+            if not self.SMTP_STARTTLS and not self.SMTP_USE_TLS:
+                raise ValueError("Production SMTP requires STARTTLS or implicit TLS.")
+            if self.FRONTEND_URL not in self.ALLOWED_ORIGINS:
+                raise ValueError("Include FRONTEND_URL in ALLOWED_ORIGINS.")
+            for origin in self.ALLOWED_ORIGINS:
+                parsed = urlsplit(origin)
+                if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                        or parsed.path or parsed.query or parsed.fragment or "*" in origin):
+                    raise ValueError("ALLOWED_ORIGINS must contain exact HTTPS origins without paths.")
 
+        if self.EMAIL_BACKEND == "smtp":
+            if self.SMTP_USE_TLS and self.SMTP_STARTTLS:
+                raise ValueError("Set only one of SMTP_USE_TLS and SMTP_STARTTLS.")
+            if bool(self.SMTP_USERNAME) != bool(self.SMTP_PASSWORD):
+                raise ValueError("Configure SMTP_USERNAME and SMTP_PASSWORD together.")
         return self
 
 

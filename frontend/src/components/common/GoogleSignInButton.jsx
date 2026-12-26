@@ -23,7 +23,7 @@ export const GoogleSignInButton = ({
 
   onSuccessRef.current = onSuccess;
 
-  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const googleClientId = (authConfig?.google_client_id || import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   const configured = Boolean(googleClientId && authConfig?.google_enabled);
 
   const handleCredentialResponse = async (response) => {
@@ -145,6 +145,8 @@ export const GoogleSignInButton = ({
     setNotice('Google sign-in is still loading. Please try again in a moment.');
   };
 
+  if (!configured) return null;
+
   return (
     <div ref={wrapperRef} className="google-auth-wrapper w-full my-3">
       {configured && scriptStatus !== 'blocked' && (
@@ -157,7 +159,7 @@ export const GoogleSignInButton = ({
           type="button"
           onClick={handleFallbackClick}
           className="google-auth-btn w-full"
-          disabled={loading || disabled}
+          disabled={loading || disabled || !configured}
           aria-label={text}
         >
           <svg className="google-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

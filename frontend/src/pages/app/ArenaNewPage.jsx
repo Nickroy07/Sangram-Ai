@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { battlesApi } from '../../services/api'
 import { workspaceReturnFromLocation } from '../../utils/workspaceReturn'
-import { isLocalDemo } from '../../services/apiClient'
 import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
@@ -120,9 +119,9 @@ function Composer({ preferences, search }) {
         </div>
       </fieldset>
     </form>
-    <footer>{isLocalDemo ? <p>Local simulation. This battle uses no provider quota.</p> : <>
+    <footer>
       <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Failed attempts count.</p>
       <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>
-    </>}</footer>
+    </footer>
   </section>
 }

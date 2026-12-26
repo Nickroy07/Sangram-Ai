@@ -159,6 +159,8 @@ class AuthConfigResponse(BaseSchema):
     """Public authentication capability flags (no secrets)."""
 
     google_enabled: bool = Field(False)
+    google_client_id: Optional[str] = None
+    email_delivery: str
     sms_enabled: bool = Field(False)
     otp_expire_minutes: int = Field(5)
     otp_resend_cooldown_seconds: int = Field(60)

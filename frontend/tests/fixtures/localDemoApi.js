@@ -1,10 +1,8 @@
-import { archetypes as sourceArchetypes } from '../data/archetypes.js'
-import { draftLimits } from '../pages/app/arenaPolicy.js'
-import { generateBattle } from './battleService.js'
+import { archetypes as sourceArchetypes } from '../../src/data/archetypes.js'
+import { draftLimits } from '../../src/pages/app/arenaPolicy.js'
+import { generateBattle } from '../../src/services/battleService.js'
 
-// This adapter is reachable only when Vite is running in the `local-demo`
-// development mode. It stores fictional data in this browser and never calls a
-// backend, email service, or model provider.
+// Historical fixture for offline unit tests only. Never import into the app.
 const STORAGE_KEY = 'sangram_local_demo_v1'
 export const LOCAL_DEMO_CODE = '246810'
 

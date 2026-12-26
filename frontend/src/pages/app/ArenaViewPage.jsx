@@ -105,7 +105,7 @@ export const ArenaViewPage = () => {
     </div>
     {!running && <section className="synthesis-column mt-6" style={{maxWidth: "76ch", marginInline: "auto"}} aria-labelledby="studio-synthesis-title">
         <div className="synthesis-verdict-card">
-          <div className="verdict-card-top"><span className="verdict-tag">{battle.source === 'local-mock' ? 'Local demo synthesis' : `Sangram AI · Edited by ${battle.fighters[0]?.name || 'the first participant'}`}</span></div>
+          <div className="verdict-card-top"><span className="verdict-tag">{`Sangram AI · Edited by ${battle.fighters[0]?.name || 'the first participant'}`}</span></div>
           <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
           <div className="verdict-text-box"><p>{battle.finalAnswer || 'No recommendation was returned.'}</p></div>
           {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}

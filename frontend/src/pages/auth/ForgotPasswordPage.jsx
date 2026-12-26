@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
-import { LocalDemoNotice } from '../../components/LocalDemoNotice';
 
 export const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [localResetPath, setLocalResetPath] = useState('');
+  const { authConfig } = useAuth();
+  const localMail = authConfig.email_delivery === 'file';
   const { showToast } = useToast();
 
   const handleSubmit = async (e) => {
@@ -26,8 +27,7 @@ export const ForgotPasswordPage = () => {
 
     setLoading(true);
     try {
-      const result = await authApi.forgotPassword(email);
-      if (result?.resetToken) setLocalResetPath(`/auth/reset-password?token=${encodeURIComponent(result.resetToken)}`);
+      await authApi.forgotPassword(email);
       setSubmitted(true);
       showToast('If the account exists, reset instructions have been sent.', 'success');
     } catch (err) { setError(err.message); }
@@ -36,7 +36,6 @@ export const ForgotPasswordPage = () => {
 
   return (
     <div className="auth-box animate-scale-in">
-      <LocalDemoNotice />
       <div className="auth-box-header">
         <div className="flex justify-center mb-3">
           <Logo size="md" showWordmark={true} href="/home" />
@@ -50,13 +49,12 @@ export const ForgotPasswordPage = () => {
       {submitted ? (
         <div className="success-state-box animate-fade-in">
           <div className="success-icon-badge">✓</div>
-          <h4 className="success-title">Check your inbox</h4>
+          <h4 className="success-title">{localMail ? 'Check the Sangram AI mail folder' : 'Check your inbox'}</h4>
           <p className="success-text">
-            We have sent password recovery instructions to <strong>{email}</strong>. Please check your spam folder if it doesn't appear in 2 minutes.
+            If an account exists for <strong>{email}</strong>, check the recovery message.
           </p>
           <div className="mt-4 flex flex-col gap-2">
-            <p className="text-muted">Use the secure link sent to your email to choose a new password.</p>
-            {localResetPath && <Link to={localResetPath} className="studio-secondary">Open local demo reset link</Link>}
+            <p className="text-muted">{localMail ? 'Open the latest message in your .sangram/mail folder and follow the reset link.' : 'Use the secure link sent to your email to choose a new password.'}</p>
             <Link to="/auth/login" className="back-link block text-center mt-2">
               ← Return to Login
             </Link>
@@ -64,7 +62,6 @@ export const ForgotPasswordPage = () => {
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="auth-form" noValidate>
-          {error && <div className="auth-alert error-alert" role="alert">{error}</div>}
           {error && (
             <div className="auth-alert error-alert" role="alert">
               <span>⚠ {error}</span>

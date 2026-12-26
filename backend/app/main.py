@@ -32,6 +32,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manages application startup and graceful resource cleanup."""
     settings = get_settings()
     setup_logging(log_level=settings.LOG_LEVEL, use_json=settings.LOG_JSON)
+    if settings.ENVIRONMENT == "production":
+        from app.services.auth_service import google_available
+        from app.services.sms import build_sms_sender
+        if settings.SMS_BACKEND != "disabled" and not build_sms_sender().enabled:
+            raise RuntimeError("Selected SMS backend is missing valid delivery settings.")
+        if settings.GOOGLE_CLIENT_ID and not google_available():
+            raise RuntimeError("Google verification dependencies are unavailable.")
     logger.info(
         f"Starting {settings.PROJECT_NAME} v{settings.VERSION} "
         f"[env={settings.ENVIRONMENT}, debug={settings.DEBUG}]"

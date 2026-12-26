@@ -262,7 +262,7 @@ class ModelGatewayService:
                     }[provider]
                     headers = {"Authorization": f"Bearer {key}"}
                     if provider == "openrouter":
-                        headers["HTTP-Referer"] = "https://sangramai.tech"
+                        headers["HTTP-Referer"] = self.settings.FRONTEND_URL
                         headers["X-Title"] = "Sangram AI"
                     response = await client.post(
                         base,

@@ -80,8 +80,49 @@ class GatewaySmsSender:
             raise ServiceUnavailableError("SMS delivery failed. Try again later.") from None
 
 
+class TwilioSmsSender:
+    """Programmable Messaging handles delivery. Sangram issues and consumes the OTP."""
+
+    enabled = True
+
+    def __init__(self, account: str, key: str, secret: str, service: str):
+        self._endpoint = f"https://api.twilio.com/2010-04-01/Accounts/{account}/Messages.json"
+        self._auth = (key, secret)
+        self._service = service
+
+    async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
+        try:
+            async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as client:
+                response = await client.post(
+                    self._endpoint, auth=self._auth,
+                    data={
+                        "To": to_e164, "MessagingServiceSid": self._service,
+                        "Body": f"Your Sangram AI code is {code}. It expires in {expires_minutes} minutes.",
+                        "ValidityPeriod": str(expires_minutes * 60),
+                    },
+                )
+                response.raise_for_status()
+                result = response.json()
+                if (isinstance(result, dict) and result.get("sid") and not result.get("error_code")
+                        and result.get("status") in {"accepted", "queued", "sending", "sent", "delivered"}):
+                    return
+        except (httpx.HTTPError, ValueError):
+            pass
+        raise ServiceUnavailableError("SMS delivery failed. Try again later.") from None
+
+
 def build_sms_sender() -> ISmsSender:
     s = get_settings()
+    if s.SMS_BACKEND == "twilio":
+        account = s.TWILIO_ACCOUNT_SID.strip()
+        key = s.TWILIO_API_KEY_SID.strip()
+        secret = s.TWILIO_API_KEY_SECRET.get_secret_value().strip()
+        service = s.TWILIO_MESSAGING_SERVICE_SID.strip()
+        if (re.fullmatch(r"AC[0-9a-fA-F]{32}", account) and re.fullmatch(r"SK[0-9a-fA-F]{32}", key)
+                and re.fullmatch(r"MG[0-9a-fA-F]{32}", service) and secret and secret.isascii()
+                and secret.isprintable()):
+            return TwilioSmsSender(account, key, secret, service)
+        return DisabledSmsSender()
     token = s.SMS_GATEWAY_TOKEN.get_secret_value().strip()
     if s.SMS_BACKEND == "https" and token and token.isascii() and token.isprintable():
         try:

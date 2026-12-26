@@ -1,0 +1,77 @@
+name: sangram
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: sangram
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique hex database password}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set a separate hex application password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "sangram"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [storage]
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      SECRET_KEY: ${SECRET_KEY:?Set the server signing key}
+      DATABASE_URL: postgresql+asyncpg://sangram:${APP_DB_PASSWORD}@db:5432/sangram
+      FRONTEND_URL: https://sangramai.tech
+      ALLOWED_ORIGINS: '["https://sangramai.tech"]'
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: lax
+      EMAIL_BACKEND: smtp
+      EMAIL_FROM: Sangram AI <no-reply@auth.sangramai.tech>
+      SMTP_HOST: smtp.resend.com
+      SMTP_PORT: "587"
+      SMTP_STARTTLS: "true"
+      SMTP_USERNAME: resend
+      SMTP_PASSWORD: ${RESEND_API_KEY:?Set the sending key}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set the Web client ID}
+      SMS_BACKEND: twilio
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:?Set the account SID}
+      TWILIO_API_KEY_SID: ${TWILIO_API_KEY_SID:?Set the API key SID}
+      TWILIO_API_KEY_SECRET: ${TWILIO_API_KEY_SECRET:?Set the API key secret}
+      TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:?Set the messaging service SID}
+      FREE_ONLY: "true"
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set the restricted OpenRouter key}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.29.74.2", "--no-access-log"]
+    networks: [web, storage]
+  edge:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../frontend/dist:/srv:ro
+      - certificates:/data
+      - caddy_config:/config
+    networks:
+      web:
+        ipv4_address: 172.29.74.2
+networks:
+  storage:
+    internal: true
+  web:
+    ipam:
+      config:
+        - subnet: 172.29.74.0/24
+volumes:
+  postgres:
+  certificates:
+  caddy_config:

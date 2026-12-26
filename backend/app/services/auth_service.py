@@ -412,7 +412,12 @@ class AuthService:
         except IntegrityError:
             await self.db.rollback()
             raise ConflictError("An account with this email already exists.")
-        await self._send_verification_code(user)
+        try:
+            await self._send_verification_code(user)
+        except ServiceUnavailableError:
+            raise ServiceUnavailableError(
+                "Account created, but email delivery failed. Sign in and request a new code."
+            ) from None
         return build_profile(user, profile, "free")
 
     async def authenticate(
@@ -931,12 +936,15 @@ class AuthService:
             )
             await self.db.commit()
             link = f"{self.settings.FRONTEND_URL.rstrip('/')}/auth/reset-password?token={token}"
-            await self.email.send(
-                user.email,
-                "Reset your Sangram AI password",
-                f"Use this link to choose a new password (valid {self.settings.PASSWORD_RESET_EXPIRE_MINUTES} minutes):\n"
-                f"{link}\nIf you did not request this, ignore this email.",
-            )
+            try:
+                await self.email.send(
+                    user.email,
+                    "Reset your Sangram AI password",
+                    f"Use this link to choose a new password (valid {self.settings.PASSWORD_RESET_EXPIRE_MINUTES} minutes):\n"
+                    f"{link}\nIf you did not request this, ignore this email.",
+                )
+            except ServiceUnavailableError:
+                logger.warning("Password reset email delivery failed.")
         return True  # identical response whether or not the account exists
 
     async def reset_password(self, token: str, new_password: str) -> bool:

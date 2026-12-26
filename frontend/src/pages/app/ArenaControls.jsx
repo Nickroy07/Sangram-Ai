@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { isLocalDemo } from '../../services/apiClient'
 import { catalogApi } from '../../services/api'
 import { StudioIcon } from '../../components/ArenaStudio'
 import { freePair, initialOrder, chooseModel } from './arenaPolicy'
@@ -47,7 +46,7 @@ export function ModelChoices({ choices, withLenses = true }) {
   const { order, models, lenses, perspectives, choose, setLens, ready, retry, loading, error } = choices
   if (loading) return <p className="aw-status" role="status">Loading free models and perspectives…</p>
   if (!ready) return <div className="aw-status" role="status">
-    {error ? 'Could not load the catalog.' : 'The free pair or its perspectives are unavailable.'}
+    {error ? 'Could not load the catalog.' : 'Live battles are unavailable. Both free models and their perspectives must be available to start.'}
     <button type="button" onClick={retry}>Retry catalog</button>
   </div>
   return <div className="aw-models">
@@ -83,9 +82,4 @@ export function ModelChoices({ choices, withLenses = true }) {
       </svg>
     </button>
   </div>
-}
-
-export function DemoNotice() {
-  return isLocalDemo
-    ? <span className="aw-demo">Simulated data</span> : null
 }

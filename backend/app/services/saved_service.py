@@ -27,8 +27,8 @@ class SavedAnswerService(ISavedAnswerService):
             raise ValidationError("Only completed battles can be saved.")
         row = SavedAnswer(
             id=str(uuid.uuid4()), user_id=user_id, battle_id=battle.id,
-            question=payload.question, final_answer=payload.finalAnswer,
-            fighters=json.dumps(payload.fighters), notes=payload.notes,
+            question=battle.question, final_answer=battle.final_answer,
+            fighters=json.dumps([battle.model_a, battle.model_b]), notes=payload.notes,
         )
         self.db.add(row)
         await self.db.commit()

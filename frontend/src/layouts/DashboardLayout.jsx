@@ -5,7 +5,6 @@ import { StudioIcon } from '../components/ArenaStudio'
 import { Logo } from '../components/common/Logo'
 import { battlesApi } from '../services/api'
 import { workspaceReturnFromLocation, workspaceStep } from '../utils/workspaceReturn'
-import { LocalDemoNotice } from '../components/LocalDemoNotice'
 
 const navigation = [
   ['arena', 'Arena', 'arena'], ['history', 'History', 'history'], ['saved', 'Saved answers', 'saved'],
@@ -117,7 +116,6 @@ export function DashboardLayout() {
         <span className="aw-beta">Free beta</span>
         <Link to="/app/settings/profile" className="aw-avatar" aria-label="Your profile">{user.name?.[0] || 'A'}</Link>
       </header>
-      <LocalDemoNotice>Scripted responses and fictional account data stay in this browser. No AI provider is contacted.</LocalDemoNotice>
       <main className="aw-main"><Outlet/></main>
     </div>
   </div>

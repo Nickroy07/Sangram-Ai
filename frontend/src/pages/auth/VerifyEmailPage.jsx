@@ -7,10 +7,9 @@ import { Button } from '../../components/common/Button';
 import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
 import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
-import { LocalDemoNotice } from '../../components/LocalDemoNotice';
 
 export const VerifyEmailPage = () => {
-  const { user, setUser, loading: authLoading } = useAuth();
+  const { user, setUser, authConfig, loading: authLoading } = useAuth();
   const { state } = useLocation();
   const intent = workspaceReturnFromState(state, user?.onboarding_completed ? '/app/arena' : '/app');
   const [code, setCode] = useState('');
@@ -66,14 +65,15 @@ export const VerifyEmailPage = () => {
 
   return (
     <div className="auth-box animate-scale-in">
-      <LocalDemoNotice verificationCode />
       <div className="auth-box-header text-center">
         <div className="flex justify-center mb-3">
           <Logo size="md" showWordmark={true} href="/home" />
         </div>
         <h2 className="auth-title">Verify your email</h2>
         <p className="auth-sub">
-          We sent a 6-digit confirmation code to your email. Enter it below to activate your account.
+          Enter the six-digit code for {user.email}. {authConfig.email_delivery === 'file'
+            ? 'On this local server, open the latest message in your Sangram AI mail folder.'
+            : authConfig.email_delivery === 'console' ? 'Check the development server console.' : 'Check your email inbox.'}
         </p>
       </div>
 
