@@ -21,7 +21,7 @@ origin = "http://127.0.0.1:4175"
 os.environ.update(ENVIRONMENT="test", FREE_ONLY="true", INTERNAL_FREE_TRIAL_ENABLED="true",
                   SECRET_KEY=secrets.token_hex(32), OPENROUTER_API_KEY="fixture-only",
                   FRONTEND_URL=origin, ALLOWED_ORIGINS=json.dumps([origin]),
-                  DATABASE_URL="sqlite+aiosqlite:///" + str(work / "qa.sqlite"),
+                  DATABASE_URL="sqlite+aiosqlite:///" + (work / "qa.sqlite").as_posix(),
                   EMAIL_BACKEND="console", GOOGLE_CLIENT_ID="", DEBUG="false")
 
 
@@ -31,7 +31,6 @@ def guard(event, args):
         raise RuntimeError("Backend egress is disabled")
 
 
-sys.addaudithook(guard)
 from app.api.deps import get_email_sender, get_sms_sender  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_engine, get_session_factory  # noqa: E402
@@ -85,6 +84,9 @@ async def intercept(self, request):
 
 
 async def main():
+    # Windows creates a local socket pair while initializing asyncio.
+    # Deny connections once the loop exists, before starting any fixtures.
+    sys.addaudithook(guard)
     httpx.AsyncHTTPTransport.handle_async_request = intercept
     auth_case = sys.argv[2] == "auth"
     if auth_case:
