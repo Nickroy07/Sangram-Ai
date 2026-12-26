@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, createSearchParams } from 'react-router-dom';
 import { faqs } from '../../data/faqs';
 import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
 import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
 import { StudioHeroMotion } from '../../components/StudioHeroMotion';
+
+function ArenaLink({ example, scenario }) {
+  const target = `/app/arena/new?${createSearchParams({ q: example.question, context: scenario.context })}`
+  return <Link to={target}>Try this question <StudioIcon name="arrow" size={15} /></Link>
+}
 
 export const HomePage = () => {
   const [activeFaq, setActiveFaq] = useState(0);
@@ -88,7 +93,7 @@ export const HomePage = () => {
               <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>
             </div>
           </div>
-          <ArenaStudio />
+          <ArenaStudio Action={ArenaLink} />
         </div>
       </section>
 
