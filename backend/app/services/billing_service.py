@@ -3,14 +3,14 @@
 Handles subscription records, customer billing status, and checkout validation.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import ModuleNotImplementedError, NotFoundError, ValidationError
+from app.core.errors import ModuleNotImplementedError, ValidationError
 from app.interfaces.billing import IBillingService
 from app.proposals.entities import Invoice as InvoiceRow, Subscription as SubscriptionRow
 from app.schemas.billing import (

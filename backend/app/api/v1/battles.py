@@ -13,6 +13,7 @@ from app.api.deps import (
     get_battle_service,
     get_battle_stream_service,
     get_current_principal,
+    get_db_session,
 )
 from app.interfaces.battles import IBattleService, IBattleStreamService
 from app.schemas.auth import CurrentPrincipal
@@ -73,10 +74,14 @@ async def stream_battle_events(
     last_event_id: Optional[str] = Header(None, alias="Last-Event-ID"),
     principal: CurrentPrincipal = Depends(get_current_principal),
     stream_service: IBattleStreamService = Depends(get_battle_stream_service),
+    db=Depends(get_db_session),
     battle_service: IBattleService = Depends(get_battle_service),
 ) -> StreamingResponse:
     """SSE debate turn and synthesis stream. Owned by Developer 4."""
     await battle_service.get_battle(battle_id=battle_id, user_id=principal.user_id)
+    # Release the authorization read before the stream starts its own short reads.
+    await db.close()
+
     async def sse_generator():
         try:
             async for event_name, data in stream_service.stream_events(battle_id, last_event_id, principal.user_id):

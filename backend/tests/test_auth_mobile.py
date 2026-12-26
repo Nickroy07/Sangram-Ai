@@ -63,7 +63,8 @@ def _google_claims(sub="g-sub-mobile-1", email="guser@sangram.ai"):
 def test_normalize_e164_and_masking():
     assert normalize_e164("+91", "98765 43210") == "+919876543210"
     assert normalize_e164("91", "098765-43210") == "+919876543210"
-    assert normalize_e164("+1", "(415) 555-2671") == "+14155552671"
+    with pytest.raises(ValidationError):
+        normalize_e164("+1", "(415) 555-2671")
     assert mask_phone("+919876543210") == "+********3210"
 
     for cc, num in [("", "9876543210"), ("+0", "9876543210"), ("+91", "abc123"), ("+1", "12")]:
@@ -89,7 +90,7 @@ async def test_sms_gateway_contract_and_failure_redaction(monkeypatch, caplog):
     monkeypatch.setattr(settings, "SMS_GATEWAY_TOKEN", SecretStr("unit-test-key"))
     sender = build_sms_sender()
     assert sender.enabled
-    number, code = "+14155552671", "045678"
+    number, code = "+919876543210", "045678"
     status = 202
 
     async def post(self, url, headers, json):
@@ -215,7 +216,7 @@ async def test_google_only_user_can_link_mobile_with_fresh_google_token(client, 
     )
     wrong = await client.post(
         "/api/auth/mobile/link/send",
-        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-other"},
+        json={"country_code": "+91", "number": "9155550101", "google_credential": "mock-google-token-other"},
     )
     assert wrong.status_code == 422
 
@@ -226,7 +227,7 @@ async def test_google_only_user_can_link_mobile_with_fresh_google_token(client, 
     )
     stale = await client.post(
         "/api/auth/mobile/link/send",
-        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-stale"},
+        json={"country_code": "+91", "number": "9155550101", "google_credential": "mock-google-token-stale"},
     )
     assert stale.status_code == 422
     assert not sms_outbox.sent
@@ -238,7 +239,7 @@ async def test_google_only_user_can_link_mobile_with_fresh_google_token(client, 
     )
     ok = await client.post(
         "/api/auth/mobile/link/send",
-        json={"country_code": "+1", "number": "4155550101", "google_credential": "mock-google-token-match"},
+        json={"country_code": "+91", "number": "9155550101", "google_credential": "mock-google-token-match"},
     )
     assert ok.status_code == 200
     assert len(sms_outbox.sent) == 1

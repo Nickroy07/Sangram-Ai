@@ -98,6 +98,21 @@ class Outbox:
 
 @pytest_asyncio.fixture
 async def db_engine():
+    import os
+    import uuid
+    port = os.environ.get("SANGRAM_TEST_MONGO_PORT")
+    if port:
+        from app.db.atlas import AtlasStore
+        name = "test_sangram_" + uuid.uuid4().hex
+        store = AtlasStore(f"mongodb://127.0.0.1:{int(port)}/?directConnection=true", name)
+        engine = store.engine()
+        try:
+            yield engine
+        finally:
+            await engine.dispose()
+            await store.client.drop_database(name)
+            await store.client.close()
+        return
     engine = create_async_engine(
         "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )

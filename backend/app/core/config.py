@@ -5,6 +5,7 @@ Enforces strict production security validation.
 """
 
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 from functools import lru_cache
@@ -61,7 +62,8 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
 
     # Email delivery (console = log to stdout in development only)
-    EMAIL_BACKEND: Literal["console", "file", "smtp"] = "console"
+    EMAIL_BACKEND: Literal["console", "file", "smtp", "resend"] = "console"
+    RESEND_API_KEY: SecretStr = SecretStr("")
     LOCAL_MAIL_DIR: Path = Path.home() / ".sangram" / "mail"
     EMAIL_FROM: str = "Sangram AI <no-reply@sangram.ai>"
     SMTP_HOST: str = ""
@@ -93,15 +95,17 @@ class Settings(BaseSettings):
         description="List of origins permitted to make cross-origin requests.",
     )
 
-    # Database Infrastructure (PostgreSQL with asyncpg driver)
+    # Persistent storage: PostgreSQL or dedicated MongoDB Atlas beta.
     DATABASE_URL: str = Field(
         default="postgresql+asyncpg://postgres:postgres@localhost:5432/sangram_ai",
-        description="SQLAlchemy async connection URL using asyncpg driver.",
+        repr=False, description="PostgreSQL asyncpg URL or MongoDB Atlas SRV URL.",
     )
     # Provider credentials stay on the server and are never exposed to the browser.
     OPENAI_API_KEY: str = ""
     FREE_ONLY: bool = True
-    # Explicit opt-in for intercepted test fixtures only. Production has no override.
+    # Production requires independent approval and fresh, zero-price metadata.
+    PUBLIC_FREE_BATTLES_ENABLED: bool = False
+    # Explicit opt-in for intercepted test fixtures only.
     INTERNAL_FREE_TRIAL_ENABLED: bool = False
     OPENROUTER_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
@@ -169,13 +173,29 @@ class Settings(BaseSettings):
                 raise ValueError("COOKIE_SECURE must be true in production.")
             if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
                 raise ValueError("SameSite=None requires COOKIE_SECURE=true.")
-            if self.EMAIL_BACKEND != "smtp":
-                raise ValueError("EMAIL_BACKEND must be smtp in production.")
-            if not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
-                raise ValueError("DATABASE_URL must use PostgreSQL with asyncpg in production.")
-            if not self.SMTP_HOST.strip() or not self.EMAIL_FROM.strip():
+            if self.EMAIL_BACKEND not in {"smtp", "resend"}:
+                raise ValueError("EMAIL_BACKEND must be smtp or resend in production.")
+            if self.GOOGLE_CLIENT_ID and not re.fullmatch(
+                r"[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", self.GOOGLE_CLIENT_ID
+            ):
+                raise ValueError("Use a Google web client ID for GOOGLE_CLIENT_ID.")
+            if self.PUBLIC_FREE_BATTLES_ENABLED and (
+                not self.OPENROUTER_API_KEY.strip() or self.INTERNAL_FREE_TRIAL_ENABLED
+            ):
+                raise ValueError("Public free battles require a provider key and test mode disabled.")
+            if self.DATABASE_URL.startswith("mongodb+srv://"):
+                url = urlsplit(self.DATABASE_URL)
+                if not (
+                    url.hostname and url.hostname.endswith(".mongodb.net")
+                    and url.username and url.password and url.path in ("", "/", "/sangramai")
+                    and not url.fragment and not url.query and ":" not in url.netloc.rsplit("@", 1)[-1]
+                ):
+                    raise ValueError("Use the Atlas SRV URL with credentials and no query parameters.")
+            elif not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
+                raise ValueError("DATABASE_URL requires PostgreSQL with asyncpg or a MongoDB Atlas SRV URL.")
+            if not self.EMAIL_FROM.strip() or (self.EMAIL_BACKEND == "smtp" and not self.SMTP_HOST.strip()):
                 raise ValueError("Set SMTP_HOST and EMAIL_FROM before production.")
-            if not self.SMTP_STARTTLS and not self.SMTP_USE_TLS:
+            if self.EMAIL_BACKEND == "smtp" and not self.SMTP_STARTTLS and not self.SMTP_USE_TLS:
                 raise ValueError("Production SMTP requires STARTTLS or implicit TLS.")
             if self.FRONTEND_URL not in self.ALLOWED_ORIGINS:
                 raise ValueError("Include FRONTEND_URL in ALLOWED_ORIGINS.")
@@ -185,6 +205,10 @@ class Settings(BaseSettings):
                         or parsed.path or parsed.query or parsed.fragment or "*" in origin):
                     raise ValueError("ALLOWED_ORIGINS must contain exact HTTPS origins without paths.")
 
+        if self.EMAIL_BACKEND == "resend":
+            key = self.RESEND_API_KEY.get_secret_value().strip()
+            if not key or not key.isascii() or not key.isprintable():
+                raise ValueError("Set RESEND_API_KEY for Resend delivery.")
         if self.EMAIL_BACKEND == "smtp":
             if self.SMTP_USE_TLS and self.SMTP_STARTTLS:
                 raise ValueError("Set only one of SMTP_USE_TLS and SMTP_STARTTLS.")

@@ -64,6 +64,15 @@ class ModelGatewayService:
         self.settings = get_settings()
 
     def _generation_allowed(self) -> bool:
+        if self.settings.ENVIRONMENT == "production":
+            from app.services.free_catalog_check import pair_verified
+            return (
+                self.settings.FREE_ONLY is True
+                and self.settings.PUBLIC_FREE_BATTLES_ENABLED is True
+                and self.settings.INTERNAL_FREE_TRIAL_ENABLED is False
+                and bool(self.settings.OPENROUTER_API_KEY.strip())
+                and FREE_MODELS == _PINNED_ROUTES and pair_verified()
+            )
         return (
             self.settings.ENVIRONMENT == "test"
             and self.settings.FREE_ONLY is True
@@ -119,7 +128,7 @@ class ModelGatewayService:
         self, api_model: str, key: str, system_prompt: str, prompt: str
     ) -> str:
         """Legacy adapter retained for isolated SDK regression tests only."""
-        if not self._generation_allowed():
+        if self.settings.ENVIRONMENT != "test" or not self._generation_allowed():
             raise ForbiddenError(HOLD_MESSAGE)
         try:
             from google import genai
@@ -299,7 +308,13 @@ class ModelGatewayService:
                         data = response.json(parse_float=Decimal)
                     except (ValueError, InvalidOperation):
                         data = {}
-                    require_zero_reported_cost(data)
+                    try:
+                        require_zero_reported_cost(data)
+                    except AppException:
+                        if self.settings.ENVIRONMENT == "production":
+                            from app.services.free_catalog_check import suspend_generation
+                            suspend_generation()
+                        raise
                     text = data["choices"][0]["message"]["content"]
                 elif provider == "anthropic":
                     response = await client.post(

@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from typing import Protocol
 
+import httpx
+
 from app.core.config import get_settings
 from app.core.errors import ServiceUnavailableError
 
@@ -64,6 +66,28 @@ class SmtpEmailSender:
         raise ServiceUnavailableError("Email delivery failed. Please retry shortly.") from None
 
 
+class ResendEmailSender:
+    """HTTPS delivery for hosts without outbound SMTP."""
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        settings = get_settings()
+        key = settings.RESEND_API_KEY.get_secret_value().strip()
+        try:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
+                response = await client.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={"from": settings.EMAIL_FROM, "to": [to], "subject": subject, "text": body},
+                )
+                response.raise_for_status()
+                result = response.json()
+                if isinstance(result, dict) and isinstance(result.get("id"), str) and result["id"].strip():
+                    return
+        except (httpx.HTTPError, ValueError):
+            pass
+        raise ServiceUnavailableError("Email delivery failed. Please retry shortly.") from None
+
+
 def build_email_sender() -> IEmailSender:
-    return {"smtp": SmtpEmailSender, "file": FileEmailSender,
+    return {"resend": ResendEmailSender, "smtp": SmtpEmailSender, "file": FileEmailSender,
             "console": ConsoleEmailSender}[get_settings().EMAIL_BACKEND]()

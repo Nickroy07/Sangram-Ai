@@ -1,6 +1,6 @@
 # Task 03 · Provider clearance decision
 
-**HOLD.** Public generation remains unavailable. Only Nikhil can decide whether to revisit this after independent verification. There is no production enable switch in this patch.
+**HOLD.** Public generation remains unavailable. Only Nikhil can decide whether to revisit this after independent verification. The optional production switch is off. See [the deployment guide](../deploy/FREE_LAUNCH.md) for the current release checks. The review below records the previous test-only policy.
 
 | Alias | Exact OpenRouter request ID | Guardrail checkpoint, for comparison only | Evidence and unresolved decision |
 | --- | --- | --- | --- |

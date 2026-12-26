@@ -4,11 +4,14 @@ Run from backend: python -m app.services.free_catalog_check
 Public catalog and endpoint metadata are not proof of account access or cost.
 No key is read or sent. No model request is made.
 """
+import asyncio
+import logging
+import time
 from decimal import Decimal, InvalidOperation
 
 import httpx
 
-from app.services.model_gateway import FREE_MODELS
+from app.services.model_gateway import FREE_MODELS, _PINNED_ROUTES
 
 BASE_URL = "https://openrouter.ai/api/v1/models"
 
@@ -39,7 +42,9 @@ def check_model(model_id: str, catalog: list, details: dict) -> list[str]:
     if not zero_pricing(row.get("pricing")):
         problems.append("catalog pricing is not explicitly zero")
     arch = row.get("architecture") or {}
-    if "text" not in arch.get("input_modalities", []) or "text" not in arch.get("output_modalities", []):
+    if not isinstance(arch, dict) or not all(
+        isinstance(arch.get(k), list) and "text" in arch[k] for k in ("input_modalities", "output_modalities")
+    ):
         problems.append("text input/output not listed")
     if details.get("id") != model_id:
         problems.append("endpoint metadata does not match exact request ID")
@@ -50,12 +55,54 @@ def check_model(model_id: str, catalog: list, details: dict) -> list[str]:
         problems.append("at least one endpoint is not explicitly zero-priced")
     # The provider reports these health values in the public endpoint response.
     # Treat missing/zero recent uptime as unverified, not as a usable route.
-    if not any(isinstance(e, dict) and e.get("status") == 0
-               and isinstance(e.get("uptime_last_5m"), (int, float))
-               and e["uptime_last_5m"] > 0 and zero_pricing(e.get("pricing"))
+    if not any(isinstance(e, dict) and type(e.get("status")) is int and e["status"] == 0
+               and type(e.get("uptime_last_5m")) in (int, float, Decimal)
+               and 0 < e["uptime_last_5m"] <= 100 and zero_pricing(e.get("pricing"))
                for e in endpoints):
         problems.append("no zero-priced endpoint reports healthy recent uptime")
     return problems
+
+
+# Per worker, only an explicit public opt-in starts the monitor. An ambiguous
+# inference receipt pauses this worker until the operator restarts it.
+_verified_until = 0.0
+_suspended = False
+
+
+def pair_verified() -> bool:
+    return not _suspended and time.monotonic() < _verified_until
+
+
+def suspend_generation() -> None:
+    global _suspended
+    _suspended = True
+
+
+async def refresh_pair() -> bool:
+    global _verified_until
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as client:
+            async def read(url):
+                response = await client.get(url)
+                response.raise_for_status()
+                return response.json(parse_float=Decimal)["data"]
+
+            models = tuple(_PINNED_ROUTES.values())
+            catalog, *details = await asyncio.gather(
+                read(BASE_URL), *(read(f"{BASE_URL}/{model}/endpoints") for model in models)
+            )
+            valid = all(not check_model(model, catalog, data) for model, data in zip(models, details))
+    except (httpx.HTTPError, KeyError, TypeError, ValueError, InvalidOperation):
+        valid = False
+    _verified_until = time.monotonic() + 300 if valid else 0.0
+    return pair_verified()
+
+
+async def monitor_pair() -> None:
+    while not _suspended:
+        if not await refresh_pair():
+            logging.getLogger(__name__).warning("Free model verification failed. Holding generation.")
+        await asyncio.sleep(180)
 
 
 def main() -> int:
@@ -63,7 +110,7 @@ def main() -> int:
         with httpx.Client(timeout=15, follow_redirects=False) as client:
             res = client.get(BASE_URL)
             res.raise_for_status()
-            catalog = res.json()["data"]
+            catalog = res.json(parse_float=Decimal)["data"]
             failures = 0
             for alias, model in FREE_MODELS.items():
                 res = client.get(f"{BASE_URL}/{model}/endpoints")
@@ -71,7 +118,7 @@ def main() -> int:
                     print(f"FAIL {alias}: {model} endpoint metadata HTTP {res.status_code}")
                     failures += 1
                     continue
-                data = res.json()["data"]
+                data = res.json(parse_float=Decimal)["data"]
                 issues = check_model(model, catalog, data)
                 failures += bool(issues)
                 print(f"{'FAIL ' + '; '.join(issues) if issues else 'PASS public metadata'} {alias}: {model}")

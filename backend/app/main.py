@@ -47,19 +47,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     )
 
     # Note: External AI model providers, payment gateways, and email services
-    # are NEVER contacted at startup to allow zero-dependency booting.
+    # receive no user requests at startup. The optional monitor only reads public metadata.
 
+    monitor = None
+    if settings.ENVIRONMENT == "production" and settings.PUBLIC_FREE_BATTLES_ENABLED:
+        from app.services.free_catalog_check import monitor_pair
+        monitor = asyncio.create_task(monitor_pair(), name="free-model-health")
     recovery = None
-    if settings.DATABASE_URL.startswith("postgresql+asyncpg://"):
+    if settings.DATABASE_URL.startswith(("postgresql+asyncpg://", "mongodb+srv://", "mongodb://")):
         recovery = asyncio.create_task(recovery_loop(), name="battle-recovery")
     try:
         yield
     finally:
         logger.info("Initiating graceful backend shutdown...")
-        if recovery is not None:
-            recovery.cancel()
-            with suppress(asyncio.CancelledError):
-                await recovery
+        for task in (monitor, recovery):
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
         await close_db_engine()
         logger.info("Shutdown complete.")
 

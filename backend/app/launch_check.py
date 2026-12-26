@@ -1,4 +1,4 @@
-"""Read-only deployment check. Reports configuration and schema, never secret values."""
+"""Deployment check. Atlas can initialize the empty metadata record. Reports configuration and schema, never secret values."""
 
 import asyncio
 import sys
@@ -19,12 +19,13 @@ def capabilities():
     settings = get_settings()
     return {
         "production settings": settings.ENVIRONMENT == "production",
-        "PostgreSQL": settings.DATABASE_URL.startswith("postgresql+asyncpg://"),
-        "SMTP": settings.EMAIL_BACKEND == "smtp" and bool(settings.SMTP_HOST.strip()),
+        "production database": settings.DATABASE_URL.startswith(("postgresql+asyncpg://", "mongodb+srv://")),
+        "email": (settings.EMAIL_BACKEND == "smtp" and bool(settings.SMTP_HOST.strip()))
+                 or (settings.EMAIL_BACKEND == "resend" and bool(settings.RESEND_API_KEY.get_secret_value().strip())),
         "Google": google_available() and settings.GOOGLE_CLIENT_ID.strip().endswith(".apps.googleusercontent.com"),
-        "SMS": build_sms_sender().enabled,
+        "SMS disabled or configured": settings.SMS_BACKEND == "disabled" or build_sms_sender().enabled,
         "generation hold settings": (
-            settings.FREE_ONLY and not settings.INTERNAL_FREE_TRIAL_ENABLED
+            settings.FREE_ONLY and not settings.PUBLIC_FREE_BATTLES_ENABLED and not settings.INTERNAL_FREE_TRIAL_ENABLED
             and not settings.OPENROUTER_API_KEY.strip()
         ),
     }
@@ -42,10 +43,13 @@ async def main():
             print("Invalid setting", ".".join(map(str, problem["loc"])), problem["msg"])
         return 1
     try:
-        head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
         async with get_engine().connect() as conn:
-            versions = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalars().all()
-            checks["database at migration head"] = versions == [head]
+            if get_settings().DATABASE_URL.startswith("mongodb+srv://"):
+                checks["Atlas records and schema loaded"] = (await conn.scalar(text("SELECT count(*) FROM _local"))) == 1
+            else:
+                head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+                versions = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalars().all()
+                checks["database at migration head"] = versions == [head]
     except Exception as exc:
         print("Database check failed:", type(exc).__name__)
         checks["database at migration head"] = False
@@ -53,7 +57,8 @@ async def main():
         await close_db_engine()
     for name, ok in checks.items():
         print("OK" if ok else "MISSING", name)
-    print("HOLD: This release does not enable live AI generation.")
+    print("SMS:", "configured for India" if build_sms_sender().enabled else "disabled")
+    print("This check targets the initial deployment with public generation disabled.")
     print("No external provider was tested. Verify delivery, sign-in, inference and billing separately.")
     return 0 if all(checks.values()) else 1
 

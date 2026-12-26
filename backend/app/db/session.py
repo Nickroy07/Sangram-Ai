@@ -24,11 +24,19 @@ _engine: Optional[AsyncEngine] = None
 _session_factory: Optional[async_sessionmaker[AsyncSession]] = None
 
 
+_atlas = None
+
+
 def get_engine() -> AsyncEngine:
     """Returns or lazily creates the async SQLAlchemy engine."""
-    global _engine
+    global _engine, _atlas
     if _engine is None:
         settings = get_settings()
+        if settings.DATABASE_URL.startswith(("mongodb+srv://", "mongodb://")):
+            from app.db.atlas import AtlasStore
+            _atlas = AtlasStore(settings.DATABASE_URL)
+            _engine = _atlas.engine()
+            return _engine
         kwargs = {
             "echo": settings.DEBUG,
             "hide_parameters": True,  # Never include phone numbers or auth values in SQL logs.
@@ -72,12 +80,15 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 async def close_db_engine() -> None:
     """Gracefully closes all pooled connections on application shutdown."""
-    global _engine, _session_factory
+    global _engine, _session_factory, _atlas
     if _engine is not None:
         logger.info("Closing database engine and connection pool...")
         await _engine.dispose()
         _engine = None
         _session_factory = None
+        if _atlas is not None:
+            await _atlas.client.close()
+            _atlas = None
         logger.info("Database engine closed.")
 
 

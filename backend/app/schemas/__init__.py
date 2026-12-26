@@ -67,6 +67,7 @@ __all__ = [
     "PaginationParams",
     "PaginatedResponse",
     "CurrentPrincipal",
+    "GoogleLoginRequest",
     "LoginRequest",
     "RegisterRequest",
     "TokenResponse",

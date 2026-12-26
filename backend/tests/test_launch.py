@@ -83,16 +83,16 @@ async def test_twilio_delivery_and_rejection(monkeypatch):
     async def post(self, url, auth, data):
         assert url == f"https://api.twilio.com/2010-04-01/Accounts/{s.TWILIO_ACCOUNT_SID}/Messages.json"
         assert auth == (s.TWILIO_API_KEY_SID, "fixture-only")
-        assert data["To"] == "+14155550101" and "003456" in data["Body"]
+        assert data["To"] == "+919155550101" and "003456" in data["Body"]
         assert data["MessagingServiceSid"] == s.TWILIO_MESSAGING_SERVICE_SID
         assert data["ValidityPeriod"] == "300"
         return httpx.Response(201, request=httpx.Request("POST", url), json={"sid":"fixture","status":status})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
-    await sender.send_otp("+14155550101", "003456", 5)
+    await sender.send_otp("+919155550101", "003456", 5)
     status = "failed"
     with pytest.raises(ServiceUnavailableError):
-        await sender.send_otp("+14155550101", "003456", 5)
+        await sender.send_otp("+919155550101", "003456", 5)
 
 
 async def test_reset_delivery_failure_keeps_generic_response(client, outbox, monkeypatch):

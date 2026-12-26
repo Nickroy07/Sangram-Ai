@@ -5,15 +5,7 @@ import { authApi } from '../../services/api';
 import { Button } from './Button';
 import { Input } from './Input';
 
-export const COUNTRY_CODES = [
-  { code: '+91', label: 'India (+91)' },
-  { code: '+1', label: 'US / Canada (+1)' },
-  { code: '+44', label: 'UK (+44)' },
-  { code: '+61', label: 'Australia (+61)' },
-  { code: '+65', label: 'Singapore (+65)' },
-  { code: '+971', label: 'UAE (+971)' },
-  { code: '+49', label: 'Germany (+49)' },
-];
+
 
 export const MobileOtpLogin = ({ onAuthenticated }) => {
   const { authConfig, loginWithMobile } = useAuth();
@@ -21,7 +13,7 @@ export const MobileOtpLogin = ({ onAuthenticated }) => {
 
   const [expanded, setExpanded] = useState(false);
   const [step, setStep] = useState('phone'); // phone | otp
-  const [countryCode, setCountryCode] = useState('+91');
+  const countryCode = '+91';
   const [number, setNumber] = useState('');
   const [otp, setOtp] = useState('');
   const [resendSeconds, setResendSeconds] = useState(0);
@@ -45,8 +37,8 @@ export const MobileOtpLogin = ({ onAuthenticated }) => {
     setInfo('');
 
     const cleaned = number.replace(/[\s\-().]+/g, '');
-    if (!cleaned || !/^[0-9]{6,14}$/.test(cleaned)) {
-      setError('Enter a valid mobile number using digits only.');
+    if (!cleaned || !/^0?[6-9][0-9]{9}$/.test(cleaned)) {
+      setError('Enter a 10-digit Indian mobile number.');
       return;
     }
 
@@ -147,19 +139,7 @@ export const MobileOtpLogin = ({ onAuthenticated }) => {
           <div className="mobile-number-grid">
             <div className="mobile-cc-field">
               <label htmlFor="mobile-login-cc" className="field-label">Code</label>
-              <select
-                id="mobile-login-cc"
-                className="mobile-select"
-                value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
-                disabled={loading}
-              >
-                {COUNTRY_CODES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              <input id="mobile-login-cc" className="mobile-select" value="India (+91)" readOnly />
             </div>
             <Input
               id="mobile-login-number"

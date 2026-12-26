@@ -16,7 +16,9 @@ LEASE = timedelta(seconds=180)
 def live_checkpoint(db):
     if db.get_bind().dialect.name == "postgresql":
         return Battle.updated_at > func.clock_timestamp() - LEASE
-    return True  # SQLite has no competing-worker recovery loop.
+    if getattr(db.get_bind().dialect, "sangram_atlas", False):
+        return Battle.updated_at > datetime.now(timezone.utc) - LEASE
+    return True  # Isolated SQLite fixtures have no recovery loop.
 
 
 async def lock_budget(db):
@@ -65,7 +67,7 @@ async def charge_dispatch(battle_id: str):
             await count_dispatch(db)
         # Recheck after commit in case cancellation won while releasing
         # the transaction. A committed attempt is never refunded.
-        if db.get_bind().dialect.name == "postgresql":
+        if db.get_bind().dialect.name == "postgresql" or getattr(db.get_bind().dialect, "sangram_atlas", False):
             active = await db.scalar(select(Battle.id).where(
                 Battle.id == battle_id, Battle.status == "running", live_checkpoint(db)
             ))

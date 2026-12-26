@@ -8,26 +8,19 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import ServiceUnavailableError, ValidationError
 
-# Countries shown by the two phone forms. Strip only a local trunk prefix,
-# never significant zeros or international dial-out prefixes.
-_NATIONAL_LENGTHS = {
-    "1": (10, 10), "44": (9, 10), "49": (10, 11), "61": (9, 9),
-    "65": (8, 8), "91": (10, 10), "971": (9, 9),
-}
+
+def require_indian_mobile(phone: str) -> None:
+    if not re.fullmatch(r"\+91[6-9][0-9]{9}", phone):
+        raise ValidationError("Enter a 10-digit Indian mobile number (+91).")
 
 
 def normalize_e164(country_code: str, national_number: str) -> str:
-    """Normalize a country code + national number into strict E.164 format."""
-    cc = country_code.strip().removeprefix("+")
-    if cc not in _NATIONAL_LENGTHS:
-        raise ValidationError("Select a supported country code.")
-    digits = re.sub(r"[\s().-]", "", national_number)
-    if cc in {"44", "49", "61", "91", "971"}:
-        digits = digits.removeprefix("0")
-    minimum, maximum = _NATIONAL_LENGTHS[cc]
-    if not re.fullmatch(r"[1-9][0-9]+", digits) or not minimum <= len(digits) <= maximum:
-        raise ValidationError("Check the mobile number and selected country code.")
-    return f"+{cc}{digits}"
+    if country_code.strip() not in {"91", "+91"}:
+        raise ValidationError("Mobile verification is available only in India (+91).")
+    digits = re.sub(r"[\s().-]", "", national_number).removeprefix("0")
+    phone = f"+91{digits}"
+    require_indian_mobile(phone)
+    return phone
 
 
 def mask_phone(phone_e164: str) -> str:
@@ -67,6 +60,7 @@ class GatewaySmsSender:
         self._token = token
 
     async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
+        require_indian_mobile(to_e164)
         try:
             async with httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(
@@ -91,6 +85,7 @@ class TwilioSmsSender:
         self._service = service
 
     async def send_otp(self, to_e164: str, code: str, expires_minutes: int) -> None:
+        require_indian_mobile(to_e164)
         try:
             async with httpx.AsyncClient(timeout=8, follow_redirects=False, trust_env=False) as client:
                 response = await client.post(

@@ -1,5 +1,7 @@
 # Sangram AI
 
+For the current India beta, see [the Render and MongoDB Atlas launch guide](deploy/FREE_LAUNCH.md). SMS and public generation start disabled.
+
 React and FastAPI serve a shared origin. Accounts, sessions, verification, preferences, battles, saved answers and history use the API. The app has no in-browser demo mode.
 
 ## Local setup

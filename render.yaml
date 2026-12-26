@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: sangram-ai
+    region: singapore
+    domains:
+      - sangramai.tech
+    runtime: docker
+    plan: free
+    autoDeployTrigger: 'off'
+    dockerfilePath: ./deploy/Render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: FRONTEND_URL
+        value: https://sangramai.tech
+      - key: ALLOWED_ORIGINS
+        value: '["https://sangramai.tech"]'
+      # MongoDB Atlas only, no SQL database on this service.
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: EMAIL_BACKEND
+        value: resend
+      - key: EMAIL_FROM
+        value: Sangram AI <no-reply@sangramai.tech>
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMS_BACKEND
+        value: disabled
+      - key: FREE_ONLY
+        value: 'true'
+      - key: INTERNAL_FREE_TRIAL_ENABLED
+        value: 'false'
+      - key: PUBLIC_FREE_BATTLES_ENABLED
+        value: 'false'
+      - key: DB_HEALTH_TIMEOUT_SECONDS
+        value: '5'

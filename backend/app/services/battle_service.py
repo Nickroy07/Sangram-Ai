@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 import uuid
 from typing import List, Optional, Tuple
 
@@ -30,11 +31,16 @@ _workers = set()
 
 async def recover_abandoned(db):
     """Close expired leases in one short transaction. Never enqueue a replay."""
-    if db.get_bind().dialect.name != "postgresql":
+    dialect = db.get_bind().dialect
+    if dialect.name == "postgresql":
+        cutoff = func.clock_timestamp() - LEASE
+    elif getattr(dialect, "sangram_atlas", False):
+        cutoff = datetime.now(timezone.utc) - LEASE
+    else:
         return 0
     stale = (await db.scalars(select(BattleRow).where(
         BattleRow.status.in_(("pending", "running")),
-        BattleRow.updated_at <= func.clock_timestamp() - LEASE,
+        BattleRow.updated_at <= cutoff,
     ).with_for_update(skip_locked=True).execution_options(populate_existing=True))).all()
     for row in stale:
         row.status = "failed"
@@ -187,6 +193,8 @@ class BattleService(IBattleService):
                         return
                     if db.get_bind().dialect.name == "postgresql":
                         checkpoint.updated_at = func.clock_timestamp()
+                    elif getattr(db.get_bind().dialect, 'sangram_atlas', False):
+                        checkpoint.updated_at = datetime.now(timezone.utc)
                     db.add_all(messages)
                     db.add(BattleRoundSummary(
                         id=str(uuid.uuid4()), battle_id=battle_id, round=round_no,

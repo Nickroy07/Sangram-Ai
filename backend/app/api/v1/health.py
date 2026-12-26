@@ -3,7 +3,7 @@
 GET /health:       Convenience alias for the liveness probe.
 GET /health/live:  Application process is running and responding to HTTP requests.
                    Independent of database or downstream network health.
-GET /health/ready: Bounded check of PostgreSQL database connectivity.
+GET /health/ready: Bounded check of the configured database connection.
                    Returns 200 OK when connected; returns 503 SERVICE_UNAVAILABLE when down.
 """
 
@@ -58,7 +58,7 @@ async def health_check() -> HealthLiveResponse:
         }
     },
     summary="Database & Backend Readiness Probe",
-    description="Executes a bounded SELECT 1 ping against PostgreSQL. Returns 503 if unreachable.",
+    description="Executes a bounded SELECT 1 ping against the configured database. Returns 503 if unreachable.",
 )
 async def health_ready() -> HealthReadyResponse:
     """Readiness probe ensuring database connection pool is operational."""
