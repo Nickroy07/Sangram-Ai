@@ -182,7 +182,7 @@ diff --git a/qa05/browser.mjs b/qa05/browser.mjs
 new file mode 100644
 --- /dev/null
 +++ b/qa05/browser.mjs
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,433 @@
 +// Node 22 and installed Chrome only. Do not log page text, URLs, codes or request bodies.
 +import { spawn } from 'node:child_process'
 +import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -291,7 +291,7 @@ new file mode 100644
 +}
 +async function press(key) {
 +  for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',
-+    {type,key,code:key,windowsVirtualKeyCode:key==='Escape'?27:9})
++    {type,key,code:key,windowsVirtualKeyCode:key==='Escape'?27:key==='Enter'?13:9})
 +}
 +async function shot(tag,scroll) {
 +  await evaluate(async s=>{
@@ -395,11 +395,28 @@ new file mode 100644
 +    await wait(()=>document.querySelector('.aw-side.aw-open') &&
 +      getComputedStyle(document.querySelector('#dashboard-close-menu')).visibility==='visible','drawer visible')
 +    await delay(350)
-+    await observe('drawer-focus',()=>evaluate(()=>document.activeElement.id==='dashboard-close-menu'))
++    const drawerFocus=async mode=>{
++      const focus=await evaluate(()=>{
++        const el=document.activeElement
++        if(el.id==='dashboard-close-menu') return 'close'
++        if(el.id==='dashboard-menu-toggle') return 'trigger'
++        if(el===document.body) return 'body'
++        return el.closest('#workspace-nav')?'inside':'outside'
++      })
++      await observe('drawer-focus-'+mode+' active='+focus,()=>focus==='close')
++    }
++    await drawerFocus('pointer')
 +    if(!i && width===390) await shot('drawer')
 +    await press('Escape')
 +    await wait(()=>document.querySelector('#dashboard-menu-toggle').getAttribute('aria-expanded')==='false','Escape')
 +    await observe('Escape-restore-focus',()=>evaluate(()=>document.activeElement.id==='dashboard-menu-toggle'))
++    await press('Enter')
++    await wait(()=>document.querySelector('.aw-side.aw-open'),'keyboard drawer visible')
++    await delay(350)
++    await drawerFocus('keyboard')
++    await press('Escape')
++    await wait(()=>document.querySelector('#dashboard-menu-toggle').getAttribute('aria-expanded')==='false','keyboard Escape')
++    await observe('keyboard-Escape-restore-focus',()=>evaluate(()=>document.activeElement.id==='dashboard-menu-toggle'))
 +  }
 +  if(!i) await shot('arena')
 +}
