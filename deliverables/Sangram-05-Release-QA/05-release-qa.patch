@@ -1,0 +1,666 @@
+diff --git a/qa05/mock_app.py b/qa05/mock_app.py
+new file mode 100644
+--- /dev/null
++++ b/qa05/mock_app.py
+@@ -0,0 +1,79 @@
++"""Ephemeral FastAPI fixture. Run only through qa05/browser.sh from a clean checkout."""
++import asyncio
++import json
++import os
++from pathlib import Path
++import re
++import secrets
++import sys
++
++import httpx
++import uvicorn
++
++root = Path(__file__).resolve().parents[1]
++work = Path(sys.argv[1]).resolve(strict=True)
++if (root / "backend/.env").exists() or any(work.iterdir()) or os.getenv("DATABASE_URL"):
++    raise SystemExit("Refusing existing settings or a reused fixture directory.")
++sys.path.insert(0, str(root / "backend"))
++origin = "http://127.0.0.1:4175"
++os.environ.update(ENVIRONMENT="test", FREE_ONLY="true", INTERNAL_FREE_TRIAL_ENABLED="true",
++                  SECRET_KEY=secrets.token_hex(32), OPENROUTER_API_KEY="fixture-only",
++                  FRONTEND_URL=origin, ALLOWED_ORIGINS=json.dumps([origin]),
++                  DATABASE_URL="sqlite+aiosqlite:///" + str(work / "qa.sqlite"),
++                  EMAIL_BACKEND="console", GOOGLE_CLIENT_ID="", DEBUG="false")
++
++
++def guard(event, args):
++    if event == "socket.connect":
++        (work / "blocked").touch()
++        raise RuntimeError("Backend egress is disabled")
++
++
++sys.addaudithook(guard)
++from app.api.deps import get_email_sender  # noqa: E402
++from app.db.base import Base  # noqa: E402
++from app.db.session import get_engine  # noqa: E402
++from app.main import create_app  # noqa: E402
++from app.services.model_gateway import FREE_MODELS  # noqa: E402
++import app.db.auth_models  # noqa: E402,F401
++
++
++class Mailbox:
++    async def send(self, recipient, subject, body):
++        code = re.search(r"\b\d{6}\b", body)
++        if not code or not recipient.endswith("@example.org"):
++            raise RuntimeError("Expected captured test verification")
++        (work / "mail").write_text(code.group())
++
++
++async def intercept(self, request):
++    body = json.loads(request.content)
++    route = body.get("model")
++    if (str(request.url) != "https://openrouter.ai/api/v1/chat/completions"
++            or route not in FREE_MODELS.values() or not route.endswith(":free")
++            or body["provider"]["allow_fallbacks"] is not False
++            or body["provider"]["max_price"] != {"prompt": 0, "completion": 0, "request": 0}):
++        (work / "blocked").touch()
++        raise RuntimeError("Unexpected mock route")
++    with (work / "calls").open("a") as f:
++        f.write(route + "\n")
++    n = len((work / "calls").read_text().splitlines())
++    turn = (n - 1) % 9
++    await asyncio.sleep(0.55)
++    answer = ("Mock verdict: start with a small garden and review water use."
++              if turn == 8 else f"Mock round {1 + turn // 2}, response {1 + turn % 2}. Test one garden plot first.")
++    return httpx.Response(200, json={"choices": [{"message": {"content": answer}}], "usage": {"cost": 0}})
++
++
++async def main():
++    httpx.AsyncHTTPTransport.handle_async_request = intercept
++    app = create_app()
++    app.dependency_overrides[get_email_sender] = Mailbox
++    async with get_engine().begin() as conn:
++        await conn.run_sync(Base.metadata.create_all)
++    await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8105,
++                                       access_log=False, log_level="warning")).serve()
++
++
++if __name__ == "__main__":
++    asyncio.run(main())
+diff --git a/qa05/browser.mjs b/qa05/browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/qa05/browser.mjs
+@@ -0,0 +1,370 @@
++// Node 22 and installed Chrome only. Do not log page text, URLs, codes or request bodies.
++import { spawn } from 'node:child_process'
++import { existsSync, readFileSync, writeFileSync } from 'node:fs'
++import { setTimeout as delay } from 'node:timers/promises'
++import { randomBytes } from 'node:crypto'
++
++const [lane, widthArg, temp, output] = process.argv.slice(2)
++const width = Number(widthArg), demo = lane === 'demo'
++const site = 'http://127.0.0.1:4175', api = 'http://127.0.0.1:8105'
++const front = lane === 'isolation' ? 'http://127.0.0.1:4176' : site
++const chrome = spawn('google-chrome', ['--headless=new', '--disable-background-networking',
++  '--disable-dev-shm-usage', '--disable-sync', '--no-first-run', '--disable-extensions',
++  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-default-apps',
++  '--remote-debugging-port=0', '--user-data-dir=' + temp + '/profile', 'about:blank'], {stdio:'ignore'})
++const log = (...a) => console.log('QA05',lane,width,...a)
++const check = (ok,label) => { if (!ok) throw Error(label) }
++const until = async (fn,label,ms=9500) => {
++  const end = Date.now()+ms
++  while (Date.now()<end) {
++    try { if (await fn()) return } catch {}
++    await delay(60)
++  }
++  throw Error(label)
++}
++let seq=0, socket, step='launch', failures=0, empty=false, retry=false, posts=0, blocked=0, networkAPI=0
++const pending=new Map(), events=[], statuses=[]
++const send=(method,params={})=>new Promise((resolve,reject)=>{
++  const id=++seq
++  pending.set(id,{resolve,reject})
++  socket.send(JSON.stringify({id,method,params}))
++})
++function handle({data}) {
++  const {id,method,params:p,result,error}=JSON.parse(data)
++  if(id) {
++    const callback=pending.get(id)
++    pending.delete(id)
++    if(error) callback.reject(Error('Chrome command failed'))
++    else callback.resolve(result)
++    return
++  }
++  if(method==='Network.eventSourceMessageReceived') events.push(p.eventName)
++  if(method==='Network.responseReceived' && p.response.url.startsWith(api+'/api/')) {
++    statuses.push(p.response.status)
++    if(p.type==='EventSource') {
++      const headers=Object.fromEntries(Object.entries(p.response.headers).map(([k,v])=>[k.toLowerCase(),v]))
++      if(headers['x-accel-buffering']==='no' && headers['cache-control']==='no-cache') events.push('headers')
++    }
++  }
++  if(method!=='Fetch.requestPaused') return
++  const {requestId,request}=p, u=new URL(request.url)
++  const fire=(cmd,opts)=>send('Fetch.'+cmd,{requestId,...opts}).catch(()=>{failures++})
++  if(u.origin!==front && (u.origin!==api || demo)) {
++    blocked++
++    if(u.origin===api) networkAPI++
++    return fire('failRequest',{errorReason:'BlockedByClient'})
++  }
++  if(u.origin===api) {
++    networkAPI++
++    if(request.method==='POST' && u.pathname==='/api/battles') posts++
++    if(request.method==='GET' && ((empty && u.pathname==='/api/models') ||
++       (retry && /^\/api\/battles\/[^/]+$/.test(u.pathname)))) {
++      const unavailable=empty && u.pathname==='/api/models'
++      return fire('fulfillRequest',{responseCode:unavailable?200:503,
++        responseHeaders:[{name:'Content-Type',value:'application/json'},
++          {name:'Access-Control-Allow-Origin',value:front},{name:'Access-Control-Allow-Credentials',value:'true'}],
++        body:Buffer.from(unavailable?'[]':'{"message":"Fixture unavailable"}').toString('base64')})
++    }
++  }
++  fire('continueRequest',{})
++}
++
++async function evaluate(fn,...args) {
++  const expression='('+fn.toString()+')(...'+JSON.stringify(args)+')'
++  const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
++  if(r.exceptionDetails) throw Error('page expression failed')
++  return r.result.value
++}
++const wait=(fn,label,...args)=>until(()=>evaluate(fn,...args),label)
++const visible=s=>wait(s=>document.querySelector(s)?.getBoundingClientRect().width>0,'missing '+s,s)
++async function go(path) {
++  const old=await evaluate(()=>performance.timeOrigin)
++  await send('Page.navigate',{url:front+path})
++  await wait(t=>performance.timeOrigin!==t && document.readyState==='complete','navigation',old)
++}
++async function reload(){
++  const old=await evaluate(()=>performance.timeOrigin)
++  await send('Page.reload',{ignoreCache:true})
++  await wait(t=>performance.timeOrigin!==t && document.readyState==='complete','reload',old)
++}
++async function click(s,i=0) {
++  await wait((s,i)=>{
++    const el=document.querySelectorAll(s)[i]
++    return el && el.getBoundingClientRect().width>0 && !el.matches(':disabled')
++  },'disabled or hidden '+s,s,i)
++  await evaluate((s,i)=>document.querySelectorAll(s)[i].click(),s,i)
++  await delay(65)
++}
++async function fill(s,v,i=0) {
++  await visible(s)
++  await evaluate((s,v,i)=>{
++    const el=document.querySelectorAll(s)[i]
++    el.focus()
++    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,v)
++    el.dispatchEvent(new Event('input',{bubbles:true}))
++  },s,v,i)
++}
++async function press(key) {
++  for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',
++    {type,key,code:key,windowsVirtualKeyCode:key==='Escape'?27:9})
++}
++async function shot(tag,scroll) {
++  await evaluate(async s=>{
++    await document.fonts.ready
++    if(s) document.querySelector(s)?.scrollIntoView({block:'center'})
++    else window.scrollTo(0,0)
++  },scroll)
++  await delay(260)
++  const safe=await evaluate(()=>!document.querySelector('input[type=password],#verification-code') &&
++    !/@|[0-9a-f]{8}-[0-9a-f]{4}-|[0-9]{6}/i.test(document.body.innerText))
++  if(!safe) { log('REDACTION skipped',tag); return }
++  const {data}=await send('Page.captureScreenshot',{format:'jpeg',quality:73})
++  writeFileSync(output+'/'+new Date().toISOString().slice(0,10)+'-'+lane+'-'+width+'-'+tag+'.jpg',Buffer.from(data,'base64'))
++}
++async function observe(label,fn) {
++  if(await fn()) log('PASS',label)
++  else { log('FAIL',label); failures++ }
++}
++const password=randomBytes(18).toString('hex')+'A!'
++const email=i=>'fictional'+i+'@example.org'
++const questions=['क्या स्कूल में बगीचा बनाना चाहिए? 🌱','Should the town build a reading room?']
++const context='पानी सीमित है • साझा योजना'
++const deep=(i)=>'/app/arena/new?'+new URLSearchParams({q:questions[i],m1:'nemotron_lightning',m2:'gemma',
++  ...(i===0?{context}:{})})
++const submit='.aw-workspace button[type=submit]'
++async function draft(i) {
++  await visible('#debate-model-b')
++  return evaluate((q,c)=>document.querySelector('#prompt-input').value===q &&
++    document.querySelector('#context-input').value===c &&
++    document.querySelector('#debate-model-a').value==='nemotron_lightning' &&
++    document.querySelector('#debate-model-b').value==='gemma',questions[i],i?'':context)
++}
++async function signup(i) {
++  step='guard'
++  await go('/onboarding')
++  await visible('a[href="/auth/signup"]')
++  check(await evaluate(()=>location.pathname==='/auth/login'),'direct onboarding')
++  step='signup'
++  await go(deep(i))
++  await click('a[href="/auth/signup"]')
++  await fill('input[type=text]','QA Example')
++  await fill('input[type=email]',email(i))
++  await fill('input[type=password]',password)
++  await fill('input[type=password]',password,1)
++  await click('input[type=checkbox]')
++  await click('.auth-form button[type=submit]')
++  step='verification'
++  await visible('#verification-code')
++  await reload()
++  await visible('#verification-code')
++  check(await evaluate(()=>!location.search),'draft in verification URL')
++  await fill('#verification-code',demo?'246810':readFileSync(temp+'/db/mail','utf8'))
++  await click('.verify-form button[type=submit]')
++  step='onboarding'
++  await visible('.aw-setup input')
++  await wait(()=>document.activeElement?.matches('.aw-setup h1'),'heading focus')
++  await press('Tab')
++  await wait(()=>document.activeElement?.matches('input[type=radio]'),'Tab to role')
++  await click('.aw-setup .aw-primary')
++  await visible('#debate-model-a')
++  await click('.aw-setup .aw-primary')
++  await visible('.aw-radio')
++  await click('.aw-setup .aw-primary')
++  step='draft'
++  await visible('#prompt-input')
++  await observe('signup-verify-refresh-role-focus-onboard-draft-'+i,()=>draft(i))
++  check(await evaluate(d=>d===document.body.innerText.includes('Local simulation.'),demo),'wrong demo state')
++  if(demo) check(await evaluate(()=>!!localStorage.getItem('sangram_local_demo_v1')),'demo store')
++  else check(await evaluate(()=>!localStorage.getItem('sangram_local_demo_v1')),'production demo data')
++}
++async function workspace(i) {
++  step='workspace'
++  if(!demo && !i) {
++    empty=true
++    await go(deep(i))
++    await visible('.aw-status button')
++    check(await evaluate(s=>document.querySelector(s).disabled,submit),'empty pair submit')
++    empty=false
++    await click('.aw-status button')
++    check(await draft(i),'catalog retry draft')
++    log('PASS empty-disabled catalog-retry')
++  }
++  await click('.aw-swap')
++  check(await evaluate(()=>document.querySelector('#debate-model-a').value==='gemma'),'swap')
++  await click('.aw-swap')
++  check(await draft(i),'swap back')
++  await observe('workspace-fit',()=>evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
++    [...document.querySelectorAll('.aw-model select,.aw-primary,#prompt-input')].every(e=>{
++      const r=e.getBoundingClientRect()
++      return r.width && r.left>=-1 && r.right<=innerWidth+1
++    })))
++  await observe('reduced-motion',()=>evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches &&
++    !document.getAnimations().some(a=>a.playState==='running' && a.effect.getTiming().iterations===Infinity)))
++  if(width<=768) {
++    await click('#dashboard-menu-toggle')
++    await wait(()=>document.activeElement.id==='dashboard-close-menu','drawer focus')
++    await press('Escape')
++    await wait(()=>document.activeElement.id==='dashboard-menu-toggle' &&
++      document.activeElement.getAttribute('aria-expanded')==='false','restore focus')
++    log('PASS drawer-escape-focus')
++  }
++  if(!i) await shot('arena')
++}
++
++async function rounds() {
++  if(!await evaluate(()=>document.querySelector('details.studio-review, .studio-battle details')?.open))
++    await click('.studio-battle details summary')
++  const seen=new Set(), counts=[]
++  for(let n=0;n<4;n++) {
++    await click('.stage-step-btn',n)
++    await wait(n=>document.querySelector('#studio-round-title')?.textContent.startsWith('Round '+(n+1)+' · 2 '),'round pair',n)
++    const cards=await evaluate(()=>[...document.querySelectorAll('.debate-round-box')].map(a=>
++      [a.dataset.messageId,a.dataset.speaker,a.querySelector('.round-speech-text').innerText]))
++    check(cards.length===2 && cards.map(x=>x[1]).join('')==='AB','speaker order')
++    for(const [id,,answer] of cards) {
++      check(id && !seen.has(id) && (demo || answer.startsWith('Mock round '+(n+1)+',')),'reply identity or round')
++      seen.add(id)
++    }
++    counts.push(cards.length)
++  }
++  return counts.join(',')
++}
++async function battle(i) {
++  step='battle'
++  const count=posts, cursor=events.length
++  await evaluate(s=>{const el=document.querySelector(s); el.click(); el.click()},submit)
++  await visible('#studio-synthesis-title')
++  const path=await evaluate(()=>location.pathname)
++  check(/^\/app\/arena\/[^/]+$/.test(path),'missing battle')
++  if(!demo) {
++    const stream=events.slice(cursor)
++    check(posts-count===1,'double submit')
++    check(stream.filter(e=>e==='battle.message.done').length===8 && stream.includes('battle.final') &&
++      stream.includes('battle.done') && stream.includes('headers'),'SSE events or proxy headers')
++    check(await evaluate(()=>document.body.innerText.includes('Mock verdict:')),'synthesis content')
++    check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9*(i+1),'mock dispatch count')
++  }
++  step='rounds'
++  const counts=await rounds()
++  await observe('review-fit',()=>evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
++    [...document.querySelectorAll('.debate-round-box')].every(e=>{
++      const r=e.getBoundingClientRect(); return r.width && r.left>=-1 && r.right<=innerWidth+1
++    })))
++  if(!i && [390,1440].includes(width)) await shot('replay','#studio-round-title')
++  step='save'
++  await click('.synthesis-column button')
++  await wait(()=>document.querySelector('.synthesis-column button')?.innerText.trim()==='Saved','save answer')
++  step='reload'
++  if(!demo) {
++    retry=true
++    await reload()
++    await visible('.arena-loading-screen button')
++    retry=false
++    await click('.arena-loading-screen button')
++  } else await reload()
++  await visible('#studio-synthesis-title')
++  check(await rounds()===counts && await evaluate(()=>location.pathname)===path,'refresh consistency')
++  check(posts-count===(demo?0:1),'extra create after review')
++  log('PASS', 'user='+i,'POSTs='+(posts-count),'rounds='+counts,'save-refresh',
++    demo?'scripted':'SSE=8 headers=ok calls=9 retry503=ok')
++  return path
++}
++async function lists(i) {
++  step='lists'
++  for(const [path,s] of [['history','.history-page-view'],['saved','.saved-answers-view']]) {
++    await go('/app/'+path)
++    await wait((s,q)=>document.querySelector(s)?.innerText.includes(q),'own '+path,s,questions[i])
++    check(await evaluate((s,q)=>!document.querySelector(s).innerText.includes(q),s,questions[1-i]),'foreign '+path)
++  }
++  log('PASS own-lists-only user='+i)
++}
++async function logout() {
++  step='logout'
++  if(width<=768) await click('#dashboard-menu-toggle')
++  await click('button[aria-label="Sign out"]')
++  await visible('a[href="/auth/signup"]')
++  await go('/app/saved')
++  await visible('a[href="/auth/signup"]')
++}
++async function returnUser() {
++  step='return-login'
++  await fill('input[type=email]',email(0))
++  await fill('input[type=password]',password)
++  await click('.auth-form-fields button[type=submit]')
++  await visible('.saved-answers-view')
++  await lists(0)
++  await go('/onboarding')
++  await visible('#prompt-input')
++  log('PASS returning-user direct-onboarding-guard')
++}
++async function quota() {
++  step='quota'
++  await go(deep(0))
++  check(await draft(0),'quota precondition')
++  const count=posts
++  await click(submit)
++  await visible('.aw-warning')
++  check(statuses.includes(429) && await draft(0) && posts===count+1 &&
++    await evaluate(()=>document.querySelector('.aw-warning').textContent.includes('Free beta limit reached')),'quota protection')
++  check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9,'quota dispatch')
++  if(width===390) await shot('quota','.aw-warning')
++  log('PASS real-429 draft-intact extra-dispatches=0')
++}
++async function run() {
++  const file=temp+'/profile/DevToolsActivePort'
++  await until(()=>existsSync(file),'Chrome did not start')
++  const port=readFileSync(file,'utf8').split('\n')[0]
++  const tabs=await (await fetch('http://127.0.0.1:'+port+'/json')).json()
++  socket=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl)
++  socket.onmessage=handle
++  await new Promise(resolve=>{socket.onopen=resolve})
++  await send('Page.enable')
++  await send('Network.enable')
++  await send('Network.setCacheDisabled',{cacheDisabled:true})
++  await send('Fetch.enable',{patterns:[{urlPattern:'http*'}]})
++  await send('Emulation.setDeviceMetricsOverride',{width,height:width<500?900:1000,deviceScaleFactor:1,mobile:width<500})
++  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
++  if(lane==='isolation') {
++    await go('/auth/login')
++    await visible('input[type=email]')
++    await until(()=>networkAPI>0,'production API missing')
++    check(await evaluate(()=>!localStorage.getItem('sangram_local_demo_v1') &&
++      !/local simulation|local demo/i.test(document.body.innerText)),'production demo enabled')
++    log('PASS production-build-with-local-demo-mode uses-api')
++    return
++  }
++  await signup(0)
++  await workspace(0)
++  const first=await battle(0)
++  await lists(0)
++  if(!demo) await quota()
++  await logout()
++  if(!demo && width===390) {
++    await signup(1)
++    await workspace(1)
++    const second=await battle(1)
++    check(first!==second,'shared identity')
++    await lists(1)
++    const denied=async path=>evaluate(async (api,path)=>(await fetch(api+'/api/battles/'+path.split('/').pop(),
++      {credentials:'include'})).status,api,path)
++    check([403,404].includes(await denied(first)),'second reads first')
++    await logout()
++    await returnUser()
++    check([403,404].includes(await denied(second)),'first reads second')
++    log('PASS two-users cross-read-denied-both-directions')
++  } else await returnUser()
++  if(demo) check(networkAPI===0,'demo contacted backend')
++}
++try {
++  await run()
++} catch(e) {
++  log('FAIL',step, String(e.message).replace(/[^a-zA-Z0-9 .#_-]/g,'').slice(0,65),
++    'posts='+posts,'status='+statuses.slice(-8).join(','),'events='+events.length)
++  failures++
++} finally {
++  if(existsSync(temp+'/db/blocked')) failures++
++  log('END','failures='+failures,'external-blocked='+blocked,'api-requests='+networkAPI)
++  socket?.close()
++  chrome.kill()
++  process.exitCode=failures?1:0
++}
+diff --git a/qa05/browser.sh b/qa05/browser.sh
+new file mode 100644
+--- /dev/null
++++ b/qa05/browser.sh
+@@ -0,0 +1,58 @@
++#!/usr/bin/env bash
++# Run in a disposable checkout. Only dated, sanitized viewport images leave scratch.
++set -euo pipefail
++umask 077
++cd "$(dirname "$0")/.."
++test -z "${DATABASE_URL:-}"
++test -z "$(find frontend backend -maxdepth 1 -name '.env*' ! -name '.env.example' -print)"
++tmp=$(mktemp -d)
++out="${QA05_OUT:-$tmp/evidence}"
++mkdir -p "$out"
++out=$(realpath "$out")
++front='' api=''
++finish() {
++  if [[ -n "$api" ]]; then kill "$api" 2>/dev/null || true; wait "$api" || true; api=''; fi
++  if [[ -n "$front" ]]; then kill "$front" 2>/dev/null || true; wait "$front" || true; front=''; fi
++}
++trap 'finish; rm -rf -- "$tmp"' EXIT
++ready() {
++  for i in {1..100}; do
++    if curl -fs --noproxy '*' "$1" >/dev/null; then return; fi
++    sleep .15
++  done
++  echo "QA05 BLOCKED service did not become ready"
++  return 1
++}
++run_front() {
++  (cd frontend && exec node node_modules/vite/bin/vite.js "$@" --host 127.0.0.1 --strictPort) >"$tmp/vite.log" 2>&1 &
++  front=$!
++}
++result=0
++journey() {
++  local dir="$tmp/$1-$2"
++  mkdir -p "$dir/db"
++  if [[ "$1" != demo ]]; then
++    python qa05/mock_app.py "$dir/db" >"$dir/server.log" 2>&1 &
++    api=$!
++    ready http://127.0.0.1:8105/health/ready || { grep -E '^[a-zA-Z]+Error:' "$dir/server.log" | cut -d: -f1 || true; exit 1; }
++    ready http://127.0.0.1:8105/health/live
++  fi
++  timeout 110 node qa05/browser.mjs "$1" "$2" "$dir" "$out" || result=1
++  if [[ -n "$api" ]]; then kill "$api" || true; wait "$api" || true; api=''; fi
++}
++export VITE_API_BASE_URL=http://127.0.0.1:8105
++run_front --mode local-demo --port 4175
++ready http://127.0.0.1:4175
++journey demo 390
++finish
++(cd frontend && npm run build && npm run build -- --mode local-demo --outDir "$tmp/isolation")
++run_front preview --outDir "$tmp/isolation" --port 4176
++ready http://127.0.0.1:4176
++journey isolation 390
++finish
++run_front preview --port 4175
++ready http://127.0.0.1:4175
++for w in 390 320 768 1024 1440; do journey api "$w"; done
++finish
++if [[ -z "${QA05_OUT:-}" ]]; then echo 'Set QA05_OUT outside scratch to retain screenshots'; fi
++exit "$result"
+diff --git a/qa05/controls.py b/qa05/controls.py
+new file mode 100644
+--- /dev/null
++++ b/qa05/controls.py
+@@ -0,0 +1,74 @@
++"""In-process release checks on dummy production settings. No serving traffic."""
++import asyncio
++import json
++import os
++from pathlib import Path
++import secrets
++import sys
++
++import httpx
++
++if Path(".env").exists() or os.getenv("DATABASE_URL"):
++    raise SystemExit("Run only on an empty fixture environment")
++sys.path.insert(0, str(Path.cwd()))
++origin = "https://front.example.org"
++os.environ.update(ENVIRONMENT="production", FREE_ONLY="true", INTERNAL_FREE_TRIAL_ENABLED="true",
++                  OPENROUTER_API_KEY="dummy", DATABASE_URL="sqlite+aiosqlite://",
++                  SECRET_KEY=secrets.token_hex(32), COOKIE_SECURE="true", EMAIL_BACKEND="smtp",
++                  SMTP_HOST="smtp.example.org", FRONTEND_URL=origin, ALLOWED_ORIGINS=json.dumps([origin]))
++
++
++def guard(event, args):
++    if event == "socket.connect":
++        raise RuntimeError("No network in control checks")
++
++
++sys.addaudithook(guard)
++
++from app.api.v1 import health  # noqa: E402
++from app.core.config import Settings  # noqa: E402
++from app.db.session import close_db_engine  # noqa: E402
++from app.main import create_app  # noqa: E402
++from app.api.v1.auth import _set_auth_cookies  # noqa: E402
++from app.schemas.auth import TokenResponse  # noqa: E402
++from fastapi import Response  # noqa: E402
++from pydantic import ValidationError  # noqa: E402
++
++
++async def main():
++    for bad in (dict(FREE_ONLY=False), dict(COOKIE_SECURE=False),
++                dict(EMAIL_BACKEND="console"), dict(ALLOWED_ORIGINS=["*"])):
++        try:
++            Settings(**bad)
++        except ValidationError:
++            continue
++        raise AssertionError("production configuration was accepted")
++    response = Response()
++    _set_auth_cookies(response, TokenResponse(access_token="dummy", refresh_token="dummy",
++                                             expires_in=300, token_type="bearer"))
++    cookies = response.headers.getlist("set-cookie")
++    assert len(cookies) == 2
++    assert all(all(x in c.lower() for x in ("secure", "httponly", "samesite=lax")) for c in cookies)
++    print("QA05 PASS prod negative controls=4 secure_httponly_lax=2")
++    app = create_app()
++    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://api.example.org") as client:
++        for site, expected in ((origin, 200), ("https://other.example.org", 400)):
++            preflight = await client.options("/api/models", headers={
++                "origin": site, "access-control-request-method": "GET"})
++            assert preflight.status_code == expected
++            allowed = preflight.headers.get("access-control-allow-origin")
++            assert allowed == (origin if expected == 200 else None)
++        assert (await client.get("/health/live")).status_code == 200
++        assert (await client.get("/health/ready")).status_code == 200
++
++        async def down():
++            return False, 0, "fixture"
++
++        health.check_database_health = down
++        assert (await client.get("/health/ready")).status_code == 503
++        assert (await client.get("/health/live")).status_code == 200
++        print("QA05 PASS CORS=200/400 probes=200/200 simulated_down=200/503")
++    await close_db_engine()
++
++
++asyncio.run(main())
+diff --git a/qa05/offline.py b/qa05/offline.py
+new file mode 100644
+--- /dev/null
++++ b/qa05/offline.py
+@@ -0,0 +1,14 @@
++"""Run the backend tests with all outbound sockets disabled."""
++import socket
++import sys
++
++import pytest
++
++
++def offline(*args, **kwargs):
++    raise AssertionError("No external connections in backend QA")
++
++
++socket.socket.connect = socket.socket.connect_ex = offline
++sys.path.insert(0, ".")
++raise SystemExit(pytest.main(["-q", "--tb=short", *sys.argv[1:]]))
+diff --git a/qa05/postgres.sh b/qa05/postgres.sh
+new file mode 100644
+--- /dev/null
++++ b/qa05/postgres.sh
+@@ -0,0 +1,16 @@
++#!/usr/bin/env bash
++set -euo pipefail
++cd "$(dirname "$0")/../backend"
++db=sangram_test04_$(openssl rand -hex 8)
++POSTGRES_PASSWORD=$(openssl rand -hex 20)
++export POSTGRES_PASSWORD
++if [[ "${GITHUB_ACTIONS:-}" == true ]]; then echo "::add-mask::$POSTGRES_PASSWORD"; fi
++ctr=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_USER=sangram_test04 -e POSTGRES_DB="$db" -e POSTGRES_PASSWORD postgres:16 -c cluster_name="$db")
++trap 'docker stop "$ctr" >/dev/null' EXIT
++port=$(docker port "$ctr" 5432/tcp | cut -d: -f2)
++for i in {1..40}; do
++  if docker exec "$ctr" pg_isready -h 127.0.0.1 -U sangram_test04 -d "$db" >/dev/null; then break; fi
++  sleep 1
++done
++export SANGRAM_PG_TEST_URL="postgresql+asyncpg://sangram_test04:$POSTGRES_PASSWORD@127.0.0.1:$port/$db"
++timeout 120 python qa04/run.py
+diff --git a/qa05/readiness-job.yml b/qa05/readiness-job.yml
+new file mode 100644
+--- /dev/null
++++ b/qa05/readiness-job.yml
+@@ -0,0 +1,20 @@
++  release-qa:
++    runs-on: ubuntu-latest
++    timeout-minutes: 15
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - uses: actions/setup-node@v4
++        with:
++          node-version: '22'
++      - uses: actions/setup-python@v5
++        with:
++          python-version: '3.12'
++      - run: python -m pip install -r backend/requirements.txt
++      - run: npm ci --prefix frontend --no-audit --no-fund
++      - run: cd backend && python ../qa05/controls.py
++      - run: cd frontend && REPLAY_OUT="$RUNNER_TEMP/replay" node .smoke/replay.test.mjs
++      - run: QA05_OUT="$RUNNER_TEMP/release05" bash qa05/browser.sh
++      - run: bash qa05/postgres.sh
++        if: always()

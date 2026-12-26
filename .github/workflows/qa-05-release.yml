@@ -31,53 +31,79 @@ jobs:
           google-chrome --version
           sha256sum frontend/package-lock.json backend/requirements.txt
           sha256sum "$GITHUB_WORKSPACE"/deliverables/Sangram-0[1234]*/*.patch
-          if git apply -R --check "$GITHUB_WORKSPACE/deliverables/Sangram-01-Arena-Workspace/01-arena-workspace.patch"; then echo 'MATCH 01'; fi
+          patch="$GITHUB_WORKSPACE/deliverables/Sangram-05-Release-QA/05-release-qa.patch"
+          sha256sum "$patch"
+          git apply --check "$patch"
           for i in 2 3 4; do
-            if git apply --check "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch; then echo "MATCH 0$i"; fi
+            git apply --check "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch
+            git apply "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch
           done
-          python - <<'PY'
-          import re,subprocess,os,pathlib
-          p=next(pathlib.Path(os.environ['GITHUB_WORKSPACE']).glob('deliverables/Sangram-01*/*.patch')).read_text()
-          for path,sha in re.findall(r'diff --git .*? b/(.*?)\n.*?index \w+\.\.(\w+)',p,re.S):
-              print('POSTIMAGE', path, subprocess.check_output(['git','hash-object',path],text=True).strip()==sha)
-          PY
-          git diff b181ec463800605ab4a333358f86e2404b9ed0d8 HEAD -- .github/workflows/readiness.yml
-      - name: Baseline frontend
+          git add --force frontend/.smoke
+          git add -A
+          echo "Candidate tree $(git write-tree)"
+          git apply --check "$patch"
+          git apply --whitespace=error "$patch"
+          git diff --exit-code -- frontend backend .github
+          python -m pip install --disable-pip-version-check -q -r backend/requirements.txt
+          cd frontend
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Local demo and isolated FastAPI journeys
+        run: |
+          cd "$RUNNER_TEMP/base"
+          export QA05_OUT="$RUNNER_TEMP/shots"
+          bash qa05/browser.sh
+      - name: Release controls and offline backend
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/base/backend"
+          python -m ruff check ../qa05
+          python ../qa05/controls.py
+          python ../qa05/offline.py tests/test_auth_google.py tests/test_auth_mobile.py
+          python ../qa05/offline.py -s tests/test_generation_hold.py
+          python ../qa05/offline.py
+      - name: Independent browser replay regression
+        if: always()
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/base/frontend"
-          npm ci --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Baseline backend
+          REPLAY_OUT="$RUNNER_TEMP/replay" node .smoke/replay.test.mjs > "$RUNNER_TEMP/replay.log"
+          echo "Replay passes $(grep -c '^REPLAY ' "$RUNNER_TEMP/replay.log")"
+      - name: PostgreSQL 16
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/base"
+          bash qa05/postgres.sh
+      - name: Validate proposal and reverse on clean worktree
         if: always()
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/base/backend"
-          python -m pip install -q --disable-pip-version-check -r requirements.txt
+          cd "$RUNNER_TEMP/base"
           python - <<'PY'
-          import pytest,socket
-          def offline(*a,**k):
-              raise AssertionError("offline only")
-          socket.socket.connect=socket.socket.connect_ex=offline
-          raise SystemExit(pytest.main(["-q","--tb=short"]))
+          from pathlib import Path
+          import yaml
+          s=Path('.github/workflows/readiness.yml').read_text()+'\n'+Path('qa05/readiness-job.yml').read_text()
+          assert set(yaml.safe_load(s)['jobs'])=={'backend','frontend','migrations','release-qa'}
           PY
-      - name: Baseline migration
+          patch="$GITHUB_WORKSPACE/deliverables/Sangram-05-Release-QA/05-release-qa.patch"
+          git apply -R --check "$patch"
+          git apply -R "$patch"
+          git diff --exit-code
+          git worktree add --quiet --detach "$RUNNER_TEMP/proof" HEAD
+          cd "$RUNNER_TEMP/proof"
+          git apply --check "$patch"
+          git apply --whitespace=error "$patch"
+          git apply -R "$patch"
+          test -z "$(git status --porcelain)"
+          echo 'QA05 PASS rollback and proposal parse'
+      - name: Dated fictional browser captures
         if: always()
         run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/base/backend"
-          POSTGRES_PASSWORD=$(openssl rand -hex 20)
-          export POSTGRES_PASSWORD
-          echo "::add-mask::$POSTGRES_PASSWORD"
-          ctr=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_DB=qa05_test -e POSTGRES_PASSWORD postgres:16)
-          trap 'docker stop "$ctr" >/dev/null' EXIT
-          port=$(docker port "$ctr" 5432/tcp | cut -d: -f2)
-          for i in {1..40}; do
-            if docker exec "$ctr" pg_isready -h 127.0.0.1 -U postgres -d qa05_test >/dev/null; then break; fi
-            sleep 1
+          cd "$RUNNER_TEMP/shots"
+          for f in *.jpg; do
+            test -f "$f" || continue
+            echo "FRAME $f $(wc -c < "$f")"
+            base64 -w 3000 "$f" | sed 's/^/JPG /'
+            echo "END_FRAME"
           done
-          export DATABASE_URL="postgresql+asyncpg://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/qa05_test"
-          python -m alembic upgrade head
-          python -m alembic check
-          python -m alembic current
