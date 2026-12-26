@@ -272,7 +272,10 @@ async function battle(i) {
   step='battle'
   const count=posts, cursor=events.length
   await evaluate(s=>{const el=document.querySelector(s); el.click(); el.click()},submit)
-  await visible('#studio-synthesis-title')
+  // This step spans four round checkpoints and nine intercepted completions.
+  // Keep ordinary UI checks short, but allow a slow local disk to finish the run.
+  await until(() => evaluate(() => document.querySelector('#studio-synthesis-title')
+    ?.getBoundingClientRect().width > 0), 'missing synthesis after battle', 30000)
   const path=await evaluate(()=>location.pathname)
   check(/^\/app\/arena\/[^/]+$/.test(path),'missing battle')
   const stream=events.slice(cursor)
