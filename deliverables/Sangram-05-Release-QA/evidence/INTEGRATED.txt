@@ -1,0 +1,176 @@
+SANGRAM AI    /    TASK 05    /    26 DEC 2026
+INTEGRATION  /  FAIL  /  drawer focus assertions failed. Other automated steps passed.
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51948593659/job/160615118201
+
+Selected runner output. Removed timestamps, workspace prefixes and private fixture data.
+First two lines identify checkout and QA source respectively. SHA-256 values follow the versions.
+
+57609489444fb898f46c4101d63396b0f3c93496
+649d22e7c6fc0e893208f14dbccde0ef2e2d6556
+v22.24.0
+10.9.9
+Python 3.12.16
+Google Chrome 159.0.8154.58 
+f6a2dbfca60f9dd47d64f3638e5aa4a0211b10c137ed3c4672a9797e74030631  frontend/package-lock.json
+e68d6c60b420ecdd8d44e28c7c0f5c9d82bdb2eba1a26994ca4c007e31971272  backend/requirements.txt
+1c47a2843138b6e41f84715d4f6d6e3391ff25224bbd8145a5270d4ae81d1270  deliverables/Sangram-01-Arena-Workspace/01-arena-workspace.patch
+d53c0c8ccc9fb6dd390d32b4d543ff92976b80966412fd683dc04d1bf7688f53  deliverables/Sangram-02-Battle-Replay/02-battle-replay.patch
+5bef48366f7c6a419eda2353178b6cd06b717dcaa23834f30a4bdf0d4d5a8f0e  deliverables/Sangram-03-Free-Model-Guardrails/03-generation-hold.patch
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  deliverables/Sangram-04-PostgreSQL-Recovery/04-postgres-recovery.patch
+478a5b33937d5a90385e0fd0e5edd7c676b3c050051c37e72b81b230d60fe058  deliverables/Sangram-05-Release-QA/05-release-qa.patch
+Candidate tree 07b4a55f2449108e234814f025bf43a5e96ed68d
+# tests 15
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+NotoSansDevanagari-Regular.ttf: "Noto Sans Devanagari" "Regular"
+QA05 demo 390 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 demo 390 PASS workspace-fit
+QA05 demo 390 PASS reduced-motion
+QA05 demo 390 FAIL drawer-focus-pointer active=body
+QA05 demo 390 PASS Escape-restore-focus
+QA05 demo 390 PASS keyboard-open
+QA05 demo 390 FAIL drawer-focus-keyboard active=body
+QA05 demo 390 PASS keyboard-Escape-restore-focus
+QA05 demo 390 PASS review-fit
+QA05 demo 390 PASS user=0 POSTs=0 rounds=2,2,2,2 save-refresh scripted
+QA05 demo 390 PASS own-lists-only user=0
+QA05 demo 390 PASS own-lists-only user=0
+QA05 demo 390 PASS returning-user direct-onboarding-guard
+QA05 demo 390 END failures=2 external-blocked=10 api-requests=0
+✓ built in 1.06s
+✓ built in 1.06s
+QA05 isolation 390 PASS production-build-with-local-demo-mode uses-api
+QA05 isolation 390 END failures=0 external-blocked=1 api-requests=2
+QA05 auth 390 PASS mock-mobile-login captured-SMS
+QA05 auth 390 PASS mock-google-login first-onboarding
+QA05 auth 390 END failures=0 external-blocked=2 api-requests=21
+QA05 api 390 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 api 390 PASS empty-disabled catalog-retry
+QA05 api 390 PASS workspace-fit
+QA05 api 390 PASS reduced-motion
+QA05 api 390 FAIL drawer-focus-pointer active=body
+QA05 api 390 PASS Escape-restore-focus
+QA05 api 390 PASS keyboard-open
+QA05 api 390 FAIL drawer-focus-keyboard active=body
+QA05 api 390 PASS keyboard-Escape-restore-focus
+QA05 api 390 PASS review-fit
+QA05 api 390 PASS user=0 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 390 PASS own-lists-only user=0
+QA05 api 390 PASS real-429 draft-intact extra-dispatches=0
+QA05 api 390 PASS signup-verify-refresh-role-focus-onboard-draft-1
+QA05 api 390 PASS workspace-fit
+QA05 api 390 PASS reduced-motion
+QA05 api 390 FAIL drawer-focus-pointer active=body
+QA05 api 390 PASS Escape-restore-focus
+QA05 api 390 PASS keyboard-open
+QA05 api 390 FAIL drawer-focus-keyboard active=body
+QA05 api 390 PASS keyboard-Escape-restore-focus
+QA05 api 390 PASS review-fit
+QA05 api 390 PASS user=1 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 390 PASS own-lists-only user=1
+QA05 api 390 PASS own-lists-only user=0
+QA05 api 390 PASS returning-user direct-onboarding-guard
+QA05 api 390 PASS two-users cross-read-denied-both-directions
+QA05 api 390 END failures=4 external-blocked=19 api-requests=122
+QA05 api 320 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 api 320 PASS empty-disabled catalog-retry
+QA05 api 320 PASS workspace-fit
+QA05 api 320 PASS reduced-motion
+QA05 api 320 FAIL drawer-focus-pointer active=body
+QA05 api 320 PASS Escape-restore-focus
+QA05 api 320 PASS keyboard-open
+QA05 api 320 FAIL drawer-focus-keyboard active=body
+QA05 api 320 PASS keyboard-Escape-restore-focus
+QA05 api 320 PASS review-fit
+QA05 api 320 PASS user=0 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 320 PASS own-lists-only user=0
+QA05 api 320 PASS real-429 draft-intact extra-dispatches=0
+QA05 api 320 PASS own-lists-only user=0
+QA05 api 320 PASS returning-user direct-onboarding-guard
+QA05 api 320 END failures=2 external-blocked=12 api-requests=76
+QA05 api 768 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 api 768 PASS empty-disabled catalog-retry
+QA05 api 768 PASS workspace-fit
+QA05 api 768 PASS reduced-motion
+QA05 api 768 FAIL drawer-focus-pointer active=body
+QA05 api 768 PASS Escape-restore-focus
+QA05 api 768 PASS keyboard-open
+QA05 api 768 FAIL drawer-focus-keyboard active=body
+QA05 api 768 PASS keyboard-Escape-restore-focus
+QA05 api 768 PASS review-fit
+QA05 api 768 PASS user=0 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 768 PASS own-lists-only user=0
+QA05 api 768 PASS real-429 draft-intact extra-dispatches=0
+QA05 api 768 PASS own-lists-only user=0
+QA05 api 768 PASS returning-user direct-onboarding-guard
+QA05 api 768 END failures=2 external-blocked=12 api-requests=76
+QA05 api 1024 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 api 1024 PASS empty-disabled catalog-retry
+QA05 api 1024 PASS workspace-fit
+QA05 api 1024 PASS reduced-motion
+QA05 api 1024 PASS review-fit
+QA05 api 1024 PASS user=0 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 1024 PASS own-lists-only user=0
+QA05 api 1024 PASS real-429 draft-intact extra-dispatches=0
+QA05 api 1024 PASS own-lists-only user=0
+QA05 api 1024 PASS returning-user direct-onboarding-guard
+QA05 api 1024 END failures=0 external-blocked=12 api-requests=76
+QA05 api 1440 PASS signup-verify-refresh-role-focus-onboard-draft-0
+QA05 api 1440 PASS empty-disabled catalog-retry
+QA05 api 1440 PASS workspace-fit
+QA05 api 1440 PASS reduced-motion
+QA05 api 1440 PASS review-fit
+QA05 api 1440 PASS user=0 POSTs=1 rounds=2,2,2,2 save-refresh SSE=8 headers=ok calls=9 retry503=ok
+QA05 api 1440 PASS own-lists-only user=0
+QA05 api 1440 PASS real-429 draft-intact extra-dispatches=0
+QA05 api 1440 PASS own-lists-only user=0
+QA05 api 1440 PASS returning-user direct-onboarding-guard
+QA05 api 1440 END failures=0 external-blocked=12 api-requests=76
+All checks passed!
+QA05 PASS prod negative controls=4 secure_httponly_lax=2
+QA05 PASS CORS=200/400 probes=200/200 simulated_down=200/503
+36 passed, 1 warning in 4.70s
+hold key_present=False create=403 retry=403 reservations=0 outbound=0
+hold key_present=True create=403 retry=403 reservations=0 outbound=0
+direct env=production blocked=6 charges=0 outbound=0
+direct env=test blocked=6 charges=0 outbound=0
+dispatch key_present=False blocked=2 charges=0 outbound=0
+dispatch key_present=True blocked=2 charges=0 outbound=0
+queued status=failed blocked=2 new_charges=0 outbound=0 synthesis=0 prior_battle=1 prior_request=1
+cost_case=missing status=failed intercepted=2 synthesis=0
+cost_case=null status=failed intercepted=2 synthesis=0
+cost_case="bad" status=failed intercepted=2 synthesis=0
+cost_case="NaN" status=failed intercepted=2 synthesis=0
+cost_case=-1 status=failed intercepted=2 synthesis=0
+cost_case=0.001 status=failed intercepted=2 synthesis=0
+cost_case=1e-500 status=failed intercepted=2 synthesis=0
+cost_case=false status=failed intercepted=2 synthesis=0
+cost_case=0 status=completed intercepted=9 synthesis=1
+49 passed in 0.72s
+181 passed, 3 warnings in 12.58s
+QA05 PASS Task02 scenarios=15 POSTs=0 unknown=0
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) fresh isolated cluster verified
+No new upgrade operations detected.
+Alembic head a7c3e91b2d04
+PASS alembic upgrade head + alembic check
+CREATE same=True sessions=10 identities=1 scheduled=1 slots=1 denied=0
+CREATE same=False sessions=10 identities=1 scheduled=1 slots=1 denied=9
+GLOBAL verified=5 admitted=4 denied=1 unverified_slots=0 before_expiry=4 after_renewal=2
+DISPATCH start=17 sessions=2 sent=1 denied=1 minute=18 day=18
+DISPATCH start=35 sessions=2 sent=1 denied=1 minute=1 day=36
+CANCEL at=2 calls=2 messages=0 summaries=0 late_writes=0 new_calls=0 after_delete=1/2
+CANCEL at=9 calls=9 messages=8 summaries=4 late_writes=0 new_calls=0 after_delete=1/9
+FAILURE calls=2 slots=1 messages=0 refunds=0
+RESTART workers=2 closed_pending=1 closed_running=1 repeat=0 replays=0 fresh_pending=1 healthy_completed=1 final_slots=4 final_requests=11
+CLAIM workers=2 completed=1 messages=8 summaries=4 requests=9
+LIFESPAN startup_closed=1 periodic_closed=1 calls=0 clean_shutdown=1
+LOCKED skipped=1 refreshed_preserved=1 expired_closed=1 calls=0
+FENCED recovered=1 late_completions=0 calls=9 slots=1
+13 passed in 1.82s
+QA05 PASS rollback and proposal parse
+
+user=0 and user=1 refer to temporary fixture indexes. No account values are retained.
+POSTs refer to one completed journey including its read retry. The deliberate 429 test is separate.
+external-blocked counts non-fixture requests stopped by Chrome, including unrelated page resources.

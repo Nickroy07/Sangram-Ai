@@ -1,108 +1,74 @@
-name: Isolated Task 05
+name: Task 05 independent ZIP acceptance
 on:
   push:
     branches: ['codex/qa-05-release-649d22e']
 permissions:
   contents: read
 jobs:
-  check:
+  handoff:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - name: Prepare clean QA checkout
+      - name: Extract and compare the delivered files with the tested QA patch
         run: |
           set -euo pipefail
+          cd deliverables
+          name="Sangram-05-Release-QA"
+          sha256sum "$name.zip"
+          unzip -t "$name.zip"
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import csv,re
+          name = "Sangram-05-Release-QA"
+          with ZipFile(name + ".zip") as z:
+              expected = sorted(p.as_posix() for p in Path(name).rglob("*") if p.is_file())
+              assert sorted(z.namelist()) == expected
+              assert sum(path.endswith('.patch') for path in expected)==1
+              assert all(Path(path).suffix in {".html",".txt",".md",".jpg",".csv",".patch"} for path in expected)
+              for path in z.namelist():
+                  content = z.read(path)
+                  assert content == Path(path).read_bytes()
+                  if path.endswith('.jpg'):
+                      assert content.startswith(b'\xff\xd8') and content.endswith(b'\xff\xd9')
+              for path in re.findall(r'(?:href|src)="([^"]+)"',Path(name,"RELEASE_REPORT.html").read_text()):
+                  if not path.startswith(('https://','#')):
+                      assert (Path(name) / path).is_file(), path
+              matrix=list(csv.reader(Path(name,'TEST_MATRIX.csv').open()))
+              assert len(matrix)>15 and all(len(row)==len(matrix[0]) for row in matrix)
+              steps = re.findall(r'```bash\n([\s\S]*?)\n```',Path(name,'SETUP_NOTE.md').read_text())
+              assert len(steps)==5
+              import subprocess
+              for step in steps: subprocess.run(["bash", "-n"], input=step, text=True, check=True)
+              print("PASS file list, ZIP CRC, byte comparison, report links, setup syntax and test matrix")
+          PY
+          unzip -q "$name.zip" -d "$RUNNER_TEMP/checked"
+          patch="$RUNNER_TEMP/checked/$name/05-release-qa.patch"
+          echo "478a5b33937d5a90385e0fd0e5edd7c676b3c050051c37e72b81b230d60fe058  $patch" | sha256sum -c -
           git clone -q --no-checkout https://github.com/Nickroy07/Sangram-Ai.git "$RUNNER_TEMP/base"
           cd "$RUNNER_TEMP/base"
           git checkout -q --detach 649d22e7c6fc0e893208f14dbccde0ef2e2d6556
-          git rev-parse HEAD
-          node -v
-          npm -v
-          python -V
-          google-chrome --version
-          sha256sum frontend/package-lock.json backend/requirements.txt
-          sha256sum "$GITHUB_WORKSPACE"/deliverables/Sangram-0[1234]*/*.patch
-          patch="$GITHUB_WORKSPACE/deliverables/Sangram-05-Release-QA/05-release-qa.patch"
-          sha256sum "$patch"
-          git apply --check "$patch"
-          for i in 2 3 4; do
-            git apply --check "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch
-            git apply "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch
-          done
-          git add --force frontend/.smoke
-          git add -A
-          echo "Candidate tree $(git write-tree)"
           git apply --check "$patch"
           git apply --whitespace=error "$patch"
-          git diff --exit-code -- frontend backend .github
-          python -m pip install --disable-pip-version-check -q -r backend/requirements.txt
-          cd frontend
-          npm ci --no-audit --no-fund
-          npm test
-      - name: Local demo and isolated FastAPI journeys
-        run: |
-          cd "$RUNNER_TEMP/base"
-          export QA05_OUT="$RUNNER_TEMP/shots"
-          bash qa05/hindi.sh
-      - name: Release controls and offline backend
-        if: always()
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/base/backend"
-          python -m ruff check ../qa05
-          python ../qa05/controls.py
-          python ../qa05/offline.py tests/test_auth_google.py tests/test_auth_mobile.py
-          python ../qa05/offline.py -s tests/test_generation_hold.py
-          python ../qa05/offline.py
-      - name: Independent browser replay regression
-        if: always()
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/base"
-          bash qa05/replay.sh
-      - name: PostgreSQL 16
-        if: always()
-        run: |
-          cd "$RUNNER_TEMP/base"
-          bash qa05/postgres.sh
-      - name: Validate proposal and reverse on clean worktree
-        if: always()
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/base"
-          python - <<'PY'
-          from pathlib import Path
-          import yaml
-          s=Path('.github/workflows/readiness.yml').read_text()+'\n'+Path('qa05/readiness-job.yml').read_text()
-          assert set(yaml.safe_load(s)['jobs'])=={'backend','frontend','migrations','release-qa'}
-          PY
-          patch="$GITHUB_WORKSPACE/deliverables/Sangram-05-Release-QA/05-release-qa.patch"
           git apply -R --check "$patch"
           git apply -R "$patch"
-          git diff --exit-code
-          git worktree add --quiet --detach "$RUNNER_TEMP/proof" HEAD
-          cd "$RUNNER_TEMP/proof"
+          test -z "$(git status --porcelain)"
+          for i in 2 3 4; do git apply "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch; done
+          git add --force frontend/.smoke
+          git add -A
+          test "$(git write-tree)" = 07b4a55f2449108e234814f025bf43a5e96ed68d
           git apply --check "$patch"
           git apply --whitespace=error "$patch"
+          for script in qa05/*.sh; do bash -n "$script"; done
+          node --check qa05/browser.mjs
+          git add --force qa05
+          test "$(git write-tree)" = fd7992e262f1ce8b25fb4e94e00b7255f18c58e7
+          echo "PASS full source tree matches integration commits"
+          git restore --staged qa05
           git apply -R "$patch"
-          test -z "$(git status --porcelain)"
-          echo 'QA05 PASS rollback and proposal parse'
-      - name: Dated fictional browser captures
-        if: always()
-        run: |
-          cd "$RUNNER_TEMP/shots"
-          for f in *.jpg; do
-            test -f "$f" || continue
-            echo "FRAME $f $(wc -c < "$f")"
-            base64 -w 3000 "$f" | sed 's/^/JPG /'
-            echo "END_FRAME"
-          done
+          git diff --exit-code
+          test ! -f qa05/browser.mjs
+          echo 'PASS clean QA and integrated apply, syntax and rollback from ZIP'

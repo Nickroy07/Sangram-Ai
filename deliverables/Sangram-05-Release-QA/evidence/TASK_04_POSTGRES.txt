@@ -1,0 +1,155 @@
+TASK 04  /  POSTGRESQL RECOVERY  /  FINAL VERIFICATION
+
+QA base       Nickroy07/Sangram-Ai @ 649d22e7c6fc0e893208f14dbccde0ef2e2d6556
+QA commit     2a6336cb59ff6c87135db91a87e302efb46eaa55
+Final run     https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51902092823
+Earlier run   https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51901875254 (11 cases, superseded)
+Task 03       27a7f5b6af12d48a154aa2c4641d67c9baf7d0c0 / 03-generation-hold.patch
+
+All four final jobs passed. Two fresh runners used the clean QA snapshot and
+two applied the Task 03 patch before Task 04. Each ran the complete backend
+pytest suite separately, then 13 PostgreSQL cases on a fresh PG16 container.
+The 52 PostgreSQL executions below are 13 distinct cases repeated four times.
+Counts matched across all jobs. Run commands and rollback are in SETUP_NOTE.md.
+
+Each CREATE case checks the persisted identity, schedule count and ledger.
+GLOBAL renews the owner's expired slot before expiring the other three and
+admitting a previously denied user. DISPATCH counts are stored minute/day
+totals. CANCEL after_delete is slots/requests. FAILURE injects a timeout.
+RESTART stops the running task with two admitted calls, ages that row and
+a pending reservation, then races two sweepers alongside a healthy worker.
+FENCED resumes an expired worker after recovery. CLAIM races two deliveries.
+LOCKED demonstrates skip-locked behavior, then refresh and eventual expiry.
+
+Scope and limitations
+- All test data and responses were fictional. No live providers, deployment,
+  real account activity or shared database. No blocked Task 04 acceptance case.
+- Worker interruption and competing workers were simulated with asyncio tasks
+  on independent PostgreSQL sessions, not OS process kills. Expiry was simulated
+  using PostgreSQL timestamps. The periodic test used a 50 ms sleep. The
+  production timing bound is derived from policy, not a 210-second wall test.
+- Three Starlette HTTP_422_UNPROCESSABLE_ENTITY deprecation warnings per
+  regression run came from Google login, validation errors and contact form
+  validation. The injected failure logs an expected ExceptionGroup.
+- Windows local execution was unavailable. Verification ran on disposable
+  GitHub-hosted Linux runners. No other private edits were available to check.
+- Fresh git apply --check, strict apply, protected path checks, Ruff, migration
+  checks and git apply -R --check plus reversal succeeded in every final job.
+
+SANITIZED JOB OUTPUT
+
+verify (snapshot, 1)  /  SUCCESS
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51902092823/job/160467693873
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  04-postgres-recovery.patch
+Python 3.12.16
+pytest 9.2.0
+All checks passed!
+132 passed, 3 warnings in 14.65s
+PASS missing, shared and remote URL rejection
+PASS default database rejection
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) fresh isolated cluster verified
+Alembic head a7c3e91b2d04
+PASS alembic upgrade head + alembic check
+CREATE same=True sessions=10 identities=1 scheduled=1 slots=1 denied=0
+CREATE same=False sessions=10 identities=1 scheduled=1 slots=1 denied=9
+GLOBAL verified=5 admitted=4 denied=1 unverified_slots=0 before_expiry=4 after_renewal=2
+DISPATCH start=17 sessions=2 sent=1 denied=1 minute=18 day=18
+DISPATCH start=35 sessions=2 sent=1 denied=1 minute=1 day=36
+CANCEL at=2 calls=2 messages=0 summaries=0 late_writes=0 new_calls=0 after_delete=1/2
+CANCEL at=9 calls=9 messages=8 summaries=4 late_writes=0 new_calls=0 after_delete=1/9
+FAILURE calls=2 slots=1 messages=0 refunds=0
+RESTART workers=2 closed_pending=1 closed_running=1 repeat=0 replays=0 fresh_pending=1 healthy_completed=1 final_slots=4 final_requests=11
+CLAIM workers=2 completed=1 messages=8 summaries=4 requests=9
+LIFESPAN startup_closed=1 periodic_closed=1 calls=0 clean_shutdown=1
+LOCKED skipped=1 refreshed_preserved=1 expired_closed=1 calls=0
+FENCED recovered=1 late_completions=0 calls=9 slots=1
+13 passed in 2.32s
+PASS nonempty database rejection
+PASS clean rollback
+
+verify (snapshot, 2)  /  SUCCESS
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51902092823/job/160467693475
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  04-postgres-recovery.patch
+Python 3.12.16
+pytest 9.2.0
+All checks passed!
+132 passed, 3 warnings in 11.51s
+PASS missing, shared and remote URL rejection
+PASS default database rejection
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) fresh isolated cluster verified
+Alembic head a7c3e91b2d04
+PASS alembic upgrade head + alembic check
+CREATE same=True sessions=10 identities=1 scheduled=1 slots=1 denied=0
+CREATE same=False sessions=10 identities=1 scheduled=1 slots=1 denied=9
+GLOBAL verified=5 admitted=4 denied=1 unverified_slots=0 before_expiry=4 after_renewal=2
+DISPATCH start=17 sessions=2 sent=1 denied=1 minute=18 day=18
+DISPATCH start=35 sessions=2 sent=1 denied=1 minute=1 day=36
+CANCEL at=2 calls=2 messages=0 summaries=0 late_writes=0 new_calls=0 after_delete=1/2
+CANCEL at=9 calls=9 messages=8 summaries=4 late_writes=0 new_calls=0 after_delete=1/9
+FAILURE calls=2 slots=1 messages=0 refunds=0
+RESTART workers=2 closed_pending=1 closed_running=1 repeat=0 replays=0 fresh_pending=1 healthy_completed=1 final_slots=4 final_requests=11
+CLAIM workers=2 completed=1 messages=8 summaries=4 requests=9
+LIFESPAN startup_closed=1 periodic_closed=1 calls=0 clean_shutdown=1
+LOCKED skipped=1 refreshed_preserved=1 expired_closed=1 calls=0
+FENCED recovered=1 late_completions=0 calls=9 slots=1
+13 passed in 1.75s
+PASS nonempty database rejection
+PASS clean rollback
+
+verify (with03, 1)  /  SUCCESS
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51902092823/job/160467693841
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  04-postgres-recovery.patch
+Python 3.12.16
+pytest 9.2.0
+All checks passed!
+181 passed, 3 warnings in 10.48s
+PASS missing, shared and remote URL rejection
+PASS default database rejection
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) fresh isolated cluster verified
+Alembic head a7c3e91b2d04
+PASS alembic upgrade head + alembic check
+CREATE same=True sessions=10 identities=1 scheduled=1 slots=1 denied=0
+CREATE same=False sessions=10 identities=1 scheduled=1 slots=1 denied=9
+GLOBAL verified=5 admitted=4 denied=1 unverified_slots=0 before_expiry=4 after_renewal=2
+DISPATCH start=17 sessions=2 sent=1 denied=1 minute=18 day=18
+DISPATCH start=35 sessions=2 sent=1 denied=1 minute=1 day=36
+CANCEL at=2 calls=2 messages=0 summaries=0 late_writes=0 new_calls=0 after_delete=1/2
+CANCEL at=9 calls=9 messages=8 summaries=4 late_writes=0 new_calls=0 after_delete=1/9
+FAILURE calls=2 slots=1 messages=0 refunds=0
+RESTART workers=2 closed_pending=1 closed_running=1 repeat=0 replays=0 fresh_pending=1 healthy_completed=1 final_slots=4 final_requests=11
+CLAIM workers=2 completed=1 messages=8 summaries=4 requests=9
+LIFESPAN startup_closed=1 periodic_closed=1 calls=0 clean_shutdown=1
+LOCKED skipped=1 refreshed_preserved=1 expired_closed=1 calls=0
+FENCED recovered=1 late_completions=0 calls=9 slots=1
+13 passed in 1.49s
+PASS nonempty database rejection
+PASS clean rollback
+
+verify (with03, 2)  /  SUCCESS
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51902092823/job/160467693713
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  04-postgres-recovery.patch
+Python 3.12.16
+pytest 9.2.0
+All checks passed!
+181 passed, 3 warnings in 13.42s
+PASS missing, shared and remote URL rejection
+PASS default database rejection
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) fresh isolated cluster verified
+Alembic head a7c3e91b2d04
+PASS alembic upgrade head + alembic check
+CREATE same=True sessions=10 identities=1 scheduled=1 slots=1 denied=0
+CREATE same=False sessions=10 identities=1 scheduled=1 slots=1 denied=9
+GLOBAL verified=5 admitted=4 denied=1 unverified_slots=0 before_expiry=4 after_renewal=2
+DISPATCH start=17 sessions=2 sent=1 denied=1 minute=18 day=18
+DISPATCH start=35 sessions=2 sent=1 denied=1 minute=1 day=36
+CANCEL at=2 calls=2 messages=0 summaries=0 late_writes=0 new_calls=0 after_delete=1/2
+CANCEL at=9 calls=9 messages=8 summaries=4 late_writes=0 new_calls=0 after_delete=1/9
+FAILURE calls=2 slots=1 messages=0 refunds=0
+RESTART workers=2 closed_pending=1 closed_running=1 repeat=0 replays=0 fresh_pending=1 healthy_completed=1 final_slots=4 final_requests=11
+CLAIM workers=2 completed=1 messages=8 summaries=4 requests=9
+LIFESPAN startup_closed=1 periodic_closed=1 calls=0 clean_shutdown=1
+LOCKED skipped=1 refreshed_preserved=1 expired_closed=1 calls=0
+FENCED recovered=1 late_completions=0 calls=9 slots=1
+13 passed in 1.96s
+PASS nonempty database rejection
+PASS clean rollback

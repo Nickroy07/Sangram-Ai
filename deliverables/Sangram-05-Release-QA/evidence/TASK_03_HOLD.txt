@@ -1,0 +1,62 @@
+SANGRAM AI / TASK 03 / GENERATION HOLD
+Decision: HOLD. All inputs fictional. No provider requests sent.
+Snapshot: Nickroy07/Sangram-Ai beta-qa-local @ 649d22e7c6fc0e893208f14dbccde0ef2e2d6556
+Run: https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51899888533
+Patch SHA-256: 5bef48366f7c6a419eda2353178b6cd06b717dcaa23834f30a4bdf0d4d5a8f0e
+
+Verification summary
+  49 focused hold tests passed. These are included in the 181 backend tests.
+  Full suite: 181 passed, 3 Starlette HTTP 422 deprecation warnings.
+  Ruff: passed on changed Python files.
+  Git: fresh git apply --check, strict whitespace apply, reverse check,
+  rollback and clean working tree all passed on an isolated QA worktree.
+
+Rejected admissions and dispatches (one focused run)
+  2 create + 2 retry = 4 HTTP 403 rejections, 0 reservations, 0 sends.
+  2 aliases x 2 key states = 4 blocked pre-charge dispatch attempts.
+  6 legacy direct aliases x 2 simulated environments = 12 blocked attempts.
+  1 pending job = 2 blocked speaker attempts. Terminal status failed.
+  The same 1 battle receipt and 1 prior request receipt remained.
+  New queued charges, provider sends and synthesis calls were all zero.
+  These are distinct scenarios. Do not add the full-suite rerun to these counts.
+
+Mock request assertions
+  Each intercepted request must be POST https://openrouter.ai/api/v1/chat/completions
+  with the pinned Gemma or Lightning request ID. Each round uses both IDs.
+  provider.allow_fallbacks is false, no alternate models list is sent, and
+  provider.max_price has prompt=0, completion=0 and request=0.
+  Missing, null, boolean, malformed, non-finite, negative and positive costs
+  fail closed. The tiny positive JSON number 1e-500 must not round to zero.
+  Both speakers had already entered the fake transport in each invalid-cost
+  worker scenario. Two receipts remained, with no later round or synthesis.
+  Only the zero-cost control finished four rounds and synthesis (9 mocks).
+  No raw provider output, genuine credentials or databases are included.
+
+Compatibility
+  The initial run surfaced a 403 vs 422 mismatch for unsupported aliases.
+  The final run preserves 422 for unsupported free-mode aliases and returns
+  non-retryable 403 for the two valid routes while held.
+
+Runner output (timestamps and pytest progress dots removed)
+Python 3.12.16
+pytest 9.2.0
+All checks passed!
+hold key_present=False create=403 retry=403 reservations=0 outbound=0
+hold key_present=True create=403 retry=403 reservations=0 outbound=0
+direct env=production blocked=6 charges=0 outbound=0
+direct env=test blocked=6 charges=0 outbound=0
+dispatch key_present=False blocked=2 charges=0 outbound=0
+dispatch key_present=True blocked=2 charges=0 outbound=0
+queued status=failed blocked=2 new_charges=0 outbound=0 synthesis=0 prior_battle=1 prior_request=1
+cost_case=missing status=failed intercepted=2 synthesis=0
+cost_case=null status=failed intercepted=2 synthesis=0
+cost_case="bad" status=failed intercepted=2 synthesis=0
+cost_case="NaN" status=failed intercepted=2 synthesis=0
+cost_case=-1 status=failed intercepted=2 synthesis=0
+cost_case=0.001 status=failed intercepted=2 synthesis=0
+cost_case=1e-500 status=failed intercepted=2 synthesis=0
+cost_case=false status=failed intercepted=2 synthesis=0
+cost_case=0 status=completed intercepted=9 synthesis=1
+49 passed in 0.82s
+181 passed, 3 warnings in 12.19s
+PASS fresh apply, protected paths and clean rollback

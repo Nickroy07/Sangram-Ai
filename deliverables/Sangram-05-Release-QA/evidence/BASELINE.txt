@@ -1,0 +1,43 @@
+SANGRAM AI    /    TASK 05    /    26 DEC 2026
+BASELINE  /  PASS  /  original snapshot before integration
+https://github.com/quantumcoder-3000/Sangram-Ai/actions/runs/51946469548/job/160608459187
+
+Selected runner output. Removed timestamps, workspace prefixes and private fixture data.
+First two lines identify checkout and QA source respectively. SHA-256 values follow the versions.
+
+aaee65c4d13ea7787936db952eaf110879818733
+649d22e7c6fc0e893208f14dbccde0ef2e2d6556
+v22.24.0
+10.9.9
+Python 3.12.16
+Google Chrome 159.0.8154.58 
+f6a2dbfca60f9dd47d64f3638e5aa4a0211b10c137ed3c4672a9797e74030631  frontend/package-lock.json
+e68d6c60b420ecdd8d44e28c7c0f5c9d82bdb2eba1a26994ca4c007e31971272  backend/requirements.txt
+1c47a2843138b6e41f84715d4f6d6e3391ff25224bbd8145a5270d4ae81d1270  deliverables/Sangram-01-Arena-Workspace/01-arena-workspace.patch
+d53c0c8ccc9fb6dd390d32b4d543ff92976b80966412fd683dc04d1bf7688f53  deliverables/Sangram-02-Battle-Replay/02-battle-replay.patch
+5bef48366f7c6a419eda2353178b6cd06b717dcaa23834f30a4bdf0d4d5a8f0e  deliverables/Sangram-03-Free-Model-Guardrails/03-generation-hold.patch
+0b26fafa98615b30710c56ad926f772819bb1b7ca8ccb5b30c05b5c0f07f04a5  deliverables/Sangram-04-PostgreSQL-Recovery/04-postgres-recovery.patch
+POSTIMAGE frontend/.smoke/arena-checks.js False
+POSTIMAGE frontend/.smoke/arena-suite.html True
+POSTIMAGE frontend/.smoke/arena.html False
+POSTIMAGE frontend/.smoke/arena.test.mjs False
+POSTIMAGE frontend/.smoke/auth-case.html False
+POSTIMAGE frontend/src/App.jsx True
+POSTIMAGE frontend/src/layouts/DashboardLayout.jsx False
+POSTIMAGE frontend/src/pages/app/ArenaControls.jsx False
+POSTIMAGE frontend/src/pages/app/ArenaNewPage.jsx False
+POSTIMAGE frontend/src/pages/app/arenaPolicy.js False
+POSTIMAGE frontend/src/pages/auth/OnboardingPage.jsx False
+POSTIMAGE frontend/src/styles/arenaWorkspace.css False
+# tests 15
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+✓ built in 1.25s
+132 passed, 3 warnings in 14.32s
+No new upgrade operations detected.
+a7c3e91b2d04 (head)
+
+POSTIMAGE compares the 01 patch output with each current file on the snapshot.
+False indicates drift. The reverse patch check failed, so 01 was not overlaid.
