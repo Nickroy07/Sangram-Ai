@@ -198,6 +198,9 @@ class Settings(BaseSettings):
                     and not url.fragment and not url.query and ":" not in url.netloc.rsplit("@", 1)[-1]
                 ):
                     raise ValueError("Use the Atlas SRV URL with credentials and no query parameters.")
+            elif self.PUBLIC_PREVIEW and self.DATABASE_URL == "sqlite+aiosqlite:///:memory:":
+                # Ephemeral readiness probe only. Preview has no write or account routes.
+                pass
             elif not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
                 raise ValueError("DATABASE_URL requires PostgreSQL with asyncpg or a MongoDB Atlas SRV URL.")
             if not self.EMAIL_FROM.strip() or (self.EMAIL_BACKEND == "smtp" and not self.SMTP_HOST.strip()):
