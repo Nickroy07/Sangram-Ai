@@ -1,6 +1,16 @@
-# Sangram AI • launch decision • 12 December 2026
+# Sangram AI • launch decision • updated 26 December 2026
 
-**Hold unrestricted launch.** Aim for a capped free beta on 1 January 2027. If the gates below fail, publish only a clearly marked example and waiting list. Paid access and public sharing stay off. The primary investment should be proving that independent reasoning changes a decision for the better.
+**Hold public prompts.** The backend blocks public generation. Current routes and release conditions are listed in [the provider decision](backend/GENERATION_HOLD.md). Verify the deployed configuration separately. For 1 January 2027, recommend only the read-only [Decision Lab example](frontend/src/components/ArenaStudio.jsx) with its synthetic scenarios clearly labelled. Isolate the example from prompt submission, provider requests and trial-generated output. Keep paid access and public sharing off.
+
+## Provider review of the retired Ember and Ultra pair
+
+This historical review does not establish eligibility for Gemma or Lightning.
+
+- [x] 25–26 December 2026 • Rechecked both configured OpenRouter routes and [OpenRouter terms, section 5](https://openrouter.ai/terms). The operator must check each model's terms and pass applicable conditions on to end users. Public listings are snapshots. No live inference was attempted.
+- [x] Local backend suite on 25 December • `python -m pytest -q` passed 91 tests with three warnings. [Generation hold tests](backend/tests/test_generation_hold.py) checked that a key alone does not enable the free pair, a verified submission leaves no battle or budget receipt, and queued production calls reach neither charging nor HTTP, even with a direct adapter selected. The [simulated journey](backend/tests/test_free_beta_journey.py) still passes.
+- [ ] **NVIDIA production rights.** The [Nemotron 3 Ultra free route](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b:free) disallows confidential and personal inputs and reports logging for security and product improvement. [NVIDIA API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) §§1.2 and 1.4 limit the service and generated content to evaluation and exclude production under the trial. No covering production subscription has been verified. Do not send public prompts or publish trial responses.
+- [ ] **Meta eligibility.** [Muse Ember 1.1 free](https://openrouter.ai/meta/muse-ember-1.1:free) lists zero token prices. The [provider terms](https://dev.meta.ai/legal/terms-of-service) §10.1 require adult users and restrict standalone or aggregator access. Verify that Sangram qualifies as an integrated product, which hosted-platform terms apply under Exhibit C, and how age, [geography](https://dev.meta.ai/legal/geographic-use-policy) and data obligations will be enforced.
+- [ ] **Live release decision.** Require documented coverage for both exact routes, privacy review, and authorized zero-cost staging evidence before reconsidering. A key, a price listing or passing simulations cannot clear these gates. Keep the same provider pair and do not purchase access.
 
 ## Evidence and boundaries
 
@@ -62,20 +72,29 @@ Add jobs, attempts, ordered battle events, feedback and usage reservations. Uniq
 
 - [x] Dec 12 — source inventory, journey trace, gap priorities and release decision.
 - [ ] Dec 13–15 — backend owner closes independent opening, session transport, safe errors and spending gates. Product owner freezes free pair-only scope.
-- [ ] Dec 16–18 — frontend owner ships answer-first narrow and wide flows, recovery, accessible controls and working account preferences. Operations provisions isolated staging, SMTP, two provider keys and hard spend caps.
-- [ ] Dec 19–21 — data owner upgrades a production-like copy. Worker restart, cancellation, duplicate admission and quota reconciliation pass. Run credentialed provider contract tests.
+- [ ] Dec 16–18 — frontend owner ships answer-first narrow and wide flows, recovery, accessible controls and working account preferences. Operations provisions isolated staging, SMTP and hard spend caps. Keep provider credentials out of public environments.
+- [ ] Dec 19–21 — data owner upgrades a production-like copy. Worker restart, cancellation, duplicate admission and quota reconciliation pass. Defer credentialed provider tests until authorized.
   - [x] Dec 23 • PR #8 cancellation regression tests. From `backend`, `python -m pytest -q` passed 86 tests with 3 warnings. [Five worker cases](backend/tests/test_battle_cancellation.py) use SQLite and a fake provider. Cancellation before startup, during opening and during synthesis left 0, 2 and 9 request receipts respectively. A late error or stale worker cannot replace a cancelled result. Late cancellation preserves a completed answer.
   - [ ] Verify on PostgreSQL with competing workers and test restart recovery. Already admitted calls can finish and stay charged. Cancellation uses the existing failed status with a cancellation message. Live staging and provider behavior remain unverified.
 - [ ] Dec 22–24 — AI owner runs blinded evaluation. Design validates real devices and motion. Product verifies policy wording and support ownership.
   - [x] Dec 24 • Free signup and first debate. [API journey](backend/tests/test_free_beta_journey.py) passed with captured mail, SQLite and simulated OpenRouter responses. Unverified creation was blocked. Two independent openings fed the critique, both final positions reached one synthesis, and replay emitted one final event. A second account could not read the history or stream. Deletion retained one slot and nine request receipts.
   - [x] Local checks on Dec 24 • `python -m pytest -q` passed 87 tests with 3 warnings. `npm run build` passed. A local jsdom smoke test connected the built UI to the in-process API and exercised signup, invalid code recovery, onboarding and a returning unverified user entering the arena. Both paths displayed the simulated verdict.
   - [ ] Verify delivery, mobile autofill, streaming in a real browser and answer quality on authorized zero-cost staging. Simulated responses do not establish provider reliability or latency.
-- [ ] Dec 25–27 — QA runs at least 100 staged battles under a preapproved budget. Proposed targets ≥98% successful under normal provider conditions, p95 first status under 2s, p95 final under 90s. Zero cross-account reads, duplicate charges or stranded jobs. Test failures separately.
+- [ ] Dec 25–27 — QA uses simulated providers for volume testing. The original 100 live battles exceed the four-battles-per-24-hours limit. Keep live results separate. Proposed targets ≥98% successful under normal provider conditions, p95 first status under 2s, p95 final under 90s. Zero cross-account reads, duplicate charges or stranded jobs. Test failures separately.
+  - [x] Dec 26 • Built the [isolated preview](frontend/preview/index.html) separately from the app. It mounts the existing prewritten cases without authentication, storage, prompt submission, live navigation or trial output. A persistent “Illustrative, not live model output” label distinguishes this from a live debate.
+  - [x] Local Chromium 158 • [Browser check](frontend/preview/check.mjs) at 320, 390, 768 and 1280 CSS pixels observed only the HTML, JS and CSS files. Zero auth, backend, provider or analytics requests. All three examples switched both ways. Engineering changed from a modular monolith for one team to extracting one service for independent teams. Keyboard, 44 px button heights, narrow-screen reduced motion and automated axe checks passed. A separate emulated touch check passed. The regular home handoff and static login example also passed with network doubles.
+  - [ ] Check physical devices and screen readers. Local browser checks do not cover host-injected scripts or real provider behavior. No preview publication, DNS change or deployment was performed.
 - [ ] Dec 28–30 — release immutable frontend assets and API/worker images to staging. Exact CORS allowlist, TLS, unbuffered SSE, migration job, encrypted backups, point-in-time recovery and restore drill. Proposed RPO 15 minutes and RTO 60 minutes. Roll back application images against compatible schema.
 - [ ] Dec 31 — named release owner checks evidence, incident contacts and kill switches. Any open beta P0/P1 means example-only launch.
-- [ ] Jan 1 — enable a small invited cohort, observe cost, completion and errors before increasing access. Pause admission on isolation, billing or data loss issues. Never silently substitute demo data.
+- [ ] Jan 1 — assess actual end-to-end evidence. If either route remains unresolved, keep live battles off. Verify the read-only example uses only synthetic content and sends no prompts before publishing it.
 
 External dependencies include provider credentials and quotas, mail sender and domain access, staging infrastructure, approved budget, retention decisions and operating support. Payments require separate commercial approval and sandbox reconciliation. No credentials belong in this report.
+
+## Reproduce the isolated preview checks
+
+From `frontend`, run `npm ci` and `npm exec -- vite build preview --base ./`. The fallback consists only of `preview/dist/`. The regular `npm run build` output includes the authenticated app and is unsuitable for this fallback.
+
+For local QA with Chrome installed, run `npm install --no-save --package-lock=false playwright-core@1.62.1 axe-core@4.14.1` and `node preview/check.mjs`. Set `CHROME_BIN` to a local Chromium executable if needed. The test intercepts requests locally and rejects any resource outside the three built files. The check makes no public release.
 
 ## Inventory
 

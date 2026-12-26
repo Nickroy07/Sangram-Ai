@@ -60,12 +60,18 @@ export function DashboardLayout() {
       return
     }
     restoreFocus.current = true
-    closeButton.current?.focus()
+    // Wait for the menu to become visible and the page to become inert.
+    const frame = requestAnimationFrame(() => {
+      closeButton.current?.focus({ preventScroll: true })
+    })
     const escape = e => {
       if (e.key === 'Escape') close()
     }
     window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', escape)
+    }
   }, [open])
 
   if (loading) return <div role="status" className="aw-wait">Loading your workspace…</div>
@@ -76,7 +82,8 @@ export function DashboardLayout() {
 
   return <div className="dashboard-shell aw-shell">
     {open && <div className="aw-shade" aria-hidden="true" onClick={close}/>}
-    <aside id="workspace-nav" className={'aw-side' + (open ? ' aw-open' : '')}>
+    <aside id="workspace-nav" aria-label="Workspace navigation"
+      role={open ? 'dialog' : undefined} aria-modal={open || undefined} className={'aw-side' + (open ? ' aw-open' : '')}>
       <div className="aw-brand">
         <Logo size={34} href="/app"/>
         <button type="button" id="dashboard-close-menu" ref={closeButton} aria-label="Close sidebar" onClick={close}>×</button>

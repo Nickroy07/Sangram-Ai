@@ -1,0 +1,42 @@
+* { box-sizing: border-box; }
+body {
+  --font-display: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  margin: 0;
+  font: 1rem/1.5 var(--font-display);
+  color-scheme: dark;
+}
+main { width: min(49rem, 94%); margin: auto; padding: clamp(1rem, 5vw, 3rem) 0; }
+header { margin: 0 .25rem 1.4rem; }
+h1 { font-size: clamp(1.65rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -.045em; margin: .6rem 0; }
+p { margin: 0; color: var(--studio-muted); }
+button { font-family: inherit; background: transparent; scroll-margin-top: 6rem; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.studio-demo { overflow: clip; }
+.studio-demo-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; }
+.studio-demo-title { font-size: .95rem; }
+.studio-demo-label { display: none; }
+.studio-demo-disclosure { margin-left: auto; font-size: .875rem; color: var(--studio-accent); }
+.studio-demo button { min-height: 44px; font-size: .9rem; }
+.studio-demo-controls, .studio-case-options { gap: .5rem; }
+.studio-case-label, .studio-perspective p, .studio-decision-result p { font-size: .94rem; }
+.studio-perspective span, .studio-decision-result span { font-size: .8rem; }
+.studio-decision-result-copy { animation: none; }
+.studio-decision-result strong { font-size: 1.125rem; }
+.studio-demo-question { font-size: 1.2rem; }
+@media (max-width: 32rem) {
+  .studio-demo-disclosure { width: 100%; margin: 0; }
+  .studio-perspectives { grid-template-columns: 1fr; }
+  .studio-motion { display: none; }
+  /* Put the changing answer next to its controls on narrow screens. */
+  .studio-demo-scene { display: flex; flex-direction: column; gap: .75rem; }
+  .studio-decision-result { order: -1; }
+}
+@media (max-width: 24rem) {
+  .studio-demo-controls { gap: .2rem; justify-content: space-between; padding-inline: .6rem; }
+  .studio-demo-controls button { padding-inline: .32rem; font-size: .8rem; }
+  .studio-case-options button { flex: 1 0 auto; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-demo * { animation: none !important; transition: none !important; }
+}

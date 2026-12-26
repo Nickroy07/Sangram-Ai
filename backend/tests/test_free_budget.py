@@ -13,6 +13,8 @@ from app.services.model_gateway import ModelGatewayService
 async def test_free_routes(monkeypatch):
     gateway = ModelGatewayService()
     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
+    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
+    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "")
     assert not any(m.is_available for m in await gateway.get_active_models())
     with pytest.raises(ValidationError):
@@ -73,6 +75,8 @@ async def test_zero_price_request(monkeypatch):
     from app.services.battle_service import BudgetedGateway
     gateway = BudgetedGateway("run")
     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
+    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
+    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
     charge = AsyncMock()
     monkeypatch.setattr("app.services.battle_service.charge_dispatch", charge)

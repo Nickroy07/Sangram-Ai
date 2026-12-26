@@ -12,6 +12,7 @@ from app.core.config import get_settings
 from app.db.session import close_db_engine, get_engine
 from app.services.auth_service import google_available
 from app.services.sms import build_sms_sender
+from app.services.model_gateway import ModelGatewayService, FREE_MODELS
 
 
 def capabilities():
@@ -22,13 +23,20 @@ def capabilities():
         "SMTP": settings.EMAIL_BACKEND == "smtp" and bool(settings.SMTP_HOST.strip()),
         "Google": google_available() and settings.GOOGLE_CLIENT_ID.strip().endswith(".apps.googleusercontent.com"),
         "SMS": build_sms_sender().enabled,
-        "OpenRouter free pair": settings.FREE_ONLY and bool(settings.OPENROUTER_API_KEY.strip()),
+        "generation hold settings": (
+            settings.FREE_ONLY and not settings.INTERNAL_FREE_TRIAL_ENABLED
+            and not settings.OPENROUTER_API_KEY.strip()
+        ),
     }
 
 
 async def main():
     try:
         checks = capabilities()
+        models = await ModelGatewayService().get_active_models()
+        checks["both free routes blocked"] = (
+            {m.id: m.apiModel for m in models} == FREE_MODELS and not any(m.is_available for m in models)
+        )
     except ValidationError as exc:
         for problem in exc.errors(include_input=False, include_context=False):
             print("Invalid setting", ".".join(map(str, problem["loc"])), problem["msg"])
@@ -45,6 +53,7 @@ async def main():
         await close_db_engine()
     for name, ok in checks.items():
         print("OK" if ok else "MISSING", name)
+    print("HOLD: This release does not enable live AI generation.")
     print("No external provider was tested. Verify delivery, sign-in, inference and billing separately.")
     return 0 if all(checks.values()) else 1
 

@@ -101,6 +101,8 @@ class Settings(BaseSettings):
     # Provider credentials stay on the server and are never exposed to the browser.
     OPENAI_API_KEY: str = ""
     FREE_ONLY: bool = True
+    # Explicit opt-in for intercepted test fixtures only. Production has no override.
+    INTERNAL_FREE_TRIAL_ENABLED: bool = False
     OPENROUTER_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
     GOOGLE_API_KEY: str = ""

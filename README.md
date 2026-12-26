@@ -18,7 +18,7 @@ npm.cmd run dev
 
 Open [Sign up](http://localhost:5173/auth/signup). Use a unique address such as `trial1@example.org` and a disposable password. The latest message addressed to you under `%USERPROFILE%\.sangram\mail` has the verification code. Reset links are delivered there too. This folder contains sensitive messages. Keep it private. Accounts persist in `%USERPROFILE%\.sangram\accounts.sqlite3` through restarts. The old browser fixture cannot log you in. No automatic import is performed.
 
-The local launcher runs Alembic, listens on loopback port 8000 and disables external providers. Vite proxies `/api` and `/health` on port 5173. Keep `VITE_API_BASE_URL` blank. [Check database readiness](http://localhost:5173/health/ready) and [public auth settings](http://localhost:5173/api/auth/config). To test provider integrations use a separately approved staging environment.
+The local launcher runs Alembic, listens on loopback port 8000 and disables external providers. Vite proxies `/api` and `/health` on port 5173. Keep `VITE_API_BASE_URL` blank. [Check database readiness](http://localhost:5173/health/ready) and [public auth settings](http://localhost:5173/api/auth/config). Google and SMS require a separately approved staging environment. [Live AI generation is paused](backend/GENERATION_HOLD.md) in development and production. The integrated QA suite exercises the full battle using an intercepted test provider.
 
 ## Release
 

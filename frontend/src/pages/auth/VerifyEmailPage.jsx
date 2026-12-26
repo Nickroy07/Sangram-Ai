@@ -33,9 +33,8 @@ export const VerifyEmailPage = () => {
       }
       const verifiedProfile = { ...user, email_verified: true };
       setUser(verifiedProfile);
-      showToast('Email verified successfully.', 'success');
       const next = workspaceStep(verifiedProfile, intent);
-      navigate(next.to, { replace: true, state: next.state });
+      navigate(next.to, { replace: true, state: { ...next.state, justVerified: true } });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,7 +71,7 @@ export const VerifyEmailPage = () => {
         <h2 className="auth-title">Verify your email</h2>
         <p className="auth-sub">
           Enter the six-digit code for {user.email}. {authConfig.email_delivery === 'file'
-            ? 'On this local server, open the latest message in your Sangram AI mail folder.'
+            ? 'Open the latest message addressed to you in the .sangram/mail folder under your home directory.'
             : authConfig.email_delivery === 'console' ? 'Check the development server console.' : 'Check your email inbox.'}
         </p>
       </div>

@@ -46,7 +46,7 @@ services:
       TWILIO_API_KEY_SECRET: ${TWILIO_API_KEY_SECRET:?Set the API key secret}
       TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:?Set the messaging service SID}
       FREE_ONLY: "true"
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?Set the restricted OpenRouter key}
+      INTERNAL_FREE_TRIAL_ENABLED: "false"
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.29.74.2", "--no-access-log"]
     networks: [web, storage]
   edge:

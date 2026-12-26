@@ -124,8 +124,8 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
 .aw-setup .aw-select select { font-size:14px; padding-left:32px }
 @media (max-width:900px) {
   .aw-shell.dashboard-shell { display:block }
-  .aw-side { position:fixed; z-index:60; left:0; top:0; width:min(280px,88vw); visibility:hidden }
-  .aw-side.aw-open { visibility:visible }
+  .aw-side { position:fixed; z-index:60; left:0; top:0; width:min(280px,88vw); display:none }
+  .aw-side.aw-open { display:flex }
   .aw-brand button,.aw-top button { display:grid }
   .aw-brand button { font-size:24px }
   .aw-shade { position:fixed; inset:0; background:#000a; z-index:59 }

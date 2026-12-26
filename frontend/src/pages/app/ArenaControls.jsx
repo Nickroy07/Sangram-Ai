@@ -20,7 +20,9 @@ export function useArenaChoices(preferences, search) {
       const first = pick(search?.get('a1'), search?.get('archetypeA'), preferences?.default_archetype, lenses[0]?.id)
       const second = pick(search?.get('a2'), search?.get('archetypeB'), lenses.find(l => l.id !== first)?.id, first)
       setPerspectives([first, second])
-      setCatalog({ models, lenses, loading: false })
+      const paused = Array.isArray(list) && list.length > 0 &&
+        list.every(m => m?.is_available === false && m.desc === 'Live debates are paused pending provider approval.')
+      setCatalog({ models, lenses, paused, loading: false })
     }).catch(() => {
       if (active) setCatalog({ loading: false, error: true, models: [], lenses: [] })
     })
@@ -45,6 +47,9 @@ export function useArenaChoices(preferences, search) {
 export function ModelChoices({ choices, withLenses = true }) {
   const { order, models, lenses, perspectives, choose, setLens, ready, retry, loading, error } = choices
   if (loading) return <p className="aw-status" role="status">Loading free models and perspectives…</p>
+  if (choices.paused) return <p className="aw-status" role="status">
+    Live debates are paused pending provider approval. You can still review your history and saved answers.
+  </p>
   if (!ready) return <div className="aw-status" role="status">
     {error ? 'Could not load the catalog.' : 'Live battles are unavailable. Both free models and their perspectives must be available to start.'}
     <button type="button" onClick={retry}>Retry catalog</button>

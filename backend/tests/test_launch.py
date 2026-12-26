@@ -108,3 +108,15 @@ async def test_reset_delivery_failure_keeps_generic_response(client, outbox, mon
     unknown = await client.post(path, json={"email": "other@example.org"})
     assert known.is_success and known.status_code == unknown.status_code
     assert known.json() == unknown.json()
+
+
+def test_launch_check_requires_hold_even_if_a_key_exists(monkeypatch):
+    from app.launch_check import capabilities
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "FREE_ONLY", True)
+    monkeypatch.setattr(settings, "INTERNAL_FREE_TRIAL_ENABLED", False)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    assert capabilities()["generation hold settings"]
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "fixture-only")
+    assert not capabilities()["generation hold settings"]

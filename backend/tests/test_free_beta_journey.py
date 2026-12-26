@@ -13,6 +13,8 @@ from app.services.model_gateway import FREE_MODELS
 
 async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch):
     monkeypatch.setattr(get_settings(), "FREE_ONLY", True)
+    monkeypatch.setattr(get_settings(), "ENVIRONMENT", "test")
+    monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", True)
     monkeypatch.setattr(get_settings(), "OPENROUTER_API_KEY", "test-only")
     for module in (battle_service, battle_stream_service, free_budget):
         monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)
@@ -82,7 +84,13 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
         assert {call["model"] for call in calls[i:i + 2]} == set(FREE_MODELS.values())
     for prompt in prompts[2:4]:
         assert "argument-1" in prompt and "argument-2" in prompt and "argument-3" not in prompt
-    assert "argument-7" in prompts[-1] and "argument-8" in prompts[-1]
+    for n in range(1, 9):
+        assert prompts[-1].count(f"argument-{n}") == 1
+    assert "Opening Arguments" in result["roundSummaries"][0]
+    assert "argument-1" in result["roundSummaries"][0]
+    assert "argument-2" in result["roundSummaries"][0]
+    assert all(m["challenges"] is None for m in result["messages"][:2])
+    assert {m["challenges"] for m in result["messages"][2:4]} == {"argument-1", "argument-2"}
     assert len(result["messages"]) == 8 and len(result["roundSummaries"]) == 4
     events = await asyncio.wait_for(client.get(created.json()["streamUrl"]), timeout=5)
     assert events.text.count("event: battle.final\n") == 1 and verdict in events.text

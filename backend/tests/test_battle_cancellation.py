@@ -31,6 +31,8 @@ async def test_cancel_worker(db_factory, monkeypatch, stop, requests, rounds):
         await db.commit()
         worker = BattleService(db)
         monkeypatch.setattr(worker.gateway.settings, "FREE_ONLY", True)
+        monkeypatch.setattr(worker.gateway.settings, "ENVIRONMENT", "test")
+        monkeypatch.setattr(worker.gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
         monkeypatch.setattr(worker.gateway.settings, "OPENROUTER_API_KEY", "test-only")
 
     # The SQLite fixture shares one connection across the two speaker tasks.

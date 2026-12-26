@@ -26,6 +26,7 @@ function Setup({ user, setUser, intent }) {
   const navigate = useNavigate()
   const choices = useArenaChoices(user.preferences)
   const [step, setStep] = useState(0)
+  const justVerified = useLocation().state?.justVerified
   const [role, setRole] = useState(user.occupation || roles[0])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -68,6 +69,7 @@ function Setup({ user, setUser, intent }) {
         {steps.map((name, i) => <span key={name} aria-current={i === step ? 'step' : undefined}
           className={i <= step ? 'aw-done' : ''}>{name}</span>)}
       </div>
+      {step === 0 && justVerified && <p role="status">Email verified successfully.</p>}
       <p className="aw-step">Step {step + 1} of 3</p>
       <h1 tabIndex={-1} ref={heading}>{['What best describes you?', 'Which model goes first?', 'Choose a perspective'][step]}</h1>
       <p className="aw-intro">{[
@@ -87,7 +89,7 @@ function Setup({ user, setUser, intent }) {
             </label>)}
         {step === 2 && !choices.lenses.length && <ModelChoices choices={choices}/>}
         {step > 0 && !choices.loading && !choices.ready &&
-          <p className="aw-intro">You can finish setup now and retry the free pair in the Arena.</p>}
+          <p className="aw-intro">You can finish setup now and choose your models when live debates are available.</p>}
       </fieldset>
       {error && <p className="aw-warning" role="alert">{error}</p>}
       <div className="aw-actions">
