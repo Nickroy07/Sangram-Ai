@@ -54,7 +54,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         from app.services.free_catalog_check import monitor_pair
         monitor = asyncio.create_task(monitor_pair(), name="free-model-health")
     recovery = None
-    if settings.DATABASE_URL.startswith(("postgresql+asyncpg://", "mongodb+srv://", "mongodb://")):
+    if not settings.PUBLIC_PREVIEW and settings.DATABASE_URL.startswith(
+        ("postgresql+asyncpg://", "mongodb+srv://", "mongodb://")
+    ):
         recovery = asyncio.create_task(recovery_loop(), name="battle-recovery")
     try:
         yield
@@ -222,7 +224,20 @@ def create_app() -> FastAPI:
     # Route Registration
     # --------------------------------------------------------------------------
     app.include_router(health_router)
-    app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
+    if settings.PUBLIC_PREVIEW:
+        # Do not mount any account, payment, generation or contact handlers.
+        from app.api.v1.billing import get_plans
+        from app.api.v1.models import router as model_router
+        from app.schemas.auth import AuthConfigResponse
+
+        @app.get(f"{settings.API_V1_PREFIX}/auth/config")
+        async def preview_config() -> AuthConfigResponse:
+            return AuthConfigResponse(email_delivery="paused")
+
+        app.get(f"{settings.API_V1_PREFIX}/billing/plans")(get_plans)
+        app.include_router(model_router, prefix=settings.API_V1_PREFIX)
+    else:
+        app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
 
     return app
 

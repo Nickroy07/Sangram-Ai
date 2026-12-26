@@ -20,9 +20,11 @@ def capabilities():
     return {
         "production settings": settings.ENVIRONMENT == "production",
         "production database": settings.DATABASE_URL.startswith(("postgresql+asyncpg://", "mongodb+srv://")),
-        "email": (settings.EMAIL_BACKEND == "smtp" and bool(settings.SMTP_HOST.strip()))
+        "email or explicit preview": settings.PUBLIC_PREVIEW or (settings.EMAIL_BACKEND == "smtp" and bool(settings.SMTP_HOST.strip()))
                  or (settings.EMAIL_BACKEND == "resend" and bool(settings.RESEND_API_KEY.get_secret_value().strip())),
-        "Google": google_available() and settings.GOOGLE_CLIENT_ID.strip().endswith(".apps.googleusercontent.com"),
+        "Google or explicit preview": settings.PUBLIC_PREVIEW or (
+            google_available() and settings.GOOGLE_CLIENT_ID.strip().endswith(".apps.googleusercontent.com")
+        ),
         "SMS disabled or configured": settings.SMS_BACKEND == "disabled" or build_sms_sender().enabled,
         "generation hold settings": (
             settings.FREE_ONLY and not settings.PUBLIC_FREE_BATTLES_ENABLED and not settings.INTERNAL_FREE_TRIAL_ENABLED

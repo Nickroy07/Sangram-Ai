@@ -17,12 +17,14 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let active = true
-    authApi.config()
-      .then((cfg) => { if (active && cfg) setAuthConfig({ ...DEFAULT_AUTH_CONFIG, ...cfg }) })
-      .catch(() => { /* fail closed to defaults */ })
-
-    authApi.me().then((profile) => { if (active) setUser(profile) })
-      .catch(() => { if (active) setUser(null) })
+    authApi.config().then(async cfg => {
+      if (!active || !cfg) return
+      setAuthConfig({ ...DEFAULT_AUTH_CONFIG, ...cfg })
+      if (cfg.email_delivery !== 'paused') {
+        const profile = await authApi.me()
+        if (active) setUser(profile)
+      }
+    }).catch(() => { if (active) setUser(null) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])

@@ -1,6 +1,6 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 
 // Layouts
@@ -57,11 +57,53 @@ import { CheckoutFailedPage } from './pages/checkout/CheckoutFailedPage';
 // Error 404
 import { NotFoundPage } from './pages/NotFoundPage';
 
+function AccountStatus() {
+  return <section className="auth-box">
+    <h1 className="auth-title">Public preview</h1>
+    <p className="auth-sub">Sign-up, Google sign-in, email verification and live battles are paused. Explore a sample debate and change the assumptions to see how the conclusion shifts.</p>
+    <Link to="/home" className="studio-primary" style={{ marginTop: 24 }}>Explore the examples</Link>
+  </section>
+}
+
+function AppRoutes() {
+  const { authConfig, loading } = useAuth();
+  if (!authConfig.email_delivery && loading) return <main role="status" className="studio-entry">Loading Sangram AI…</main>;
+  if (!authConfig.email_delivery || authConfig.email_delivery === 'paused') return (
+    <Routes>
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/home" element={<HomePage />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/how-it-works" element={<HowItWorksPage />} />
+        <Route path="/models" element={<ModelsPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/faq" element={<FaqPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/refund-policy" element={<RefundPolicyPage />} />
+        <Route path="/cookie-policy" element={<CookiePolicyPage />} />
+        <Route path="/cookies" element={<CookiePolicyPage />} />
+      </Route>
+      <Route element={<AuthLayout />}>
+        <Route path="*" element={<AccountStatus />} />
+      </Route>
+    </Routes>
+  );
+  return <StandardRoutes />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter>
+        <BrowserRouter><AppRoutes /></BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
+  );
+}
+
+function StandardRoutes() {
+  return (
           <Routes>
             {/* Root Route: Branded Sangram AI Login Experience with Animated Arena & Form Reveal */}
             <Route path="/" element={<LoginRootPage />} />
@@ -125,8 +167,5 @@ export default function App() {
             {/* 404 Catch-All */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
-        </BrowserRouter>
-      </ToastProvider>
-    </AuthProvider>
   );
 }

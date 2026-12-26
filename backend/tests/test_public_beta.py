@@ -31,7 +31,10 @@ def test_launch_blueprint(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     settings = Settings(_env_file=None)
     assert settings.FREE_ONLY and not settings.PUBLIC_FREE_BATTLES_ENABLED
-    assert settings.SMS_BACKEND == "disabled" and settings.EMAIL_BACKEND == "resend"
+    assert settings.SMS_BACKEND == "disabled" and settings.EMAIL_BACKEND == "paused"
+    assert settings.PUBLIC_PREVIEW
+    monkeypatch.setenv("PUBLIC_PREVIEW", "false")
+    monkeypatch.setenv("EMAIL_BACKEND", "resend")
     for bad in ({"GOOGLE_CLIENT_ID": "invalid"}, {"RESEND_API_KEY": ""},
                 {"PUBLIC_FREE_BATTLES_ENABLED": True}):
         with pytest.raises(ValueError):
@@ -150,3 +153,19 @@ async def test_production_requires_fresh_pair_and_stops_on_bad_receipt(monkeypat
     assert not await check.refresh_pair()
     with pytest.raises(ForbiddenError):
         gateway.provider_for("gemma")
+
+
+async def test_preview_only_serves_read_only_public_routes(monkeypatch, tmp_path):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "PUBLIC_PREVIEW", True)
+    monkeypatch.setattr(settings, "EMAIL_BACKEND", "paused")
+    (tmp_path / "index.html").write_text("preview")
+    app = create_site(str(tmp_path))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.org") as client:
+        config = (await client.get("/api/auth/config")).json()
+        assert config["email_delivery"] == "paused" and not config["google_enabled"] and not config["sms_enabled"]
+        for path in ("/api/models", "/api/billing/plans", "/health/live"):
+            assert (await client.get(path)).status_code == 200
+        for path in ("auth/login", "auth/register", "auth/google", "battles", "support/contact", "billing/checkout"):
+            assert (await client.post("/api/" + path, json={})).status_code in (404, 405)
+        assert (await client.get("/api/users/me/profile")).status_code == 404

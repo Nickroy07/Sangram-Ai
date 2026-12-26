@@ -62,7 +62,8 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
 
     # Email delivery (console = log to stdout in development only)
-    EMAIL_BACKEND: Literal["console", "file", "smtp", "resend"] = "console"
+    PUBLIC_PREVIEW: bool = False
+    EMAIL_BACKEND: Literal["console", "file", "smtp", "resend", "paused"] = "console"
     RESEND_API_KEY: SecretStr = SecretStr("")
     LOCAL_MAIL_DIR: Path = Path.home() / ".sangram" / "mail"
     EMAIL_FROM: str = "Sangram AI <no-reply@sangram.ai>"
@@ -139,6 +140,12 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         """Ensures that dangerous development defaults are strictly rejected in production."""
+        if self.PUBLIC_PREVIEW:
+            if (self.EMAIL_BACKEND != "paused" or self.SMS_BACKEND != "disabled"
+                    or self.PUBLIC_FREE_BATTLES_ENABLED or self.INTERNAL_FREE_TRIAL_ENABLED):
+                raise ValueError("Public preview requires paused email, disabled SMS and no generation.")
+        elif self.EMAIL_BACKEND == "paused":
+            raise ValueError("Paused email is only available during public preview.")
         if self.ENVIRONMENT == "production":
             # The January beta may never start with direct/paid routing enabled.
             if not self.FREE_ONLY:
@@ -173,7 +180,7 @@ class Settings(BaseSettings):
                 raise ValueError("COOKIE_SECURE must be true in production.")
             if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
                 raise ValueError("SameSite=None requires COOKIE_SECURE=true.")
-            if self.EMAIL_BACKEND not in {"smtp", "resend"}:
+            if not self.PUBLIC_PREVIEW and self.EMAIL_BACKEND not in {"smtp", "resend"}:
                 raise ValueError("EMAIL_BACKEND must be smtp or resend in production.")
             if self.GOOGLE_CLIENT_ID and not re.fullmatch(
                 r"[A-Za-z0-9_-]+\.apps\.googleusercontent\.com", self.GOOGLE_CLIENT_ID

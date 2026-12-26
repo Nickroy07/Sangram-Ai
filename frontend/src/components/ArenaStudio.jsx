@@ -117,7 +117,7 @@ export function ArenaStudio({ interactive = true, Action }) {
   const disclosure = 'Illustrative, not live model output'
 
   return (
-    <section className={`studio-demo studio-decision ${interactive ? 'studio-decision-interactive' : ''}`} aria-label="Illustrative debate">
+    <section id="examples" style={{scrollMarginTop:100}} className={`studio-demo studio-decision ${interactive ? 'studio-decision-interactive' : ''}`} aria-label="Illustrative debate">
       <div className="studio-demo-bar">
         <span className="studio-window-dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="studio-demo-title">Decision Lab</span>

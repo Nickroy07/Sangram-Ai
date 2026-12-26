@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, createSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { faqs } from '../../data/faqs';
 import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
@@ -12,6 +13,8 @@ function ArenaLink({ example, scenario }) {
 }
 
 export const HomePage = () => {
+  const { authConfig } = useAuth();
+  const preview = !authConfig.email_delivery || authConfig.email_delivery === 'paused';
   const [activeFaq, setActiveFaq] = useState(0);
   const [models, setModels] = useState([]);
   const [plans, setPlans] = useState([]);
@@ -85,15 +88,17 @@ export const HomePage = () => {
         <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
-            <p className="studio-kicker"><span /> The multi-model workspace</p>
+            <p className="studio-kicker"><span /> {preview ? 'Public preview' : 'The multi-model workspace'}</p>
             <h1>Good answers<br />welcome <em>pushback.</em></h1>
             <p className="studio-hero-sub">Ask two AI models the same question. See where they disagree, which assumption tips the decision, and what changes when that assumption changes.</p>
             <div className="studio-actions">
-              <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>
+              {preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
+                <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
               <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>
             </div>
+            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>Sign-up, sign-in and live battles are paused during this preview.</p>}
           </div>
-          <ArenaStudio Action={ArenaLink} />
+          <ArenaStudio Action={preview ? undefined : ArenaLink} />
         </div>
       </section>
 
@@ -177,7 +182,7 @@ export const HomePage = () => {
       </section>
 
       {/* SECTION 6: Transparent Pricing Preview */}
-      <section className="section-pricing-preview">
+      {!preview && <section className="section-pricing-preview">
         <div className="section-container">
           <div className="section-header text-center">
             <span className="section-tag">TRANSPARENT PLANS</span>
@@ -215,7 +220,7 @@ export const HomePage = () => {
             </Link>
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* SECTION 7: FAQ */}
       <section className="section-faq">
@@ -253,7 +258,7 @@ export const HomePage = () => {
       </section>
 
       {/* SECTION 8: Final CTA */}
-      <section className="section-final-cta">
+      {!preview && <section className="section-final-cta">
         <div className="section-container">
           <div className="final-cta-card">
             <h2 className="cta-headline">Ready to Enter the Arena?</h2>
@@ -275,7 +280,7 @@ export const HomePage = () => {
             <span className="cta-sub-note">No credit card required · Free tier available</span>
           </div>
         </div>
-      </section>
+      </section>}
     </div>
   );
 };

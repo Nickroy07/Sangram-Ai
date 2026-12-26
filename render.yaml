@@ -24,14 +24,12 @@ services:
       # MongoDB Atlas only, no SQL database on this service.
       - key: DATABASE_URL
         sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
+      - key: PUBLIC_PREVIEW
+        value: 'true'
       - key: EMAIL_BACKEND
-        value: resend
+        value: paused
       - key: EMAIL_FROM
         value: Sangram AI <no-reply@sangramai.tech>
-      - key: RESEND_API_KEY
-        sync: false
       - key: SMS_BACKEND
         value: disabled
       - key: FREE_ONLY

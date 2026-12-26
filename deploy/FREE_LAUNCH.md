@@ -2,6 +2,10 @@
 
 **Deployment target**  One Render Free web service at `https://sangramai.tech` with MongoDB Atlas on the Free tier. No Neon service or payment method is needed. Keep SMS and public AI generation disabled pending separate provider review. Stop if a dashboard requires payment, overages or a paid upgrade.
 
+## Public preview
+
+The Blueprint starts with PUBLIC_PREVIEW=true and EMAIL_BACKEND=paused. The only required secret input is DATABASE_URL. Visitors can explore built-in examples. Account, checkout and generation endpoints are disabled. Before opening accounts, set up Google and Resend below, change EMAIL_BACKEND to resend and PUBLIC_PREVIEW to false in the Blueprint, and run the account checks.
+
 ## Prepare the accounts
 
 | Where | Action | Ready when |
@@ -9,7 +13,7 @@
 | [MongoDB Atlas](https://cloud.mongodb.com/) | Use the dedicated free cluster in Mumbai. Create a database user with readWrite on `sangramai` only. Limit network access to [the actual Render service’s outbound IP ranges](https://render.com/docs/outbound-ip-addresses) in Singapore. | Set `DATABASE_URL` privately in Render to `mongodb+srv://USERNAME:URL_ENCODED_PASSWORD@CLUSTER.mongodb.net/` with the actual Atlas host. Omit query parameters. Atlas SRV uses TLS. Never grant global IP access. |
 | [Google Cloud](https://console.cloud.google.com/apis/credentials) | Configure Google Identity Services with a Web application client. Allow [the exact JavaScript origin](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) `https://sangramai.tech` with no path. Add permitted test accounts while in testing. | Set `GOOGLE_CLIENT_ID` in Render. The existing button receives the public ID from `/api/auth/config`. No Google client secret is needed. |
 | [Resend](https://resend.com/domains) | Add `sangramai.tech`. After DNS approval, copy the verification records exactly as shown in Resend to the .tech DNS panel. Preserve unrelated records, especially existing mail records. | Domain verified, sending-only key scoped to that domain in `RESEND_API_KEY`. The configured sender is `Sangram AI <no-reply@sangramai.tech>`. Confirm limits on the free account. |
-| [Render](https://dashboard.render.com/) | Review the root `render.yaml` in a branch containing these changes. Use a free workspace and free web instance. Check usage, billing and overage settings before provision. | The Blueprint requests the three values above, generates `SECRET_KEY`, and keeps automatic deployment off. Treat initial Blueprint creation as a public deployment requiring approval. |
+| [Render](https://dashboard.render.com/) | Review the root `render.yaml` in a branch containing these changes. Use a free workspace and free web instance. Check usage, billing and overage settings before provision. | The Blueprint requests the Atlas URL, generates `SECRET_KEY`, and keeps automatic deployment off. Treat initial Blueprint creation as a public deployment requiring approval. |
 
 Keep credentials in the hosting service's private environment settings. Never put keys, database URLs, passwords or one-time codes in chat, screenshots, Git or frontend variables. The [Render free service](https://render.com/docs/free) sleeps when idle and blocks standard SMTP ports. The app uses [Resend HTTPS](https://resend.com/docs/api-reference/emails/send-email) and persists account and battle records in MongoDB Atlas. Expect cold starts. Keep an eye on free usage limits.
 

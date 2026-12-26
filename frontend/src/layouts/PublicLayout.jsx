@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { StudioIcon } from '../components/ArenaStudio';
@@ -5,6 +6,8 @@ import { Logo } from '../components/common/Logo';
 
 export const PublicLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { authConfig } = useAuth();
+  const preview = !authConfig.email_delivery || authConfig.email_delivery === 'paused';
   const location = useLocation();
 
   useEffect(() => {
@@ -25,14 +28,15 @@ export const PublicLayout = () => {
             <NavLink to="/features" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Features</NavLink>
             <NavLink to="/how-it-works" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>How It Works</NavLink>
             <NavLink to="/models" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Models</NavLink>
-            <NavLink to="/pricing" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Pricing</NavLink>
+            {!preview && <NavLink to="/pricing" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Pricing</NavLink>}
             <NavLink to="/about" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>About</NavLink>
           </nav>
 
           {/* Action CTAs */}
           <div className="nav-actions">
-            <Link to="/auth/login" className="login-link">Log In</Link>
-            <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>
+            {preview && <Link className="studio-primary public-arena-link" to="/faq">FAQ <StudioIcon name="arrow" size={16} /></Link>}
+            {!preview && <Link to="/auth/login" className="login-link">Log In</Link>}
+            {!preview && <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>}
             <button
               className="mobile-toggle-btn"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -54,13 +58,13 @@ export const PublicLayout = () => {
               <Link to="/features" className="mobile-link">Features</Link>
               <Link to="/how-it-works" className="mobile-link">How It Works</Link>
               <Link to="/models" className="mobile-link">Models</Link>
-              <Link to="/pricing" className="mobile-link">Pricing</Link>
+              {!preview && <Link to="/pricing" className="mobile-link">Pricing</Link>}
               <Link to="/about" className="mobile-link">About</Link>
               <Link to="/faq" className="mobile-link">FAQ</Link>
-              <Link to="/contact" className="mobile-link">Contact</Link>
+              {!preview && <Link to="/contact" className="mobile-link">Contact</Link>}
               <hr className="mobile-nav-divider" />
-              <Link to="/auth/login" className="mobile-link">Log In</Link>
-              <Link to="/app/arena/new" className="studio-primary">Open Arena <StudioIcon name="arrow" size={16} /></Link>
+              {!preview && <Link to="/auth/login" className="mobile-link">Log In</Link>}
+              {!preview && <Link to="/app/arena/new" className="studio-primary">Open Arena <StudioIcon name="arrow" size={16} /></Link>}
             </nav>
           </div>
         )}
@@ -94,15 +98,15 @@ export const PublicLayout = () => {
             <div className="footer-col">
               <h5 className="footer-heading">Product</h5>
               <ul className="footer-links">
-                <li><Link to="/app/arena/new">AI Arena</Link></li>
+                {!preview && <li><Link to="/app/arena/new">AI Arena</Link></li>}
                 <li><Link to="/features">Core Features</Link></li>
                 <li><Link to="/models">Supported Models</Link></li>
                 <li><Link to="/how-it-works">How It Works</Link></li>
-                <li><Link to="/pricing">Pricing Plans</Link></li>
+                {!preview && <li><Link to="/pricing">Pricing Plans</Link></li>}
               </ul>
             </div>
 
-            <div className="footer-col">
+            {!preview && <div className="footer-col">
               <h5 className="footer-heading">Workspace</h5>
               <ul className="footer-links">
                 <li><Link to="/app/dashboard">Dashboard</Link></li>
@@ -111,7 +115,7 @@ export const PublicLayout = () => {
                 <li><Link to="/app/usage">Usage Analytics</Link></li>
                 <li><Link to="/app/settings/profile">Settings</Link></li>
               </ul>
-            </div>
+            </div>}
 
             <div className="footer-col">
               <h5 className="footer-heading">Resources</h5>
@@ -119,7 +123,7 @@ export const PublicLayout = () => {
                 <li><Link to="/about">About Sangram AI</Link></li>
                 <li><Link to="/faq">Frequently Asked Questions</Link></li>
                 <li><a href="/nikhil-mahale.html">Nikhil Mahale, Founder</a></li>
-                <li><Link to="/contact">Contact Support</Link></li>
+                {!preview && <li><Link to="/contact">Contact Support</Link></li>}
                 <li><Link to="/features">Product Features</Link></li>
               </ul>
             </div>
