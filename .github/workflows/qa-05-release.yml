@@ -1,0 +1,83 @@
+name: Isolated Task 05
+on:
+  push:
+    branches: ['codex/qa-05-release-649d22e']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Prepare clean QA checkout
+        run: |
+          set -euo pipefail
+          git clone -q --no-checkout https://github.com/Nickroy07/Sangram-Ai.git "$RUNNER_TEMP/base"
+          cd "$RUNNER_TEMP/base"
+          git checkout -q --detach 649d22e7c6fc0e893208f14dbccde0ef2e2d6556
+          git rev-parse HEAD
+          node -v
+          npm -v
+          python -V
+          google-chrome --version
+          sha256sum frontend/package-lock.json backend/requirements.txt
+          sha256sum "$GITHUB_WORKSPACE"/deliverables/Sangram-0[1234]*/*.patch
+          if git apply -R --check "$GITHUB_WORKSPACE/deliverables/Sangram-01-Arena-Workspace/01-arena-workspace.patch"; then echo 'MATCH 01'; fi
+          for i in 2 3 4; do
+            if git apply --check "$GITHUB_WORKSPACE"/deliverables/Sangram-0$i*/*.patch; then echo "MATCH 0$i"; fi
+          done
+          python - <<'PY'
+          import re,subprocess,os,pathlib
+          p=next(pathlib.Path(os.environ['GITHUB_WORKSPACE']).glob('deliverables/Sangram-01*/*.patch')).read_text()
+          for path,sha in re.findall(r'diff --git .*? b/(.*?)\n.*?index \w+\.\.(\w+)',p,re.S):
+              print('POSTIMAGE', path, subprocess.check_output(['git','hash-object',path],text=True).strip()==sha)
+          PY
+          git diff b181ec463800605ab4a333358f86e2404b9ed0d8 HEAD -- .github/workflows/readiness.yml
+      - name: Baseline frontend
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/base/frontend"
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+      - name: Baseline backend
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/base/backend"
+          python -m pip install -q --disable-pip-version-check -r requirements.txt
+          python - <<'PY'
+          import pytest,socket
+          def offline(*a,**k):
+              raise AssertionError("offline only")
+          socket.socket.connect=socket.socket.connect_ex=offline
+          raise SystemExit(pytest.main(["-q","--tb=short"]))
+          PY
+      - name: Baseline migration
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/base/backend"
+          POSTGRES_PASSWORD=$(openssl rand -hex 20)
+          export POSTGRES_PASSWORD
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          ctr=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_DB=qa05_test -e POSTGRES_PASSWORD postgres:16)
+          trap 'docker stop "$ctr" >/dev/null' EXIT
+          port=$(docker port "$ctr" 5432/tcp | cut -d: -f2)
+          for i in {1..40}; do
+            if docker exec "$ctr" pg_isready -h 127.0.0.1 -U postgres -d qa05_test >/dev/null; then break; fi
+            sleep 1
+          done
+          export DATABASE_URL="postgresql+asyncpg://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/qa05_test"
+          python -m alembic upgrade head
+          python -m alembic check
+          python -m alembic current
