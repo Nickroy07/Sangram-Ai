@@ -1,0 +1,431 @@
+diff --git a/frontend/src/pages/app/ArenaViewPage.jsx b/frontend/src/pages/app/ArenaViewPage.jsx
+--- a/frontend/src/pages/app/ArenaViewPage.jsx
++++ b/frontend/src/pages/app/ArenaViewPage.jsx
+@@ -7,6 +7,11 @@
+ 
+ export const ArenaViewPage = () => {
+   const { id } = useParams()
++  return <BattleReplay key={id} id={id} />
++}
++
++function BattleReplay({ id }) {
++  const [attempt, setAttempt] = useState(0)
+   const { showToast } = useToast()
+   const [battle, setBattle] = useState(null)
+   const [error, setError] = useState('')
+@@ -23,6 +28,16 @@
+     setSelectedRound(null)
+     setSaved(false)
+     let closeStream = () => {}
++    const stop = () => {
++      if (!active) return
++      active = false
++      closeStream()
++    }
++    const fail = (err) => {
++      if (!active) return
++      setError(err?.message || 'The battle failed.')
++      stop()
++    }
+     const load = async () => {
+       try {
+         const initial = await battlesApi.get(id)
+@@ -30,14 +45,17 @@
+         setBattle({ ...initial, messages: [], roundSummaries: [] })
+         if (initial.status === 'failed') { setError(initial.finalAnswer || 'The battle failed.'); return }
+         if (initial.status === 'completed') { setBattle(initial); return }
+-        let currentRound = 1
++        let currentRound = 1, currentStage = ''
+         closeStream = subscribeBattle(id, (type, data) => {
+           if (!active) return
+-          if (type === 'battle.stage') { currentRound = data.round; setLiveRound(data.round); return }
++          if (type === 'battle.stage') { currentRound = data.round; currentStage = data.stageKey; setLiveRound(data.round); return }
+           if (type === 'battle.message.start') {
++            // A burst can advance several stages before React applies this update.
++            const round = currentRound
++            const stageKey = currentStage
+             const fighter = initial.fighters.find((item) => item.modelId === data.modelId)
+             setBattle((value) => ({ ...value, messages: [...value.messages, {
+-              id: data.messageId, round: currentRound, stageKey: '', stageLabel: data.stageLabel,
++              id: data.messageId, round, stageKey, stageLabel: data.stageLabel,
+               speaker: data.speaker, modelId: data.modelId, modelName: fighter?.name || data.modelId,
+               provider: fighter?.provider || '', modelLabel: fighter?.modelLabel || '', text: '', challenges: null,
+             }] }))
+@@ -53,14 +71,15 @@
+           }
+           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
+           if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
+-          if (type === 'battle.error') { setError(data.message || 'The battle failed.'); closeStream(); return }
+-          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); closeStream() }
+-        }, (err) => { if (active) setError(err.message) })
+-      } catch (err) { if (active) setError(err.message) }
++          if (type === 'battle.error') { fail(data); return }
++          if (type === 'battle.done') { setBattle((value) => ({ ...value, status: 'completed' })); stop() }
++        }, fail)
++        if (!active) closeStream()
++      } catch (err) { fail(err) }
+     }
+     load()
+-    return () => { active = false; closeStream() }
+-  }, [id])
++    return stop
++  }, [id, attempt])
+ 
+   const saveToLibrary = async () => {
+     if (saving || !battle?.finalAnswer) return
+@@ -77,7 +96,8 @@
+ 
+   if (error) return <div className="arena-loading-screen py-16 text-center">
+     <p className="auth-alert error-alert" role="alert">{error}</p>
+-    <Link to="/app/arena" className="studio-primary">Start another debate</Link>
++    <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
++    <Link to="/app/history" className="studio-secondary">History</Link>
+   </div>
+   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
+ 
+@@ -115,7 +135,7 @@
+           </div>
+         </div>
+       </section>}
+-    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
++    <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
+       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
+     <div className="studio-round-toolbar">
+       <nav className="stage-nav-pillbox" aria-label="Debate rounds">
+@@ -127,7 +147,7 @@
+       </nav>
+       {running && <div className="studio-live-controls">
+         <span role="status">Live: round {liveRound}</span>
+-        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound((previous) => previous === null ? liveRound : null)}>
++        <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound(null)}>
+           <span aria-hidden="true" /> Follow live
+         </button>
+       </div>}
+@@ -136,9 +156,9 @@
+         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+         <div className="debate-rounds-stack">
+           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
+-          {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">
++          {visibleMessages.map((message) => <article key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
+             <div className="round-box-header"><div className="speaker-identity">
+-              <span className="speaker-name">{message.modelName}</span>
++              <span className="speaker-name">{message.speaker} · {message.modelName}</span>
+               <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
+             </div></div>
+             <p className="round-speech-text">{message.text || 'Waiting for response…'}</p>
+diff --git a/frontend/.smoke/replay-fixture.js b/frontend/.smoke/replay-fixture.js
+new file mode 100644
+--- /dev/null
++++ b/frontend/.smoke/replay-fixture.js
+@@ -0,0 +1,38 @@
++// Fictional replay. Each message has two chunks and a distinct ID.
++function fixture(id='luma') {
++  const fighters = ['ember','nemotron'].map((modelId,i)=>({ modelId, speaker:'AB'[i],
++    name:['Muse Ember 1.1','Nemotron 3 Ultra'][i], provider:'OpenRouter', modelLabel:modelId }))
++  const initial={id,question:'Should Luma open a library? ('+id+')',status:'running',fighters,
++    messages:[],roundSummaries:[],source:'local-mock'}
++  const events=[], messages=[]
++  const lines=[
++    'A library gives students a quiet refuge.', 'A garden provides shade for everyone.',
++    'Books are useful even in winter.', 'A greenhouse could serve year-round.',
++    'Free classes need a room.', 'A garden can host outdoor lessons.',
++    'Start with a small reading room.', 'Leave space for a courtyard garden.'
++  ]
++  for (let round=1;round<=4;round++) {
++    const stageKey=['opening','counter','rebuttal','final'][round-1]
++    const stageLabel=['Opening','Counterarguments','Rebuttals','Final positions'][round-1]
++    events.push(['battle.stage',{round,stageKey}])
++    for (const {speaker,modelId,name,provider,modelLabel} of fighters) {
++      const messageId=id+'-'+round+speaker, text=lines[messages.length]
++      const meta={challenges:round>1?lines[(round-2)*2+(speaker==='A'?1:0)]:null,contention:null,converging:round===4}
++      messages.push({id:messageId,round,stageKey,stageLabel,speaker,modelId,modelName:name,provider,modelLabel,text,...meta})
++      events.push(['battle.message.start',{messageId,speaker,modelId,stageLabel}],
++        ['battle.message.chunk',{messageId,delta:text.slice(0,8)}],
++        ['battle.message.chunk',{messageId,delta:text.slice(8)}],
++        ['battle.message.done',{messageId,...meta}])
++    }
++  }
++  const final={finalAnswer:'Open a reading room with a courtyard garden.',agreement:{score:null},insights:{a:lines[6],b:lines[7]}}
++  events.push(['battle.synthesis.start',{status:'synthesizing'}],['battle.final',final],['battle.done',{battleId:id}])
++  return {events,initial,completed:{...initial,messages,...final,status:'completed'}}
++}
++function dispatch(source,events) {
++  const response=events.map(([name,data])=>'event: '+name+'\ndata: '+JSON.stringify(data)+'\n\n').join('')
++  for (const block of response.trim().split('\n\n')) {
++    const [type,data]=block.split('\n')
++    source.listeners[type.slice(7)]({data:data.slice(6)})
++  }
++}
+diff --git a/frontend/.smoke/replay.test.mjs b/frontend/.smoke/replay.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/frontend/.smoke/replay.test.mjs
+@@ -0,0 +1,73 @@
++// Run against trusted checkout files. Batch the page's state setters until flush().
++import {readFileSync} from 'node:fs'
++const read=path=>readFileSync(new URL(path,import.meta.url),'utf8')
++const page=read('../src/pages/app/ArenaViewPage.jsx')
++const api=read('../src/services/api.js')
++const fixtureSource=read('./replay-fixture.js')
++const {fixture,dispatch}=Function(fixtureSource+'\nreturn {fixture,dispatch}')()
++const effect=page.slice(page.indexOf('  useEffect(() => {'),page.indexOf('  const saveToLibrary'))
++const adapter=api.slice(api.indexOf('export function subscribeBattle')).replace('export function','function')
++const check=(ok,msg)=>{if (!ok) throw Error(msg)}
++let posts=0
++async function mount(id,stored=false) {
++  let source,cleanup,battle,error,queue=[],live
++  class EventSource {
++    constructor(){source=this;this.listeners={};this.closed=false}
++    addEventListener(name,fn){this.listeners[name]=fn}
++    close(){this.closed=true}
++  }
++  const env={id,attempt:0,apiBaseUrl:'',EventSource,useEffect:fn=>{cleanup=fn()},
++    battlesApi:{get:async key=>{check(key===id,'GET id');return fixture(key)[stored?'completed':'initial']},
++      create:()=>{posts++;throw Error('unexpected create')}},
++    setBattle:v=>queue.push(v),setError:v=>{error=v},setLiveRound:v=>{live=v},
++    setSelectedRound:()=>{},setSaved:()=>{},setSaving:()=>{}}
++  Function(...Object.keys(env),adapter+'\n'+effect)(...Object.values(env))
++  await Promise.resolve()
++  function flush(){
++    for(const op of queue) battle=typeof op==='function'?op(battle):op
++    queue=[]
++    return {battle,error,live}
++  }
++  flush()
++  return {flush,source,cleanup,send:events=>dispatch(source,events)}
++}
++const {events,completed}=fixture()
++let failures=0
++for(let i=1;i<=3;i++){
++  const run=await mount('luma')
++  run.send(events)
++  const {battle}=run.flush()
++  const ids=[1,2,3,4].map(r=>battle.messages.filter(m=>m.round===r).map(m=>m.id))
++  const ok=ids.every((row,i)=>row.join()===['luma-'+(i+1)+'A','luma-'+(i+1)+'B'].join())
++  console.log('Burst',i,ok?'PASS':'FAIL',JSON.stringify(ids))
++  if(!ok) failures++
++  else {
++    check(battle.messages.length===8 && completed.messages.every((m,i)=>Object.keys(m).every(k=>m[k]===battle.messages[i][k])),'stored parity')
++    check(run.source.closed && battle.status==='completed' && battle.finalAnswer===completed.finalAnswer,'completion')
++    run.source.onerror()
++    check(!run.flush().error,'late error')
++  }
++  run.cleanup()
++}
++console.log('Battle creates',posts)
++check(!failures,'wrong round in '+failures+' bursts')
++const paced=await mount('luma')
++for(const e of events){paced.send([e]);paced.flush()}
++check(paced.flush().battle.messages.every((m,i)=>m.text===completed.messages[i].text && m.round===completed.messages[i].round),'paced')
++const drop=await mount('luma')
++drop.send(events.slice(0,14))
++drop.source.onerror()
++drop.send(events.slice(14))
++check(drop.source.closed && drop.flush().error && drop.flush().battle.messages.length===3,'disconnect')
++drop.cleanup()
++const stored=await mount('luma',true)
++check(!stored.source && stored.flush().battle.messages.length===8 && stored.flush().battle.agreement.score===null,'stored')
++const old=await mount('old')
++old.cleanup()
++const other=await mount('lake')
++old.send(events)
++check(old.source.closed && !old.flush().battle.messages.length && !other.flush().battle.messages.length,'stale')
++other.send([['battle.error',{message:'fixture failure'}],['battle.done',{battleId:'lake'}]])
++check(other.source.closed && other.flush().error==='fixture failure' && other.flush().battle.status!=='completed','failure overwritten')
++check(!posts,'unexpected battle creation')
++console.log('PASS stored parity, paced chunks, disconnect, GET recovery, unmount, error then done. Battle creates',posts)
+diff --git a/frontend/.smoke/replay.html b/frontend/.smoke/replay.html
+new file mode 100644
+--- /dev/null
++++ b/frontend/.smoke/replay.html
+@@ -0,0 +1,13 @@
++<!doctype html>
++<html lang="en">
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src 'self' data:; font-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
++<title>Task 02 · Simulated replay</title>
++<link rel="stylesheet" href="/app.css">
++<div id="root"></div>
++<output id="report" style="position:fixed;bottom:0;left:0;background:#142225;color:white;padding:6px;z-index:99999;max-width:100%;font:13px monospace">Simulated replay</output>
++<script src="/replay-fixture.js"></script>
++<script src="/replay-browser.js"></script>
++<script src="/app.js"></script>
++</html>
+diff --git a/frontend/.smoke/replay-browser.js b/frontend/.smoke/replay-browser.js
+new file mode 100644
+--- /dev/null
++++ b/frontend/.smoke/replay-browser.js
+@@ -0,0 +1,172 @@
++// Load before the app. Only fictional data, with network access blocked by CSP.
++;(() => {
++  const mode = location.search.slice(1) || 'burst'
++  const report = document.querySelector('#report')
++  const streams = [], gets = [], saves = [], unknown = []
++  let creations = 0, copied, stored = mode === 'stored'
++  const {events,completed} = fixture()
++  const answer = completed.finalAnswer
++  const note = s => { report.textContent = 'Simulated data · '+mode+' · '+s+' · POST /api/battles = '+creations }
++  const check = (ok,why) => { if (!ok) throw Error(why) }
++  const sleep = ms => new Promise(resolve=>setTimeout(resolve,ms))
++  const $ = s => document.querySelector(s)
++  const all = s => Array.from(document.querySelectorAll(s))
++  const btn = name => all('button').find(b=>b.textContent.trim()===name)
++  async function wait(fn,label) {
++    for (let i=0;i<300;i++) {
++      const value=fn()
++      if (value) return value
++      await sleep(25)
++    }
++    throw Error('Timeout '+label)
++  }
++  const go = id => {
++    history.pushState({},'', '/app/arena/'+id)
++    dispatchEvent(new PopStateEvent('popstate'))
++  }
++  history.replaceState(null,'','/app/arena/luma')
++  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{copied=s}}})
++  window.fetch = async (url,opts={}) => {
++    const p = new URL(url,location.href).pathname
++    const method = opts.method || 'GET'
++    if (p==='/api/battles' && method==='POST') creations++
++    if (p==='/api/saved' && method==='POST') {
++      saves.push(JSON.parse(opts.body))
++      return Response.json({id:'save-1'})
++    }
++    if (method==='GET') {
++      if (p==='/api/users/me/profile') return Response.json({id:'fiction',name:'Asha',email:'asha@example.org',
++        email_verified:true,onboarding_completed:true,tier:'free',preferences:{}})
++      if (p==='/api/auth/config') return Response.json({google_enabled:false,sms_enabled:false})
++      if (p==='/api/saved') return Response.json({items:[]})
++      if (p==='/api/battles') return Response.json({items:['luma','lake'].map(id=>({id,title:fixture(id).initial.question,
++        date:'2026-12-25',models:['ember','nemotron'],status:'completed',summary:answer})),total:2})
++      if (/^\/api\/battles\/(luma|lake)$/.test(p)) {
++        const id=p.split('/').pop()
++        gets.push(id)
++        return Response.json(fixture(id)[stored || id==='lake'?'completed':'initial'])
++      }
++    }
++    unknown.push(method+' '+p)
++    return Response.json({message:'Unexpected request'},400)
++  }
++  window.EventSource = class {
++    constructor(url) {
++      this.listeners={}
++      this.closed=false
++      this.url=url
++      streams.push(this)
++    }
++    addEventListener(name,fn) { this.listeners[name]=fn }
++    close() { this.closed=true }
++    send(batch) { dispatch(this,batch) } // Exercise queued deliveries even after close.
++  }
++  const selected = r => all('.stage-step-btn')[r-1]?.getAttribute('aria-pressed')==='true'
++  async function select(r) {
++    all('.stage-step-btn')[r-1].click()
++    await wait(()=>selected(r),'round '+r)
++    await sleep(40)
++  }
++  async function review(id) {
++    await wait(()=>$('.verdict-text-box p')?.textContent===answer,'recommendation')
++    check(!$('.synthesis-column').textContent.includes('Agreement score'),'invented score')
++    const details=$('.studio-battle details')
++    if (!details.open) details.querySelector('summary').click()
++    const rows=[], errors=[]
++    for (let r=1;r<=4;r++) {
++      await select(r)
++      const expected=fixture(id).completed.messages
++      const cards=all('.debate-round-box')
++      const ids=cards.map((card,j)=>{
++        const body=card.querySelector('.round-speech-text').textContent
++        const m=expected[(r-1)*2+j]
++        const actual=card.dataset.messageId || expected.find(x=>x.text===body)?.id
++        if (!m || actual!==m.id || body!==m.text || !card.textContent.includes(m.modelName) ||
++          !card.textContent.includes(m.stageLabel) || (m.challenges && !card.textContent.includes(m.challenges)) ||
++          (card.dataset.speaker && card.dataset.speaker!==m.speaker)) errors.push(r)
++        return actual
++      })
++      rows.push(ids)
++    }
++    console.log(mode,id,JSON.stringify(rows))
++    note(JSON.stringify(rows))
++    check(!errors.length && rows.every(row=>row.length===2),'rounds '+JSON.stringify(rows))
++    return JSON.stringify(rows)
++  }
++  async function run() {
++    note('running')
++    if (!stored) {
++      const source=await wait(()=>streams.find(s=>!s.closed),'stream')
++      check(source.url.endsWith('/api/battles/luma/events'),'wrong stream')
++      if (mode==='paced') {
++        for (let i=0;i<events.length;i++) {
++          source.send([events[i]])
++          await sleep(50)
++          if (i===18) await select(1)
++          if (i===28) {
++            check(selected(1) && $('.round-speech-text').textContent===completed.messages[0].text,'lost pinned round')
++            $('.studio-follow-live').click()
++            await wait(()=>selected(4),'Follow live')
++          }
++        }
++      } else if (mode==='failure') {
++        source.send([['battle.error',{message:'Fictional failure'}],events.at(-1)])
++        await wait(()=>all('[role=alert]').some(el=>el.textContent==='Fictional failure'),'failure')
++        check(source.closed && !$('.synthesis-column'),'done erased error')
++        return
++      } else if (mode==='disconnect') {
++        source.send(events.slice(0,14))
++        await wait(()=>selected(2),'round two')
++        const count=gets.length
++        source.onerror()
++        await wait(()=>btn('Reload this battle'),'reload')
++        check(source.closed,'not closed')
++        stored=true
++        btn('Reload this battle').click()
++        await wait(()=>$('.verdict-text-box'),'same battle')
++        source.send(events.slice(14))
++        source.onerror()
++        check(gets.length===count+1 && gets.at(-1)==='luma','extra GET')
++      } else if (mode==='navigation') {
++        source.send(events.slice(0,10))
++        go('lake')
++        await wait(()=>$('.war-room-heading')?.textContent===fixture('lake').initial.question,'second battle')
++        check(source.closed,'old stream open')
++        source.send(events.slice(10))
++        source.onerror()
++        await review('lake')
++        stored=true
++        $('a[href="/app/history"]').click()
++        const link=await wait(()=>$('.history-row-item a[href="/app/arena/luma"]'),'History')
++        link.click()
++      } else {
++        source.send(events)
++        await wait(()=>$('.verdict-text-box'),'burst completion')
++        check(source.closed,'completion left stream open')
++      }
++    }
++    const rows=await review('luma')
++    if (/^round=[1-4]$/.test(mode)) {
++      await select(Number(mode.at(-1)))
++      $('#studio-round-title').scrollIntoView({block:'center'})
++      return
++    }
++    if (mode==='burst') {
++      stored=true
++      go('lake')
++      await wait(()=>$('.war-room-heading')?.textContent===fixture('lake').initial.question,'switch')
++      go('luma')
++      await wait(()=>$('.war-room-heading')?.textContent===fixture('luma').initial.question,'stored GET')
++      check(rows===await review('luma'),'stored mismatch')
++    }
++    btn('Copy recommendation').click()
++    await wait(()=>copied===answer,'copy')
++    btn('Save answer').click()
++    await wait(()=>btn('Saved'),'save')
++    check(saves.length===1 && saves[0].battleId==='luma' && saves[0].finalAnswer===answer,'save payload')
++  }
++  window.addEventListener('load',()=>run().then(()=>{
++    check(creations===0 && !unknown.length,'unexpected requests '+unknown.join())
++    note('PASS')
++  }).catch(e=>note('FAIL '+e.message)))
++})()

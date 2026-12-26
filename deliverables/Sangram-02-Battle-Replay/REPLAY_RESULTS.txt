@@ -1,0 +1,16 @@
+Task 02 | Simulated JavaScript handler runs | IDs grouped by round 1 through 4
+Before
+Burst 1 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
+Burst 2 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
+Burst 3 FAIL [[],[],[],["luma-1A","luma-1B","luma-2A","luma-2B","luma-3A","luma-3B","luma-4A","luma-4B"]]
+Battle creates 0
+Error: wrong round in 3 bursts
+
+After
+Burst 1 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
+Burst 2 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
+Burst 3 PASS [["luma-1A","luma-1B"],["luma-2A","luma-2B"],["luma-3A","luma-3B"],["luma-4A","luma-4B"]]
+Battle creates 0
+PASS stored parity, paced chunks, disconnect, GET recovery, unmount, error then done. Battle creates 0
+
+These are deferred state updates, not browser screenshots or live API traffic.
