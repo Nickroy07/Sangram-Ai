@@ -1,0 +1,697 @@
+diff --git a/backend/app/core/config.py b/backend/app/core/config.py
+--- a/backend/app/core/config.py
++++ b/backend/app/core/config.py
+@@ -92,6 +92,8 @@
+     # Provider credentials stay on the server and are never exposed to the browser.
+     OPENAI_API_KEY: str = ""
+     FREE_ONLY: bool = True
++    # Explicit opt-in for intercepted test fixtures only. Production has no override.
++    INTERNAL_FREE_TRIAL_ENABLED: bool = False
+     OPENROUTER_API_KEY: str = ""
+     ANTHROPIC_API_KEY: str = ""
+     GOOGLE_API_KEY: str = ""
+diff --git a/backend/app/services/model_gateway.py b/backend/app/services/model_gateway.py
+--- a/backend/app/services/model_gateway.py
++++ b/backend/app/services/model_gateway.py
+@@ -1,28 +1,39 @@
+ """Server-side model provider gateway. No provider credential is sent to clients."""
+ 
+ import logging
++import re
+ from decimal import Decimal, InvalidOperation
++from types import MappingProxyType
+ from typing import List
+ 
+ import httpx
+ 
+ from app.core.config import get_settings
+-from app.core.errors import AppErrorCode, AppException, ValidationError
++from app.core.errors import AppErrorCode, AppException, ForbiddenError, ValidationError
+ from app.schemas.model import ModelProfile
+ 
+ logger = logging.getLogger(__name__)
+ 
+-FREE_MODELS = {
++HOLD_MESSAGE = "Live debates are paused pending provider approval."
++_PINNED_ROUTES = MappingProxyType({
+     "gemma": "google/gemma-4-26b-a4b-it:free",
+     "nemotron_lightning": "nvidia/nemotron-3.5-lightning:free",
+-}
++})
++# Preserve the existing catalog interface. Validate it against immutable pins.
++FREE_MODELS = dict(_PINNED_ROUTES)
+ 
++
+ def require_zero_reported_cost(data: dict) -> None:
+     """Fail closed if OpenRouter's usage report does not confirm zero credits."""
+     try:
+-        cost = Decimal(str(data["usage"]["cost"]))
+-        if cost.is_finite() and cost == 0:
+-            return
++        value = data["usage"]["cost"]
++        # Decimal alone accepts whitespace, underscores and non-ASCII digits.
++        if isinstance(value, (str, int, float, Decimal)) and not isinstance(value, bool):
++            literal = str(value)
++            if re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", literal):
++                cost = Decimal(literal)
++                if cost.is_finite() and cost.is_zero():
++                    return
+     except (KeyError, TypeError, ValueError, InvalidOperation):
+         pass
+     # The price cap is preventive. This response check is a second line of
+@@ -45,72 +56,71 @@
+     "grok": ("xai", "grok-3-mini"),
+ }
+ 
+-KEY_ATTR = {
+-    "openai": "OPENAI_API_KEY",
+-    "google": "GOOGLE_API_KEY",
+-    "anthropic": "ANTHROPIC_API_KEY",
+-    "groq": "GROQ_API_KEY",
+-    "mistral": "MISTRAL_API_KEY",
+-    "xai": "XAI_API_KEY",
+-}
+ 
+-
+ class ModelGatewayService:
+-    """Gateway for supported provider chat APIs, supporting official SDKs and HTTP clients."""
++    """Resolve the free beta pair and gate every public completion."""
+ 
+     def __init__(self) -> None:
+         self.settings = get_settings()
+ 
+-    def provider_for(self, model_id: str) -> tuple[str, str, str]:
+-        if self.settings.FREE_ONLY:
+-            api_model = FREE_MODELS.get(model_id, "")
+-            if not api_model.endswith(":free") or not self.settings.OPENROUTER_API_KEY.strip():
+-                raise ValidationError("Selected free provider is not configured. Choose an available free model.")
+-            return "openrouter", api_model, self.settings.OPENROUTER_API_KEY
+-        model = MODEL_MAP.get(model_id)
+-        if not model:
+-            raise ValidationError(f"Unsupported model '{model_id}'. Choose a model in the catalog.")
+-        provider, api_model = model
+-        if model_id == "gemini":
+-            api_model = self.settings.GEMINI_MODEL or api_model
++    def _generation_allowed(self) -> bool:
++        return (
++            self.settings.ENVIRONMENT == "test"
++            and self.settings.FREE_ONLY is True
++            and self.settings.INTERNAL_FREE_TRIAL_ENABLED is True
++        )
+ 
+-        key = getattr(self.settings, KEY_ATTR[provider])
++    def _check_route(self, model_id: str, provider: str, api_model: str) -> None:
++        if not self._generation_allowed():
++            raise ForbiddenError(HOLD_MESSAGE)
++        if (provider != "openrouter" or not api_model
++                or _PINNED_ROUTES.get(model_id) != api_model
++                or FREE_MODELS.get(model_id) != api_model):
++            raise ValidationError("Selected model is unavailable for the free beta.")
++
++    def provider_for(self, model_id: str) -> tuple[str, str, str]:
++        # Both create/retry and BudgetedGateway call this before recording usage.
++        if self.settings.FREE_ONLY and model_id not in _PINNED_ROUTES:
++            raise ValidationError("Selected model is not configured for the free beta.")
++        api_model = FREE_MODELS.get(model_id, "")
++        self._check_route(model_id, "openrouter", api_model)
++        key = self.settings.OPENROUTER_API_KEY.strip()
+         if not key:
+-            raise ValidationError(
+-                f"{provider.title()} is not configured. Add {KEY_ATTR[provider]} to the backend environment.",
+-                details={"modelId": model_id, "provider": provider, "configuration": KEY_ATTR[provider]},
+-            )
+-        return provider, api_model, key
++            raise ValidationError("Selected free provider is unavailable.")
++        return "openrouter", api_model, key
+ 
+     async def get_active_models(self) -> List[ModelProfile]:
+-        # Import at call time to avoid a module initialization cycle.
+         from app.api.v1.models import MODELS_CATALOG
+ 
+         result = []
+         for model in MODELS_CATALOG:
+-            if self.settings.FREE_ONLY:
+-                if model.id in FREE_MODELS:
+-                    result.append(model.model_copy(update={
+-                        "is_available": bool(self.settings.OPENROUTER_API_KEY.strip())
+-                    }))
++            if not self.settings.FREE_ONLY and self.settings.ENVIRONMENT != "production":
++                # Legacy local metadata only. No direct adapter is eligible.
++                if model.id in MODEL_MAP:
++                    result.append(model.model_copy(update={"is_available": False}))
+                 continue
+-            if model.id not in MODEL_MAP:
++            if model.id not in _PINNED_ROUTES:
+                 continue
+-            provider, api_model = MODEL_MAP[model.id]
+-            if model.id == "gemini":
+-                api_model = self.settings.GEMINI_MODEL or api_model
+-            configured = bool(getattr(self.settings, KEY_ATTR[provider]))
+-            result.append(
+-                model.model_copy(
+-                    update={"apiModel": api_model, "modelLabel": api_model, "is_available": configured}
+-                )
+-            )
++            available = False
++            if model.provider == "OpenRouter" and model.apiModel == _PINNED_ROUTES[model.id]:
++                try:
++                    self.provider_for(model.id)
++                except (ForbiddenError, ValidationError):
++                    pass
++                else:
++                    available = True
++            fields = {"is_available": available}
++            if not self._generation_allowed():
++                fields["desc"] = HOLD_MESSAGE
++            result.append(model.model_copy(update=fields))
+         return result
+ 
+     async def _complete_gemini(
+         self, api_model: str, key: str, system_prompt: str, prompt: str
+     ) -> str:
+-        """Call Google Gemini using the official google-genai SDK, with HTTP fallback."""
++        """Legacy adapter retained for isolated SDK regression tests only."""
++        if not self._generation_allowed():
++            raise ForbiddenError(HOLD_MESSAGE)
+         try:
+             from google import genai
+             from google.genai import errors as genai_errors
+@@ -244,6 +254,7 @@
+ 
+     async def complete(self, model_id: str, system_prompt: str, user_message: str, history: str = "") -> str:
+         provider, api_model, key = self.provider_for(model_id)
++        self._check_route(model_id, provider, api_model)
+         prompt = f"{history}\n\n{user_message}" if history else user_message
+ 
+         if provider == "google":
+@@ -264,6 +275,8 @@
+                     if provider == "openrouter":
+                         headers["HTTP-Referer"] = "https://sangramai.tech"
+                         headers["X-Title"] = "Sangram AI"
++                    # Recheck after async client setup, immediately before sending.
++                    self._check_route(model_id, provider, api_model)
+                     response = await client.post(
+                         base,
+                         headers=headers,
+@@ -280,10 +293,13 @@
+                             ],
+                         },
+                     )
+-                    data = response.json()
+                     response.raise_for_status()
+-                    if provider == "openrouter":
+-                        require_zero_reported_cost(data)
++                    # A tiny nonzero JSON number must not round down to float zero.
++                    try:
++                        data = response.json(parse_float=Decimal)
++                    except (ValueError, InvalidOperation):
++                        data = {}
++                    require_zero_reported_cost(data)
+                     text = data["choices"][0]["message"]["content"]
+                 elif provider == "anthropic":
+                     response = await client.post(
+diff --git a/backend/tests/test_generation_hold.py b/backend/tests/test_generation_hold.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/test_generation_hold.py
+@@ -0,0 +1,296 @@
++"""Task 03. Only ASGI, in-memory SQLite and intercepted provider transports."""
++import asyncio
++import json
++from unittest.mock import AsyncMock
++
++import httpx
++import pytest
++from sqlalchemy import select
++
++from app.core.config import Settings, get_settings
++from app.core.errors import AppException, ForbiddenError, ValidationError
++from app.proposals.entities import Battle, BattleMessage, FreeBudgetEvent, User
++from app.services import battle_service, free_budget, model_gateway
++from app.services.battle_service import BattleService, BudgetedGateway
++from app.services.model_gateway import ModelGatewayService, require_zero_reported_cost
++
++ROUTES = {
++    "gemma": "google/gemma-4-26b-a4b-it:free",
++    "nemotron_lightning": "nvidia/nemotron-3.5-lightning:free",
++}
++QUESTION = "Should Luma open a reading room?"
++
++
++@pytest.fixture
++def hold(monkeypatch):
++    """Shared recipe for 04/05. Record attempts without exposing headers or prompts."""
++    settings = get_settings()
++    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
++    monkeypatch.setattr(settings, "FREE_ONLY", True)
++    monkeypatch.setattr(settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
++    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "fixture-only")
++    monkeypatch.setattr(settings, "OPENAI_API_KEY", "fixture-only")
++    calls = []
++
++    async def intercept(self, request):
++        calls.append(str(request.url))
++        pytest.fail("Unexpected provider dispatch")
++
++    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercept)
++    return settings, calls
++
++
++@pytest.fixture
++def isolated(hold, monkeypatch):
++    settings, calls = hold
++    monkeypatch.setattr(settings, "ENVIRONMENT", "test")
++    return settings, calls
++
++
++async def seed(factory, owner, status, prior=False):
++    async with factory() as db:
++        db.add(User(id=owner, email="reader@example.org", password_hash="unused", is_verified=True))
++        await db.flush()
++        if prior:
++            await free_budget.reserve_battle(db, owner, await free_budget.lock_budget(db))
++            await free_budget.count_dispatch(db)
++        db.add(Battle(id="story", user_id=owner, question=QUESTION, status=status,
++                      model_a="gemma", model_b="nemotron_lightning"))
++        await db.commit()
++
++
++async def receipts(db):
++    rows = await db.execute(select(FreeBudgetEvent.id, FreeBudgetEvent.kind).order_by(FreeBudgetEvent.id))
++    return rows.all()
++
++
++@pytest.mark.parametrize("has_key", [False, True])
++async def test_production_create_and_retry(hold, has_key, auth_client, mock_principal,
++                                           db_factory, monkeypatch):
++    settings, calls = hold
++    if not has_key:
++        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
++    await seed(db_factory, mock_principal.user_id, "failed")
++    reserve = AsyncMock()
++    monkeypatch.setattr(battle_service, "reserve_battle", reserve)
++    catalog = (await auth_client.get("/api/models")).json()
++    assert {m["id"]: m["apiModel"] for m in catalog} == ROUTES
++    assert len(catalog) == 2 and all(m["is_available"] is False for m in catalog)
++    for model in catalog:
++        assert model["desc"] == model_gateway.HOLD_MESSAGE
++    for alias in ROUTES:
++        assert (await auth_client.get("/api/models/" + alias)).json()["is_available"] is False
++    payload = {"question": QUESTION, "modelA": "gemma", "modelB": "nemotron_lightning"}
++    for path, data in [("/api/battles", payload), ("/api/battles/story/retry", {})]:
++        response = await auth_client.post(path, json=data)
++        assert response.status_code == 403
++        error = response.json()
++        assert error["code"] == "FORBIDDEN" and error["retryable"] is False
++        assert error["message"] == model_gateway.HOLD_MESSAGE
++    reserve.assert_not_awaited()
++    assert calls == []
++    async with db_factory() as db:
++        assert await receipts(db) == []
++        assert (await db.scalars(select(Battle.id))).all() == ["story"]
++    print(f"hold key_present={has_key} create=403 retry=403 reservations=0 outbound=0")
++
++
++@pytest.mark.parametrize("environment,flag", [("development", True), ("test", False)])
++async def test_closed_by_default(hold, monkeypatch, environment, flag):
++    settings, calls = hold
++    assert Settings.model_fields["INTERNAL_FREE_TRIAL_ENABLED"].default is False
++    assert Settings.model_fields["FREE_ONLY"].default is True
++    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
++    monkeypatch.setattr(settings, "INTERNAL_FREE_TRIAL_ENABLED", flag)
++    gateway = ModelGatewayService()
++    assert not any(m.is_available for m in await gateway.get_active_models())
++    with pytest.raises(ForbiddenError):
++        gateway.provider_for("gemma")
++    assert not calls
++
++
++@pytest.mark.parametrize("env", ["production", "test"])
++async def test_direct_mode_never_dispatches(hold, monkeypatch, env):
++    settings, calls = hold
++    monkeypatch.setattr(settings, "ENVIRONMENT", env)
++    monkeypatch.setattr(settings, "FREE_ONLY", False)
++    charge = AsyncMock()
++    monkeypatch.setattr(battle_service, "charge_dispatch", charge)
++    gateway = BudgetedGateway("story")
++    assert not any(m.is_available for m in await gateway.get_active_models())
++    for alias in model_gateway.MODEL_MAP:
++        with pytest.raises(ForbiddenError):
++            await gateway.complete(alias, "system", QUESTION)
++    charge.assert_not_awaited()
++    assert not calls
++    print(f"direct env={env} blocked={len(model_gateway.MODEL_MAP)} charges=0 outbound=0")
++
++
++@pytest.mark.parametrize("has_key", [False, True])
++async def test_budgeted_dispatch_held(hold, has_key, monkeypatch):
++    settings, calls = hold
++    if not has_key:
++        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
++    gateway = BudgetedGateway("story")
++    charge = AsyncMock()
++    monkeypatch.setattr(battle_service, "charge_dispatch", charge)
++    for alias in ROUTES:
++        with pytest.raises(ForbiddenError):
++            await gateway.complete(alias, "system", QUESTION)
++    charge.assert_not_awaited()
++    assert not calls
++    print(f"dispatch key_present={has_key} blocked=2 charges=0 outbound=0")
++
++
++async def test_queued_after_hold(hold, db_factory, monkeypatch):
++    settings, calls = hold
++    monkeypatch.setattr(settings, "ENVIRONMENT", "test")
++    monkeypatch.setattr(battle_service, "get_session_factory", lambda: db_factory)
++    monkeypatch.setattr(free_budget, "get_session_factory", lambda: db_factory)
++    await seed(db_factory, "reader", "pending", prior=True)
++    async with db_factory() as db:
++        worker = BattleService(db)
++        assert worker.gateway.provider_for("gemma")[1] == ROUTES["gemma"]
++        before = await receipts(db)
++    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
++    charge = AsyncMock(wraps=battle_service.charge_dispatch)
++    monkeypatch.setattr(battle_service, "charge_dispatch", charge)
++    tried = []
++    original = BudgetedGateway.complete
++
++    async def track(self, model_id, *args):
++        tried.append(model_id)
++        return await original(self, model_id, *args)
++
++    monkeypatch.setattr(BudgetedGateway, "complete", track)
++    await worker._execute("story")
++    charge.assert_not_awaited()
++    assert not calls and sorted(tried) == sorted(ROUTES)
++    async with db_factory() as db:
++        assert (await db.get(Battle, "story")).status == "failed"
++        assert await db.scalar(select(BattleMessage.id)) is None
++        assert sorted(kind for _, kind in before) == ["battle", "request"]
++        assert await receipts(db) == before
++    print("queued status=failed blocked=2 new_charges=0 outbound=0 synthesis=0 prior_battle=1 prior_request=1")
++
++
++async def test_only_exact_alias_pairs(isolated, monkeypatch):
++    settings, calls = isolated
++    gateway = ModelGatewayService()
++    assert {m.id: m.apiModel for m in await gateway.get_active_models() if m.is_available} == ROUTES
++    for alias, route in ROUTES.items():
++        assert gateway.provider_for(alias)[:2] == ("openrouter", route)
++    for bad in ("ember", "nemotron", "openrouter/free", "gemma:free", "chatgpt", *ROUTES.values()):
++        with pytest.raises(ValidationError):
++            gateway.provider_for(bad)
++    for alias, date in [("gemma", "20260403"), ("nemotron_lightning", "20260807")]:
++        base = ROUTES[alias].removesuffix(":free")
++        other = next(value for key, value in ROUTES.items() if key != alias)
++        for wrong in (other, base, base + "-" + date, base + "-" + date + ":free",
++                      "openrouter/free", "meta/muse-ember-1.1:free", "unknown:free"):
++            with monkeypatch.context() as patch:
++                patch.setitem(model_gateway.FREE_MODELS, alias, wrong)
++                with pytest.raises(ValidationError):
++                    gateway.provider_for(alias)
++                assert not next(m for m in await gateway.get_active_models() if m.id == alias).is_available
++    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "  ")
++    assert not any(m.is_available for m in await gateway.get_active_models())
++    with pytest.raises(ValidationError):
++        gateway.provider_for("gemma")
++    assert not calls
++
++
++@pytest.mark.parametrize("provider,route", [
++    ("openrouter", ROUTES["nemotron_lightning"]),
++    ("google", ROUTES["gemma"]),
++    ("openrouter", "unlisted:free"),
++])
++async def test_dispatch_rejects_stale_resolution(isolated, provider, route, monkeypatch):
++    gateway = ModelGatewayService()
++    monkeypatch.setattr(gateway, "provider_for", lambda _: (provider, route, "fixture-only"))
++    with pytest.raises(ValidationError):
++        await gateway.complete("gemma", "system", QUESTION)
++    assert not isolated[1]
++
++
++async def test_hold_after_admission(isolated, monkeypatch):
++    settings, calls = isolated
++
++    async def pause(_):
++        monkeypatch.setattr(settings, "INTERNAL_FREE_TRIAL_ENABLED", False)
++
++    monkeypatch.setattr(battle_service, "charge_dispatch", pause)
++    with pytest.raises(ForbiddenError):
++        await BudgetedGateway("story").complete("gemma", "system", QUESTION)
++    assert not calls
++
++
++@pytest.mark.parametrize("cost", [0, 0.0, "0", "0.000", "0e-8"])
++def test_zero(cost):
++    require_zero_reported_cost({"usage": {"cost": cost}})
++
++
++@pytest.mark.parametrize("data", [
++    {}, {"usage": None}, {"usage": {}},
++    *[{"usage": {"cost": cost}} for cost in (
++        None, False, True, "", " 0", "0_0", "free", [], {}, "NaN", "Infinity",
++        "-Infinity", float("nan"), float("inf"), -1, 0.001, "1e-500", "-0.01",
++    )],
++])
++def test_unverified_cost_aborts(data):
++    with pytest.raises(AppException) as exc:
++        require_zero_reported_cost(data)
++    assert exc.value.status_code == 502 and not exc.value.retryable
++
++
++@pytest.mark.parametrize("bad_cost", [
++    "missing", "null", '"bad"', '"NaN"', "-1", "0.001", "1e-500", "false", "0",
++])
++async def test_cost_at_worker_boundary(isolated, db_factory, monkeypatch, bad_cost):
++    # Serialize the in-memory SQLite connection, not the two provider tasks.
++    for module in (battle_service, free_budget):
++        monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)
++    await seed(db_factory, "reader", "pending")
++    lock = asyncio.Lock()
++
++    async def charge(battle_id):
++        async with lock:
++            await free_budget.charge_dispatch(battle_id)
++
++    calls = []
++    arrived = asyncio.Event()
++
++    async def intercepted(self, request):
++        payload = json.loads(request.content)
++        calls.append((request.method, str(request.url), payload))
++        if len(calls) == 2:
++            arrived.set()
++        await asyncio.wait_for(arrived.wait(), timeout=5)
++        cost = bad_cost if payload["model"] == ROUTES["gemma"] else "0"
++        usage = "{}" if cost == "missing" else '{"cost":' + cost + '}'
++        body = '{"choices":[{"message":{"content":"A fictional answer."}}],"usage":' + usage + '}'
++        return httpx.Response(200, content=body.encode())
++
++    monkeypatch.setattr(battle_service, "charge_dispatch", charge)
++    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", intercepted)
++    async with db_factory() as db:
++        await BattleService(db)._execute("story")
++    valid = bad_cost == "0"
++    expected = 9 if valid else 2
++    assert len(calls) == expected
++    for method, url, body in calls:
++        assert method == "POST" and url == "https://openrouter.ai/api/v1/chat/completions"
++        assert body["model"] in ROUTES.values()
++        assert body["provider"]["allow_fallbacks"] is False
++        assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
++        assert "models" not in body
++    for index in range(0, expected - 1, 2):
++        assert {c[2]["model"] for c in calls[index:index+2]} == set(ROUTES.values())
++    synthesis = sum("neutral synthesis editor" in c[2]["messages"][0]["content"] for c in calls)
++    assert synthesis == int(valid)
++    async with db_factory() as db:
++        result = await db.get(Battle, "story")
++        assert result.status == ("completed" if valid else "failed")
++        assert len((await db.scalars(select(BattleMessage.id))).all()) == (8 if valid else 0)
++        assert [kind for _, kind in await receipts(db)] == ["request"] * expected
++    print(f"cost_case={bad_cost} status={result.status} intercepted={expected} synthesis={synthesis}")
+diff --git a/backend/tests/test_free_budget.py b/backend/tests/test_free_budget.py
+--- a/backend/tests/test_free_budget.py
++++ b/backend/tests/test_free_budget.py
+@@ -13,6 +13,8 @@
+ async def test_free_routes(monkeypatch):
+     gateway = ModelGatewayService()
+     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
++    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
++    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
+     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "")
+     assert not any(m.is_available for m in await gateway.get_active_models())
+     with pytest.raises(ValidationError):
+@@ -73,6 +75,8 @@
+     from app.services.battle_service import BudgetedGateway
+     gateway = BudgetedGateway("run")
+     monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
++    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
++    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
+     monkeypatch.setattr(gateway.settings, "OPENROUTER_API_KEY", "test-only")
+     charge = AsyncMock()
+     monkeypatch.setattr("app.services.battle_service.charge_dispatch", charge)
+diff --git a/backend/tests/test_battle_cancellation.py b/backend/tests/test_battle_cancellation.py
+--- a/backend/tests/test_battle_cancellation.py
++++ b/backend/tests/test_battle_cancellation.py
+@@ -31,6 +31,8 @@
+         await db.commit()
+         worker = BattleService(db)
+         monkeypatch.setattr(worker.gateway.settings, "FREE_ONLY", True)
++        monkeypatch.setattr(worker.gateway.settings, "ENVIRONMENT", "test")
++        monkeypatch.setattr(worker.gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
+         monkeypatch.setattr(worker.gateway.settings, "OPENROUTER_API_KEY", "test-only")
+ 
+     # The SQLite fixture shares one connection across the two speaker tasks.
+diff --git a/backend/tests/test_free_beta_journey.py b/backend/tests/test_free_beta_journey.py
+--- a/backend/tests/test_free_beta_journey.py
++++ b/backend/tests/test_free_beta_journey.py
+@@ -13,6 +13,8 @@
+ 
+ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch):
+     monkeypatch.setattr(get_settings(), "FREE_ONLY", True)
++    monkeypatch.setattr(get_settings(), "ENVIRONMENT", "test")
++    monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", True)
+     monkeypatch.setattr(get_settings(), "OPENROUTER_API_KEY", "test-only")
+     for module in (battle_service, battle_stream_service, free_budget):
+         monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)
+diff --git a/backend/tests/test_gemini_integration.py b/backend/tests/test_gemini_integration.py
+--- a/backend/tests/test_gemini_integration.py
++++ b/backend/tests/test_gemini_integration.py
+@@ -4,7 +4,7 @@
+ from unittest.mock import AsyncMock, MagicMock, patch
+ 
+ from app.core.config import Settings
+-from app.core.errors import AppErrorCode, AppException, ValidationError
++from app.core.errors import AppErrorCode, AppException, ForbiddenError
+ from app.services.model_gateway import ModelGatewayService
+ 
+ 
+@@ -33,29 +33,25 @@
+     assert settings.GEMINI_MODEL == "gemini-3.8-flash"
+ 
+ 
+-def test_provider_for_gemini_success():
++def test_direct_gemini_held_with_key():
+     gateway = ModelGatewayService()
+     gateway.settings.GOOGLE_API_KEY = "test-api-key"
+     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
+ 
+-    provider, model, key = gateway.provider_for("gemini")
+-    assert provider == "google"
+-    assert model == "gemini-3.5-flash"
+-    assert key == "test-api-key"
++    with pytest.raises(ForbiddenError):
++        gateway.provider_for("gemini")
+ 
+ 
+-def test_provider_for_gemini_missing_key():
++def test_direct_gemini_held_without_key():
+     gateway = ModelGatewayService()
+     gateway.settings.GOOGLE_API_KEY = ""
+ 
+-    with pytest.raises(ValidationError) as exc_info:
++    with pytest.raises(ForbiddenError):
+         gateway.provider_for("gemini")
+-    assert "Google is not configured" in str(exc_info.value.message)
+-    assert exc_info.value.details["configuration"] == "GOOGLE_API_KEY"
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_get_active_models_includes_gemini():
++async def test_gemini_metadata_is_unavailable():
+     gateway = ModelGatewayService()
+     gateway.settings.GOOGLE_API_KEY = "test-google-key"
+     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
+@@ -63,12 +59,11 @@
+     models = await gateway.get_active_models()
+     gemini_profile = next((m for m in models if m.id == "gemini"), None)
+     assert gemini_profile is not None
+-    assert gemini_profile.is_available is True
+-    assert gemini_profile.apiModel == "gemini-3.5-flash"
++    assert gemini_profile.is_available is False
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_gemini_sdk_completion_success():
++async def test_gemini_sdk_completion_success(monkeypatch):
+     gateway = ModelGatewayService()
+     gateway.settings.GOOGLE_API_KEY = "test-key"
+     gateway.settings.GEMINI_MODEL = "gemini-3.5-flash"
+@@ -79,13 +74,17 @@
+     mock_client = MagicMock()
+     mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
+ 
++    # Exercise the isolated SDK adapter, never direct model selection.
++    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
++    monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
++    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
+     with patch("google.genai.Client", return_value=mock_client):
+-        result = await gateway.complete("gemini", "System role", "What is AI arena?")
++        result = await gateway._complete_gemini(gateway.settings.GEMINI_MODEL, "fixture-only", "System role", "What is AI arena?")
+         assert result == "This is a genuine response from Gemini."
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_gemini_empty_response_handling():
++async def test_gemini_empty_response_handling(monkeypatch):
+     gateway = ModelGatewayService()
+     gateway.settings.GOOGLE_API_KEY = "test-key"
+ 
+@@ -95,14 +94,18 @@
+     mock_client = MagicMock()
+     mock_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
+ 
++    # Exercise the isolated SDK adapter, never direct model selection.
++    monkeypatch.setattr(gateway.settings, "ENVIRONMENT", "test")
++    monkeypatch.setattr(gateway.settings, "FREE_ONLY", True)
++    monkeypatch.setattr(gateway.settings, "INTERNAL_FREE_TRIAL_ENABLED", True)
+     with patch("google.genai.Client", return_value=mock_client):
+         with pytest.raises(AppException) as exc_info:
+-            await gateway.complete("gemini", "System role", "Prompt")
++            await gateway._complete_gemini(gateway.settings.GEMINI_MODEL, "fixture-only", "System role", "Prompt")
+         assert exc_info.value.code == AppErrorCode.EMPTY_RESPONSE
+ 
+ 
+ @pytest.mark.asyncio
+-async def test_multi_model_availability_openai_and_gemini():
++async def test_direct_models_unavailable_even_with_keys():
+     gateway = ModelGatewayService()
+     gateway.settings.OPENAI_API_KEY = "test-openai-key"
+     gateway.settings.GOOGLE_API_KEY = "test-google-key"
+@@ -110,5 +113,5 @@
+     models = await gateway.get_active_models()
+     model_dict = {m.id: m for m in models}
+ 
+-    assert model_dict["chatgpt"].is_available is True
+-    assert model_dict["gemini"].is_available is True
++    assert model_dict["chatgpt"].is_available is False
++    assert model_dict["gemini"].is_available is False
+diff --git a/backend/GENERATION_HOLD.md b/backend/GENERATION_HOLD.md
+new file mode 100644
+--- /dev/null
++++ b/backend/GENERATION_HOLD.md
+@@ -0,0 +1,22 @@
++# Task 03 · Provider clearance decision
++
++**HOLD.** Public generation remains unavailable. Only Nikhil can decide whether to revisit this after independent verification. There is no production enable switch in this patch.
++
++| Alias | Exact OpenRouter request ID | Guardrail checkpoint, for comparison only | Evidence and unresolved decision |
++| --- | --- | --- | --- |
++| gemma | `google/gemma-4-26b-a4b-it:free` | `google/gemma-4-26b-a4b-it-20260403` | FREE_BETA.md at 649d22e, 25 Dec metadata. Owner review pending for serving terms, data handling, actual endpoint and account eligibility, and billing. |
++| nemotron_lightning | `nvidia/nemotron-3.5-lightning:free` | `nvidia/nemotron-3.5-lightning-20260807` | FREE_BETA.md at 649d22e, 25 Dec metadata. Confirm license, trial restrictions and public serving permission for this exact route. Account eligibility and billing remain unverified. |
++
++The dated checkpoints cannot be sent as request IDs. Historical labels for Ember and Nemotron Ultra remain display-only. No live catalog preflight, inference, account change or billing check was performed. Historical public prices and uptime do not establish a right to serve, current health or actual zero spend.
++
++## Manual review of PR #9
++
++Reviewed [9718440](https://github.com/Nickroy07/Sangram-Ai/commit/9718440e6bb6764c64b1ec10b988c29776f0adc6) against [649d22e](https://github.com/Nickroy07/Sangram-Ai/commit/649d22e7c6fc0e893208f14dbccde0ef2e2d6556). Adapted the default-off setting, production denial, catalog gating, pre-charge rejection and mock opt-in. Tightened the exception to test mode with FREE_ONLY, explicit opt-in, exact alias and route, and intercepted HTTP in tests. Development stays held. A key alone never authorizes generation.
++
++Omitted the retired pair, suffix-only matching, any legacy direct selection, Decision Lab navigation, PR #5 provider expansion and release changes. The earlier PR's provider findings do not clear either current route. The QA guide's key-only availability and live staging directions are superseded by this hold. Provider fallbacks stay off. Three zero price limits and reported zero cost remain mandatory.
++
++## Interfaces
++
++- **01** · GET /api/models returns the two pinned rows with is_available false. Create and retry return HTTP 403, FORBIDDEN, retryable false and “Live debates are paused pending provider approval.” Keep the draft, disable submission and avoid automatic retries.
++- **04** · Keep provider_for ahead of reservation and charge_dispatch. Pending work fails without new usage. A hold after a committed charge prevents sending but does not refund it. A bad cost stops future rounds and synthesis. An already-dispatched peer can still consume its receipt.
++- **04 and 05** · Use the hold and isolated fixtures in tests/test_generation_hold.py with in-memory SQLite and intercepted transports. Never apply the fixture opt-in to a running service. Reload settings on every worker when changing deployment configuration. SQLite checks do not establish PostgreSQL concurrency behavior.
