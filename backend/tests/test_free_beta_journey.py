@@ -13,6 +13,8 @@ from app.services.model_gateway import FREE_MODELS
 
 async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch):
     monkeypatch.setattr(get_settings(), "FREE_ONLY", True)
+    monkeypatch.setattr(get_settings(), "ENVIRONMENT", "test")
+    monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", True)
     monkeypatch.setattr(get_settings(), "OPENROUTER_API_KEY", "test-only")
     for module in (battle_service, battle_stream_service, free_budget):
         monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)

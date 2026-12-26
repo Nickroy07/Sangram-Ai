@@ -1,28 +1,39 @@
 """Server-side model provider gateway. No provider credential is sent to clients."""
 
 import logging
+import re
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 from typing import List
 
 import httpx
 
 from app.core.config import get_settings
-from app.core.errors import AppErrorCode, AppException, ValidationError
+from app.core.errors import AppErrorCode, AppException, ForbiddenError, ValidationError
 from app.schemas.model import ModelProfile
 
 logger = logging.getLogger(__name__)
 
-FREE_MODELS = {
+HOLD_MESSAGE = "Live debates are paused pending provider approval."
+_PINNED_ROUTES = MappingProxyType({
     "gemma": "google/gemma-4-26b-a4b-it:free",
     "nemotron_lightning": "nvidia/nemotron-3.5-lightning:free",
-}
+})
+# Preserve the existing catalog interface. Validate it against immutable pins.
+FREE_MODELS = dict(_PINNED_ROUTES)
+
 
 def require_zero_reported_cost(data: dict) -> None:
     """Fail closed if OpenRouter's usage report does not confirm zero credits."""
     try:
-        cost = Decimal(str(data["usage"]["cost"]))
-        if cost.is_finite() and cost == 0:
-            return
+        value = data["usage"]["cost"]
+        # Decimal alone accepts whitespace, underscores and non-ASCII digits.
+        if isinstance(value, (str, int, float, Decimal)) and not isinstance(value, bool):
+            literal = str(value)
+            if re.fullmatch(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", literal):
+                cost = Decimal(literal)
+                if cost.is_finite() and cost.is_zero():
+                    return
     except (KeyError, TypeError, ValueError, InvalidOperation):
         pass
     # The price cap is preventive. This response check is a second line of
@@ -45,72 +56,71 @@ MODEL_MAP = {
     "grok": ("xai", "grok-3-mini"),
 }
 
-KEY_ATTR = {
-    "openai": "OPENAI_API_KEY",
-    "google": "GOOGLE_API_KEY",
-    "anthropic": "ANTHROPIC_API_KEY",
-    "groq": "GROQ_API_KEY",
-    "mistral": "MISTRAL_API_KEY",
-    "xai": "XAI_API_KEY",
-}
-
 
 class ModelGatewayService:
-    """Gateway for supported provider chat APIs, supporting official SDKs and HTTP clients."""
+    """Resolve the free beta pair and gate every public completion."""
 
     def __init__(self) -> None:
         self.settings = get_settings()
 
-    def provider_for(self, model_id: str) -> tuple[str, str, str]:
-        if self.settings.FREE_ONLY:
-            api_model = FREE_MODELS.get(model_id, "")
-            if not api_model.endswith(":free") or not self.settings.OPENROUTER_API_KEY.strip():
-                raise ValidationError("Selected free provider is not configured. Choose an available free model.")
-            return "openrouter", api_model, self.settings.OPENROUTER_API_KEY
-        model = MODEL_MAP.get(model_id)
-        if not model:
-            raise ValidationError(f"Unsupported model '{model_id}'. Choose a model in the catalog.")
-        provider, api_model = model
-        if model_id == "gemini":
-            api_model = self.settings.GEMINI_MODEL or api_model
+    def _generation_allowed(self) -> bool:
+        return (
+            self.settings.ENVIRONMENT == "test"
+            and self.settings.FREE_ONLY is True
+            and self.settings.INTERNAL_FREE_TRIAL_ENABLED is True
+        )
 
-        key = getattr(self.settings, KEY_ATTR[provider])
+    def _check_route(self, model_id: str, provider: str, api_model: str) -> None:
+        if not self._generation_allowed():
+            raise ForbiddenError(HOLD_MESSAGE)
+        if (provider != "openrouter" or not api_model
+                or _PINNED_ROUTES.get(model_id) != api_model
+                or FREE_MODELS.get(model_id) != api_model):
+            raise ValidationError("Selected model is unavailable for the free beta.")
+
+    def provider_for(self, model_id: str) -> tuple[str, str, str]:
+        # Both create/retry and BudgetedGateway call this before recording usage.
+        if self.settings.FREE_ONLY and model_id not in _PINNED_ROUTES:
+            raise ValidationError("Selected model is not configured for the free beta.")
+        api_model = FREE_MODELS.get(model_id, "")
+        self._check_route(model_id, "openrouter", api_model)
+        key = self.settings.OPENROUTER_API_KEY.strip()
         if not key:
-            raise ValidationError(
-                f"{provider.title()} is not configured. Add {KEY_ATTR[provider]} to the backend environment.",
-                details={"modelId": model_id, "provider": provider, "configuration": KEY_ATTR[provider]},
-            )
-        return provider, api_model, key
+            raise ValidationError("Selected free provider is unavailable.")
+        return "openrouter", api_model, key
 
     async def get_active_models(self) -> List[ModelProfile]:
-        # Import at call time to avoid a module initialization cycle.
         from app.api.v1.models import MODELS_CATALOG
 
         result = []
         for model in MODELS_CATALOG:
-            if self.settings.FREE_ONLY:
-                if model.id in FREE_MODELS:
-                    result.append(model.model_copy(update={
-                        "is_available": bool(self.settings.OPENROUTER_API_KEY.strip())
-                    }))
+            if not self.settings.FREE_ONLY and self.settings.ENVIRONMENT != "production":
+                # Legacy local metadata only. No direct adapter is eligible.
+                if model.id in MODEL_MAP:
+                    result.append(model.model_copy(update={"is_available": False}))
                 continue
-            if model.id not in MODEL_MAP:
+            if model.id not in _PINNED_ROUTES:
                 continue
-            provider, api_model = MODEL_MAP[model.id]
-            if model.id == "gemini":
-                api_model = self.settings.GEMINI_MODEL or api_model
-            configured = bool(getattr(self.settings, KEY_ATTR[provider]))
-            result.append(
-                model.model_copy(
-                    update={"apiModel": api_model, "modelLabel": api_model, "is_available": configured}
-                )
-            )
+            available = False
+            if model.provider == "OpenRouter" and model.apiModel == _PINNED_ROUTES[model.id]:
+                try:
+                    self.provider_for(model.id)
+                except (ForbiddenError, ValidationError):
+                    pass
+                else:
+                    available = True
+            fields = {"is_available": available}
+            if not self._generation_allowed():
+                fields["desc"] = HOLD_MESSAGE
+            result.append(model.model_copy(update=fields))
         return result
 
     async def _complete_gemini(
         self, api_model: str, key: str, system_prompt: str, prompt: str
     ) -> str:
-        """Call Google Gemini using the official google-genai SDK, with HTTP fallback."""
+        """Legacy adapter retained for isolated SDK regression tests only."""
+        if not self._generation_allowed():
+            raise ForbiddenError(HOLD_MESSAGE)
         try:
             from google import genai
             from google.genai import errors as genai_errors
@@ -244,6 +254,7 @@ class ModelGatewayService:
 
     async def complete(self, model_id: str, system_prompt: str, user_message: str, history: str = "") -> str:
         provider, api_model, key = self.provider_for(model_id)
+        self._check_route(model_id, provider, api_model)
         prompt = f"{history}\n\n{user_message}" if history else user_message
 
         if provider == "google":
@@ -264,6 +275,8 @@ class ModelGatewayService:
                     if provider == "openrouter":
                         headers["HTTP-Referer"] = "https://sangramai.tech"
                         headers["X-Title"] = "Sangram AI"
+                    # Recheck after async client setup, immediately before sending.
+                    self._check_route(model_id, provider, api_model)
                     response = await client.post(
                         base,
                         headers=headers,
@@ -280,10 +293,13 @@ class ModelGatewayService:
                             ],
                         },
                     )
-                    data = response.json()
                     response.raise_for_status()
-                    if provider == "openrouter":
-                        require_zero_reported_cost(data)
+                    # A tiny nonzero JSON number must not round down to float zero.
+                    try:
+                        data = response.json(parse_float=Decimal)
+                    except (ValueError, InvalidOperation):
+                        data = {}
+                    require_zero_reported_cost(data)
                     text = data["choices"][0]["message"]["content"]
                 elif provider == "anthropic":
                     response = await client.post(
