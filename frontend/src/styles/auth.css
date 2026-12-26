@@ -39,7 +39,8 @@
   display: grid;
   flex: 1;
   place-items: center;
-  padding: 2rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 1.5rem 1rem;
 }
 
 .auth-footer {
@@ -62,6 +63,30 @@
 .auth-box {
   position: relative;
   z-index: 1;
+}
+
+/* Email signup, verification and recovery share a single-column form. */
+.auth-layout .auth-container:has(.auth-box) {
+  min-width: 0;
+  padding: clamp(1.1rem, 5vw, 2rem);
+  border: 1px solid var(--studio-line);
+  border-radius: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.auth-layout .auth-title { font-size: clamp(1.45rem, 5vw, 1.85rem); letter-spacing: -.04em; line-height: 1.2; }
+.auth-layout .auth-sub { margin: .6rem 0 1.35rem; color: var(--studio-muted); line-height: 1.5; font-size: .9rem; }
+.auth-layout :is(.auth-form, .verify-form) { display: grid; gap: .95rem; grid-template-columns: minmax(0, 1fr); }
+.auth-layout .auth-box button[type=submit] { width: 100%; margin: 0; color: #181329; }
+.auth-layout :is(.auth-box-footer, .resend-row) { margin-top: 1.2rem; text-align: center; color: var(--studio-muted); font-size: .875rem; }
+.auth-layout :is(.auth-box a, .text-link-button) { color: var(--studio-accent); }
+.auth-layout .checkbox-label { display: flex; align-items: flex-start; gap: .6rem; font-size: .82rem; line-height: 1.5; }
+.auth-layout input[type=checkbox] { flex: none; width: 1rem; height: 1rem; margin-top: .1rem; accent-color: var(--studio-accent); }
+@media (max-width: 540px) {
+  .auth-layout .auth-header { padding: 1rem; gap: .75rem; flex-wrap: wrap; }
+  .auth-layout .back-home-link { font-size: .8rem; }
+  .auth-layout .auth-main { padding: .75rem; }
+  .auth-layout .auth-footer { flex-direction: column; text-align: center; align-items: center; gap: .5rem; padding: 1rem; }
+  .auth-layout .input-control { font-size: 1rem; }
 }
 
 .login-root-experience {

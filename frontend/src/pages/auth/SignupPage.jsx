@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Logo } from '../../components/common/Logo';
 import { GoogleSignInButton } from '../../components/common/GoogleSignInButton';
 import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
@@ -55,7 +54,6 @@ export const SignupPage = () => {
     try {
       setLoading(true);
       const profile = await signup({ name, email, password });
-      showToast('Check your email for the verification code.', 'success');
       const next = workspaceStep(profile, intent);
       navigate(next.to, { replace: true, state: next.state });
     } catch (err) {
@@ -68,11 +66,8 @@ export const SignupPage = () => {
   return (
     <div className="auth-box animate-scale-in">
       <div className="auth-box-header">
-        <div className="flex justify-center mb-3">
-          <Logo size="md" showWordmark={true} href="/home" />
-        </div>
         <h2 className="auth-title">Create your workspace</h2>
-        <p className="auth-sub">Bring different minds into your arena. Free tier included.</p>
+        <p className="auth-sub">Sign up with email to get started.</p>
       </div>
 
       {error && (

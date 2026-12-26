@@ -147,6 +147,11 @@ async function signup(i) {
   step='signup'
   await go(deep(i))
   await click('a[href="/auth/signup"]')
+  await visible('.auth-form')
+  await observe('signup-fit',()=>evaluate(()=>[...document.querySelectorAll('.auth-form input,.auth-form button[type=submit]')].every(el=>{
+    const r=el.getBoundingClientRect()
+    return r.width>0 && r.left>=0 && r.right<=innerWidth+1
+  })))
   await fill('input[type=text]','QA Example')
   await fill('input[type=email]',email(i))
   await fill('input[type=password]',password)

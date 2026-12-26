@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { Input } from '../../components/common/Input';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
-import { Logo } from '../../components/common/Logo';
 import { authApi } from '../../services/api';
 import { workspaceReturnFromState, workspaceStep } from '../../utils/workspaceReturn';
 
@@ -65,9 +64,6 @@ export const VerifyEmailPage = () => {
   return (
     <div className="auth-box animate-scale-in">
       <div className="auth-box-header text-center">
-        <div className="flex justify-center mb-3">
-          <Logo size="md" showWordmark={true} href="/home" />
-        </div>
         <h2 className="auth-title">Verify your email</h2>
         <p className="auth-sub">
           Enter the six-digit code for {user.email}. {authConfig.email_delivery === 'file'
