@@ -1,3 +1,4 @@
+import { DataControls } from './DataControls';
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -99,6 +100,7 @@ export const ProfileSettings = () => {
           </div>
         </form>
       </div>
+      <DataControls />
     </div>
   );
 };

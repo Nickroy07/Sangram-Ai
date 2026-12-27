@@ -1,3 +1,5 @@
+import { allPages, pageRows } from './libraryPages.js'
+import { LibraryPages } from './LibraryPages.jsx'
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { savedApi } from '../../services/api';
@@ -11,13 +13,14 @@ export const SavedAnswersPage = () => {
   const [error, setError] = useState('');
   const { showToast } = useToast();
 
+  const [requested, setRequested] = useState(1)
   useEffect(() => {
-    const fetchSaved = async () => {
-      try { setSavedItems(await savedApi.list()); }
-      catch (err) { setError(err.message); }
-      finally { setLoading(false); }
-    };
-    fetchSaved();
+    let active = true
+    allPages(savedApi.page, () => active)
+      .then(rows => { if(active) setSavedItems(rows) })
+      .catch(err => { if(active) setError(err.message) })
+      .finally(() => { if(active) setLoading(false) })
+    return () => { active = false }
   }, []);
 
   const handleCopy = (verdict) => {
@@ -33,10 +36,11 @@ export const SavedAnswersPage = () => {
     } catch (err) { showToast(err.message, 'error'); }
   };
 
-  const filtered = savedItems.filter(item =>
-    (item.question || '').toLowerCase().includes(search.toLowerCase()) ||
-    (item.finalAnswer || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const result = pageRows(savedItems, search, requested)
+  const filtered = result.items
+  useEffect(() => {
+    if (requested !== result.page) setRequested(result.page)
+  }, [requested, result.page])
 
   return (
     <div className="saved-answers-view">
@@ -55,14 +59,16 @@ export const SavedAnswersPage = () => {
           className="clean-input"
           placeholder="Filter saved ADR records by keyword or topic..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search saved answers"
+            onChange={(e) => { setRequested(1); setSearch(e.target.value) }}
         />
       </div>
 
+      {!loading && !error && <LibraryPages {...result} onPage={setRequested} />}
       <div className="saved-clean-list mt-6">
         {loading ? <p className="text-muted">Loading saved answers…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
           <div className="empty-panel text-center py-8">
-            <p className="text-muted">No saved answers yet. In any arena debate, click 'Save as ADR Record'.</p>
+            <p className="text-muted">No saved answers match. Try a different search or save an answer from a completed debate.</p>
           </div>
         ) : (
           filtered.map((item) => (

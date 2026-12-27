@@ -1,7 +1,7 @@
-name: Hindi draft and replay verification
+name: Integrated release candidate checks
 on:
   push:
-    branches: [codex/task-25-hindi-mobile]
+    branches: [codex/sangram-product-06-25]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node qa19/benchmark.mjs
-      - run: (cd frontend && npm ci --no-audit && npm run check)
+      - run: (cd frontend && npm ci --no-audit && npm audit && npm audit --omit=dev && npm run check)
       - run: bash qa05/replay.sh
       - run: node qa24/layout.mjs
   chrome:
@@ -37,3 +37,17 @@ jobs:
           (cd frontend && npm ci --no-audit --no-fund)
           python -m pip install -q -r backend/requirements.txt
           bash qa05/hindi.sh
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -r backend/requirements.txt
+      - run: (cd backend && python ../qa05/controls.py && python ../qa05/offline.py --tb=line)
+      - run: bash qa05/postgres.sh
+        if: always()

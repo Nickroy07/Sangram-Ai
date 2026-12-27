@@ -453,6 +453,33 @@ async function run() {
     await returnUser()
     check([403,404].includes(await denied(second)),'first reads second')
     log('PASS two-users cross-read-denied-both-directions')
+    step='private export'
+    await go('/app/settings/profile')
+    await visible('#data-controls')
+    await evaluate(()=>{
+      window.URL.createObjectURL=blob=>{
+        blob.text().then(text=>{window.qaExport=JSON.parse(text)})
+        return 'blob:fixture'
+      }
+      HTMLAnchorElement.prototype.click=function(){}
+      document.querySelector('#data-controls').parentElement.querySelector('button').click()
+    })
+    await wait((own,other)=>window.qaExport?.saved?.length===1 && window.qaExport.saved[0].question===own &&
+      window.qaExport.messages.length===8 && !JSON.stringify(window.qaExport).includes(other),
+      'workspace export ownership',questions[0],questions[1])
+    log('PASS private export one saved answer and eight owner replies')
+    step='decision journal'
+    await go('/app/war-room')
+    await visible('.war-room-view article button')
+    await click('.war-room-view article button')
+    await fill('input[name=decision]','Compare the two options')
+    await fill('input[name=review]','2026-01-01')
+    await fill('textarea[name=outcome]','Checked at review')
+    await click('.war-room-view article form button')
+    await wait(()=>document.body.innerText.includes('Review due'),'journal saved')
+    await reload()
+    await wait(()=>document.body.innerText.includes('Checked at review'),'journal after refresh')
+    log('PASS journal edit and refresh')
   } else await returnUser()
 }
 try {

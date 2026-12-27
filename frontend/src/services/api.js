@@ -25,6 +25,8 @@ export const supportApi = {
 }
 
 export const userApi = {
+  workspaceExport: () => apiRequest('/api/users/me/export'),
+  removeAccount: (password) => apiRequest('/api/users/me', json('DELETE', { password })),
   updateProfile: (data) => apiRequest('/api/users/me/profile', json('PUT', data)),
   preferences: () => apiRequest('/api/users/me/preferences'),
   updatePreferences: (data) => apiRequest('/api/users/me/preferences', json('PUT', data)),
@@ -48,6 +50,8 @@ export const battlesApi = {
 }
 
 export const savedApi = {
+  journal: (id, entry) => apiRequest('/api/saved/'+encodeURIComponent(id)+'/journal', json('PUT', {entry})),
+  page: (page,size) => apiRequest('/api/saved?page='+page+'&page_size='+size),
   list: async () => (await apiRequest('/api/saved')).items || [],
   save: (data) => apiRequest('/api/saved', json('POST', data)),
   remove: (id) => apiRequest(`/api/saved/${encodeURIComponent(id)}`, { method: 'DELETE' })
