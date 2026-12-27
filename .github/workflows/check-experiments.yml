@@ -1,7 +1,7 @@
-name: Scenario comparison
+name: Private memo and sample comparisons
 on:
   push:
-    branches: [codex/task-22-scenario-comparison]
+    branches: [codex/task-24-private-memo]
 permissions:
   contents: read
 jobs:
@@ -18,3 +18,4 @@ jobs:
       - run: node qa19/benchmark.mjs
       - run: (cd frontend && npm ci --no-audit && npm run check)
       - run: bash qa05/replay.sh
+      - run: node qa24/layout.mjs

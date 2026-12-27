@@ -1,3 +1,4 @@
+import { PrivateMemo } from './PrivateMemo'
 import { ScenarioDraft } from './ScenarioDraft'
 import { ClaimReview } from './ClaimReview'
 import { decisionBrief } from './decisionBrief'
@@ -242,6 +243,7 @@ function BattleReplay({ id }) {
         </div>
       </section>
     </details>
+    {!running && <PrivateMemo question={battle.question} brief={brief} />}
     {!running && <ScenarioDraft question={battle.question} original={brief.answer} />}
     {!running && <ClaimReview brief={brief} onOpen={openSource} />}
   </div>
