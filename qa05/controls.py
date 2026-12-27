@@ -72,7 +72,10 @@ async def main():
         health.check_database_health = down
         assert (await client.get("/health/ready")).status_code == 503
         assert (await client.get("/health/live")).status_code == 200
-        print("QA05 PASS CORS=200/400 probes=200/200 simulated_down=200/503")
+        health.check_database_health = up
+        assert (await client.get("/health/ready")).status_code == 200
+        assert (await client.get("/health/live")).status_code == 200
+        print("QA05 PASS CORS=200/400 probes=200/200 simulated_down=200/503 recovered=200/200")
     await close_db_engine()
 
 
