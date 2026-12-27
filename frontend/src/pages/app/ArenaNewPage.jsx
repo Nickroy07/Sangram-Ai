@@ -7,6 +7,22 @@ import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
 
+function reasonForRefusal(error) {
+  if (error.status === 403) return {title: 'Battle unavailable', message: 'Check account verification and whether live battles are enabled.'}
+  if (error.status !== 429) return {title: 'Could not start this battle', message: 'Check your connection and retry.'}
+  const scope = error.details?.scope
+  const when = new Date(error.details?.retry_at)
+  const advice = {
+    personal: Number.isFinite(when.getTime())
+      ? 'Your personal limit resets at ' + when.toLocaleString() + '. Shared capacity may still be full.'
+      : 'Your account can start one battle in a rolling 24-hour period.',
+    shared: 'All four shared slots are in use. The next opening is uncertain.',
+    minute: 'The shared request rate is full. Wait a minute before trying again.',
+    requests: 'The shared 24-hour request allowance is used up. Try again later.'
+  }
+  return {title: 'Free beta limit reached', message: advice[scope] || 'Capacity can change. Try again later.'}
+}
+
 export function ArenaNewPage() {
   const { user } = useAuth()
   const location = useLocation()
@@ -49,7 +65,7 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
-      setFailure(err.status === 429 ? 'quota' : 'connection')
+      setFailure(reasonForRefusal(err))
       inFlight.current = false
       setBusy(false)
     }
@@ -107,9 +123,8 @@ function Composer({ preferences, search }) {
         </div>}
         <ModelChoices choices={choices}/>
         {failure && <div role="alert" className="aw-warning">
-          <strong>{failure === 'quota' ? 'Free beta limit reached' : 'Could not start this battle'}</strong>
-          <p>{failure === 'quota' ? 'Try again when a slot opens. Your draft is still here.' :
-            'Check your connection and retry. Your draft is still here.'}</p>
+          <strong>{failure.title}</strong>
+          <p>{failure.message} Your draft is still here.</p>
         </div>}
         <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
@@ -120,7 +135,7 @@ function Composer({ preferences, search }) {
       </fieldset>
     </form>
     <footer>
-      <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Failed attempts count.</p>
+      <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Accepted attempts count even if they fail. Shared request capacity can change.</p>
       <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>
     </footer>
   </section>

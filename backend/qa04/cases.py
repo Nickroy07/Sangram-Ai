@@ -417,3 +417,35 @@ async def test_recovered_synthesis_cannot_publish(pg, monkeypatch):
     assert len(calls) == 9
     await ledger(factory, 1, 9)
     print("FENCED recovered=1 late_completions=0 calls=9 slots=1")
+
+
+@pytest.mark.parametrize("count,period,reason", [(18, 5, "minute"), (36, 120, "requests")])
+async def test_no_start_when_dispatch_budget_exhausted(pg, count, period, reason):
+    factory, calls, queued = pg
+    async with factory.begin() as db:
+        now = await db.scalar(select(func.clock_timestamp()))
+        db.add_all(Event(kind="request", at=now-timedelta(seconds=period)) for _ in range(count))
+    async with factory() as db:
+        with pytest.raises(RateLimitError) as exc:
+            await create(db, 0, "no-room")
+        assert exc.value.details["scope"] == reason
+    assert not queued and not calls
+    await ledger(factory, 0, count)
+
+
+async def test_personal_window_and_hold(pg, monkeypatch):
+    factory, calls, queued = pg
+    async with factory.begin() as db:
+        now = await db.scalar(select(func.clock_timestamp()))
+        prior = now - timedelta(hours=23)
+        db.add(Event(kind="battle", user_id="0", at=prior))
+    async with factory() as db:
+        with pytest.raises(RateLimitError) as exc:
+            await create(db, 0, "wait")
+        assert exc.value.details == {"scope":"personal", "retry_at":(prior+timedelta(hours=24)).isoformat()}
+    monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", False)
+    async with factory() as db:
+        with pytest.raises(ForbiddenError):
+            await create(db, 1, "held")
+    assert not calls and not queued
+    await ledger(factory, 1, 0)

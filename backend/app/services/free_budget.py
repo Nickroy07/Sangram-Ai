@@ -32,22 +32,34 @@ async def lock_budget(db):
 async def reserve_battle(db, user_id, now):
     if not await db.scalar(select(User.is_verified).where(User.id == user_id)):
         raise ForbiddenError("Verify your email before starting a free battle.")
-    users = (await db.scalars(select(Event.user_id).where(Event.kind == "battle"))).all()
+    entries = (await db.execute(select(Event.user_id, Event.at).where(
+        Event.kind == "battle").order_by(Event.at))).all()
+    users = [row.user_id for row in entries]
     if user_id in users:
-        raise RateLimitError("Free beta allows one battle per account every 24 hours.")
+        at = entries[users.index(user_id)].at
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        raise RateLimitError("Free beta allows one battle per account every 24 hours.",
+                             details={"scope": "personal", "retry_at": (at + timedelta(hours=24)).isoformat()})
     if len(users) >= 4:
-        raise RateLimitError("All four free beta slots are in use. Try again later.")
+        raise RateLimitError("All four free beta slots are in use. Try again later.", details={"scope": "shared"})
+    await check_request_capacity(db, now)
     db.add(Event(kind="battle", user_id=user_id, at=now))
     await db.flush()
 
 
-async def count_dispatch(db):
-    now = await lock_budget(db)
+async def check_request_capacity(db, now):
+    """Check exhaustion at admission and again before each individual send."""
     calls = select(func.count()).select_from(Event).where(Event.kind == "request")
     if await db.scalar(calls) >= 36:
-        raise RateLimitError("Free request allowance reached. Try again later.")
+        raise RateLimitError("Free request allowance reached. Try again later.", details={"scope": "requests"})
     if await db.scalar(calls.where(Event.at > now - timedelta(minutes=1))) >= 18:
-        raise RateLimitError("Free models are busy. Please wait a minute.")
+        raise RateLimitError("Free models are busy. Please wait a minute.", details={"scope": "minute"})
+
+
+async def count_dispatch(db):
+    now = await lock_budget(db)
+    await check_request_capacity(db, now)
     db.add(Event(kind="request", at=now))
     await db.flush()
 

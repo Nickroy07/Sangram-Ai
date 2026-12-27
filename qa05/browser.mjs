@@ -350,7 +350,7 @@ async function quota() {
   await click(submit)
   await visible('.aw-warning')
   check(statuses.includes(429) && await draft(0) && posts===count+1 &&
-    await evaluate(()=>document.querySelector('.aw-warning').textContent.includes('Free beta limit reached')),'quota protection')
+    await evaluate(()=>document.querySelector('.aw-warning').textContent.includes('Your personal limit resets at')),'quota protection')
   check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9,'quota dispatch')
   if(width===390) await shot('quota','.aw-warning')
   log('PASS real-429 draft-intact extra-dispatches=0')
