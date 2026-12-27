@@ -1,7 +1,7 @@
-name: Transcript challenge and source navigation
+name: Offline decision fixtures
 on:
   push:
-    branches: [codex/task-18-claim-review]
+    branches: [codex/task-19-offline-evaluation]
 permissions:
   contents: read
 jobs:
@@ -15,5 +15,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - run: node qa19/benchmark.mjs
       - run: (cd frontend && npm ci --no-audit && npm run check)
       - run: bash qa05/replay.sh
