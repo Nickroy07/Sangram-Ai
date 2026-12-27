@@ -1,0 +1,43 @@
+name: Disposable restore checks
+on:
+  push:
+    branches: [codex/task-09-restore-drill]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q -r backend/requirements.txt
+      - name: PostgreSQL 16 interrupted work and backup recovery
+        run: bash qa05/postgres.sh --restore-check
+      - name: Local replica set regression with synthetic records only
+        if: always()
+        working-directory: backend
+        run: |
+          set -eu
+          docker run --rm -d --name qa06mongo -p 127.0.0.1:27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          trap 'docker stop qa06mongo' EXIT
+          for i in {1..30}; do
+            docker exec qa06mongo mongosh --quiet --eval 'db.adminCommand({ping:1})' && break
+            sleep 1
+          done
+          docker exec qa06mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          for i in {1..30}; do
+            docker exec qa06mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' && break
+            sleep 1
+          done
+          SANGRAM_TEST_MONGO_PORT=27017 python -m pytest -q tests/test_atlas.py
+
+          python -m qa09.restore mongo seed
+          docker exec qa06mongo mongodump --db qa09_seed --archive=/tmp/qa09.archive --quiet
+          docker exec qa06mongo mongorestore --archive=/tmp/qa09.archive --nsFrom='qa09_seed.*' --nsTo='qa09_recover.*' --quiet
+          python -m qa09.restore mongo recover

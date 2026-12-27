@@ -91,3 +91,22 @@ async def test_durable_writes_conflicts_rollback_and_cascade(replicas, monkeypat
         assert not await db.scalar(select(User))
         assert not await db.scalar(select(Profile))
     assert await stores[0].records.count_documents({}) == 1
+
+
+@pytest.mark.parametrize("limit,expected", [("MAX_ROWS", 50_000), ("MAX_BYTES", 32*1024*1024)])
+async def test_over_capacity_does_not_change_revision(replicas, monkeypatch, limit, expected):
+    from app.db import atlas
+    stores, engines, (a, b) = replicas
+    assert getattr(atlas, limit) == expected
+    async with a.begin() as db:
+        db.add(User(id="one", email="one@example.invalid", password_hash="fixture"))
+    state = await stores[0].records.find_one({"_id": atlas.META})
+    with monkeypatch.context() as patch:
+        patch.setattr(atlas, limit, state["count" if limit == "MAX_ROWS" else "size"])
+        with pytest.raises(ServiceUnavailableError):
+            async with a.begin() as db:
+                db.add(User(id="two", email="two@example.invalid", password_hash="fixture"))
+    assert await stores[0].records.find_one({"_id": atlas.META}) == state
+    async with b() as db:
+        assert await db.get(User, "one") is not None
+        assert await db.get(User, "two") is None

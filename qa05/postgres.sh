@@ -14,3 +14,14 @@ for i in {1..40}; do
 done
 export SANGRAM_PG_TEST_URL="postgresql+asyncpg://sangram_test04:$POSTGRES_PASSWORD@127.0.0.1:$port/$db"
 timeout 120 python qa04/run.py
+
+if [[ "${1:-}" == --restore-check ]]; then
+  # Both targets are created inside the random, disposable PG16 container above.
+  pg() { docker exec -i "$ctr" "$@"; }
+  pg createdb -U sangram_test04 qa09_seed
+  pg pg_dump -U sangram_test04 --schema-only "$db" | pg psql -q -v ON_ERROR_STOP=1 -U sangram_test04 qa09_seed
+  python -m qa09.restore pg seed
+  pg createdb -U sangram_test04 qa09_recover
+  pg pg_dump -U sangram_test04 -Fc qa09_seed | pg pg_restore --exit-on-error -U sangram_test04 -d qa09_recover
+  python -m qa09.restore pg recover
+fi
