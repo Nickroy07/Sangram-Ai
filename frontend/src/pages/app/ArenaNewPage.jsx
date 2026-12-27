@@ -8,7 +8,21 @@ import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
 
-function reasonForRefusal(error) {
+function reasonForRefusal(error, hi) {
+  if (hi) {
+    if (error.status === 403) return {title:'बहस उपलब्ध नहीं है',message:'खाते का सत्यापन और लाइव बहस की उपलब्धता जाँचें।'}
+    if (error.status !== 429) return {title:'बहस शुरू नहीं हो सकी',message:'इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।'}
+    const reset = new Date(error.details?.retry_at)
+    const hints = {
+      personal: Number.isFinite(reset.getTime()) ?
+        'आपकी सीमा ' + reset.toLocaleString('hi-IN') + ' पर फिर खुलेगी। उस समय साझा क्षमता भी उपलब्ध होनी चाहिए।' :
+        'हर 24 घंटे में आपके खाते से एक बहस शुरू की जा सकती है।',
+      shared:'साझा कोटे की चारों जगहें भर गई हैं। अगली जगह कब खुलेगी, यह तय नहीं है।',
+      minute:'अभी बहुत अनुरोध आ रहे हैं। एक मिनट बाद फिर कोशिश करें।',
+      requests:'पिछले 24 घंटों की साझा अनुरोध सीमा पूरी हो गई है। बाद में फिर कोशिश करें।'
+    }
+    return {title:'मुफ़्त सीमा पूरी हुई',message:hints[error.details?.scope] || 'बाद में फिर कोशिश करें।'}
+  }
   if (error.status === 403) return {title: 'Battle unavailable', message: 'Check account verification and whether live battles are enabled.'}
   if (error.status !== 429) return {title: 'Could not start this battle', message: 'Check your connection and retry.'}
   const scope = error.details?.scope
@@ -41,6 +55,7 @@ function Composer({ preferences, search }) {
   const [expanded, setExpanded] = useState(() => search.has('context'))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
+  const refusal = failure && reasonForRefusal(failure, hi)
   const inFlight = useRef(false)
   const lastRequest = useRef(null)
   const {length, contextLength, valid} = draftLimits(question, context)
@@ -67,7 +82,7 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
-      setFailure(reasonForRefusal(err))
+      setFailure({status:err.status, details:err.details})
       inFlight.current = false
       setBusy(false)
     }
@@ -125,8 +140,8 @@ function Composer({ preferences, search }) {
         </div>}
         <ModelChoices choices={choices} hi={hi}/>
         {failure && <div role="alert" className="aw-warning">
-          <strong>{failure.title}</strong>
-          <p>{failure.message} {tr('Your draft is still here.','आपका मसौदा अभी यहीं है।')}</p>
+          <strong>{refusal.title}</strong>
+          <p>{refusal.message} {tr('Your draft is still here.','आपका मसौदा अभी यहीं है।')}</p>
         </div>}
         <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>

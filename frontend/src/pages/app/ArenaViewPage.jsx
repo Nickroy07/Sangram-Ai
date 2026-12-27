@@ -123,8 +123,8 @@ function BattleReplay({ id }) {
 
   const changeRun = async retry => {
     if (pending.current) return
-    const prompt = retry ? 'Start a new attempt? It uses a new slot if accepted.' :
-      'Stop this debate? The current free slot will remain used.'
+    const prompt = retry ? tr('Start a new attempt? It uses a new slot if accepted.','क्या नया प्रयास शुरू करें? स्वीकृत होने पर एक और जगह इस्तेमाल होगी।') :
+      tr('Stop this debate? The current free slot will remain used.','क्या बहस रोकें? इस्तेमाल की गई जगह वापस नहीं मिलेगी।')
     if (!window.confirm(prompt)) return
     pending.current = true
     setChanging(true)
@@ -134,8 +134,8 @@ function BattleReplay({ id }) {
       if (retry && result?.battleId) navigate('/app/arena/' + encodeURIComponent(result.battleId))
       else setAttempt(n => n + 1)
     } catch (err) {
-      if (mounted.current) showToast(err.status === 429 ? 'Your free allowance is still in use.' :
-        'Action could not be confirmed. Check history before trying again.', 'error')
+      if (mounted.current) showToast(err.status === 429 ? tr('Your free allowance is still in use.','आपका मुफ़्त कोटा अभी इस्तेमाल में है।') :
+        tr('Action could not be confirmed. Check history before trying again.','कार्रवाई की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले इतिहास जाँचें।'), 'error')
     } finally {
       pending.current = false
       if (mounted.current) setChanging(false)
@@ -151,18 +151,18 @@ function BattleReplay({ id }) {
         fighters: battle.fighters.map((fighter) => fighter.modelId)
       })
       setSaved(true)
-      showToast('Saved to your account.', 'success')
+      showToast(tr('Saved to your account.','आपके खाते में सहेज दिया गया।'), 'success')
     } catch (err) { showToast(err.message, 'error') } finally { setSaving(false) }
   }
 
   if (error) return <div className="arena-loading-screen py-16 text-center">
     <p className="auth-alert error-alert" role="alert">{error}</p>
-    <p className="text-muted">Reloading checks this debate again. It uses no new battle slot.</p>
+    <p className="text-muted">{tr('Reloading checks this debate again. It uses no new battle slot.','दोबारा लोड करने पर यही बहस खुलेगी। नई जगह इस्तेमाल नहीं होगी।')}</p>
     <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>{tr('Reload this battle','फिर से लोड करें')}</button>
-    {retryable && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(true)}>Start a new attempt</button>}
-    <Link to="/app/history" className="studio-secondary">History</Link>
+    {retryable && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(true)}>{tr('Start a new attempt','नया प्रयास शुरू करें')}</button>}
+    <Link to="/app/history" className="studio-secondary">{tr('History','इतिहास')}</Link>
   </div>
-  if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
+  if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">{tr('Connecting to the debate…','बहस से जुड़ रहे हैं…')}</p></div>
 
   const brief = decisionBrief(battle)
   const openSource = message => {
@@ -183,9 +183,9 @@ function BattleReplay({ id }) {
   const copyAnswer = async () => {
     try {
       await navigator.clipboard.writeText(brief.answer)
-      showToast('Synthesis copied.', 'success')
+      showToast(tr('Synthesis copied.','निष्कर्ष कॉपी हो गया।'), 'success')
     } catch {
-      showToast('Could not copy the synthesis.', 'error')
+      showToast(tr('Could not copy the synthesis.','निष्कर्ष कॉपी नहीं हो सका।'), 'error')
     }
   }
 

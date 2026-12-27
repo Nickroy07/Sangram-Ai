@@ -370,6 +370,11 @@ async function quota() {
   check(statuses.includes(429) && await draft(0) && posts===count+1 &&
     await evaluate(()=>document.querySelector('.aw-warning').textContent.includes('Your personal limit resets at')),'quota protection')
   check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9,'quota dispatch')
+  await click('[data-language-switch]')
+  await wait(()=>document.querySelector('.aw-warning')?.textContent.includes('आपकी सीमा'),'Hindi limit and retry')
+  check(await draft(0) && posts===count+1,'translated quota draft')
+  await click('[data-language-switch]')
+  log('PASS Hindi quota no new dispatch')
   if(width===390) await shot('quota','.aw-warning')
   log('PASS real-429 draft-intact extra-dispatches=0')
 }
@@ -480,6 +485,23 @@ async function run() {
     await reload()
     await wait(()=>document.body.innerText.includes('Checked at review'),'journal after refresh')
     log('PASS journal edit and refresh')
+    step='example comparison'
+    const beforeSamples=posts
+    await go('/home')
+    await click('#examples .studio-demo-controls button',2)
+    await wait(()=>document.querySelectorAll('#examples .studio-case-options button').length===3,'research cases')
+    const example=()=>evaluate(()=>[document.querySelector('#examples .studio-decision-result strong')?.innerText,
+      document.querySelector('#examples .studio-decision-result p')?.innerText])
+    const initialExample=await example()
+    await click('#examples .studio-case-options button',1)
+    await wait(()=>document.querySelectorAll('#examples .studio-case-options button')[1].ariaPressed==='true','second research case')
+    const other=await example()
+    await click('#examples .studio-case-options button',2)
+    await wait(()=>document.querySelectorAll('#examples .studio-case-options button')[2].ariaPressed==='true','third research case')
+    const finalExample=await example()
+    check(initialExample[0]!==other[0] && initialExample[1]!==other[1] && other[0]===finalExample[0] &&
+      other[1]!==finalExample[1] && posts===beforeSamples,'example comparison')
+    log('PASS example changed and unchanged outcomes with different rationales')
   } else await returnUser()
 }
 try {
