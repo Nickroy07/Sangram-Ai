@@ -43,7 +43,7 @@ import {fixture, dispatch} from './replay-fixture.js'
     if (method==='GET') {
       if (p==='/api/users/me/profile') return Response.json({id:'fiction',name:'Asha',email:'asha@example.org',
         email_verified:true,onboarding_completed:true,tier:'free',preferences:{}})
-      if (p==='/api/auth/config') return Response.json({google_enabled:false,sms_enabled:false})
+      if (p==='/api/auth/config') return Response.json({google_enabled:false,sms_enabled:false,email_delivery:'console'})
       if (p==='/api/saved') return Response.json({items:[]})
       if (p==='/api/battles') return Response.json({items:['luma','lake'].map(id=>({id,title:fixture(id).initial.question,
         date:'2026-12-25',models:['ember','nemotron'],status:'completed',summary:answer})),total:2})
