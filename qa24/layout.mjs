@@ -1,6 +1,6 @@
 import {memoDocument} from '../frontend/src/pages/app/memoDocument.js'
 import assert from 'node:assert/strict'
-import {mkdtempSync,writeFileSync,rmSync,statSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,statSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {tmpdir} from 'node:os'
@@ -18,7 +18,8 @@ try {
     writeFileSync(file,html)
     chrome('--print-to-pdf='+pdf)
     assert(statSync(pdf).size>1000)
-    const pages=Number(execFileSync('pdfinfo',[pdf],{encoding:'utf8'}).match(/Pages:\s+(\d+)/)[1])
+    // Count uncompressed page objects from this Chromium print job only.
+    const pages = (readFileSync(pdf,'latin1').match(/\/Type\s*\/Page\b/g)||[]).length
     assert(n===1?pages===1:pages>1)
     for(const width of [320,1440]) {
       // Inspect the actual exported markup in a script-enabled local test wrapper only.
