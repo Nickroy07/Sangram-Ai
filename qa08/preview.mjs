@@ -49,7 +49,7 @@ async function choose(selector,index,touch){
   } else {
     await js(button+'.focus()')
     assert(await js('document.activeElement==='+button),'focus')
-    for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13})
+    for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32})
   }
   await wait(()=>js(button+'.getAttribute("aria-pressed")==="true"'),'selection '+selector+' '+index)
   assert.equal(await js('document.querySelectorAll('+JSON.stringify(selector+'[aria-pressed="true"]')+').length'),1)
@@ -70,10 +70,12 @@ try {
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject})
   await send('Page.enable')
   await send('Network.enable')
+  await send('Page.bringToFront')
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
   const sample='#examples .studio-demo-controls button',option='#examples .studio-case-options button'
   for (const width of [1440,390,320]) {
     const touch=width<500
+    console.log('Checking viewport',width)
     await send('Emulation.setDeviceMetricsOverride',{width,height:900,mobile:touch,deviceScaleFactor:1})
     await send('Emulation.setTouchEmulationEnabled',{enabled:touch})
     await visit(width===390?'/home':'/',sample)
