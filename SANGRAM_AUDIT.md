@@ -1,6 +1,15 @@
-# Sangram AI • launch decision • updated 26 December 2026
+# Sangram AI • launch decision • updated 27 December 2026
 
 **Hold public prompts.** The backend blocks public generation. Current routes and release conditions are listed in [the provider decision](backend/GENERATION_HOLD.md). Verify the deployed configuration separately. For 1 January 2027, recommend only the read-only [Decision Lab example](frontend/src/components/ArenaStudio.jsx) with its synthetic scenarios clearly labelled. Isolate the example from prompt submission, provider requests and trial-generated output. Keep paid access and public sharing off.
+
+## Current provider review • 27 December 2026
+
+**No-go for public prompts with the pinned pair.** These are public metadata and terms snapshots, with no requests to an inference service. Keep the generation hold in all serving environments. Only the isolated synthetic preview is a candidate for separate approval.
+
+- [x] The [exact Lightning route](https://openrouter.ai/nvidia/nemotron-3.5-lightning:free) itself displays the NVIDIA trial notice, prohibits personal or confidential inputs, and discloses logging for security and product improvement. [Trial terms §§1.2 and 1.4](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) exclude production use of the service and trial output absent separate coverage. No such coverage is verified. Exclude trial responses from the preview.
+- [ ] The [exact Gemma route](https://openrouter.ai/google/gemma-4-26b-a4b-it:free) lists Google AI Studio. Verify the applicable [provider agreement](https://openrouter.ai/provider/google-ai-studio), [AI Studio terms](https://aistudio.google.com/docs/terms), age and region eligibility, data use, and [OpenRouter §5 obligations](https://openrouter.ai/terms) for Sangram and its audience. Neither the model license nor a zero price confirms permission, availability or billing.
+- [ ] Keep live trials off. Any later authorized evaluation must stay within the [free budget](FREE_BETA.md), at most four battles per rolling 24 hours and twelve in three days. No fallback provider, funding or automatic top-ups.
+- [ ] The [deployment plan](PRODUCTION_DEPLOYMENT_GUIDE.md) needs outbound SMTP on 587. [Render Free](https://render.com/docs/free) blocks this port, sleeps after inactivity and expires free Postgres after 30 days. Verify compatible infrastructure and zero spend before any staging decision. Preserve DNS and Zoho mail records.
 
 ## Provider review of the retired Ember and Ultra pair
 
@@ -83,6 +92,8 @@ Add jobs, attempts, ordered battle events, feedback and usage reservations. Uniq
 - [ ] Dec 25–27 — QA uses simulated providers for volume testing. The original 100 live battles exceed the four-battles-per-24-hours limit. Keep live results separate. Proposed targets ≥98% successful under normal provider conditions, p95 first status under 2s, p95 final under 90s. Zero cross-account reads, duplicate charges or stranded jobs. Test failures separately.
   - [x] Dec 26 • Built the [isolated preview](frontend/preview/index.html) separately from the app. It mounts the existing prewritten cases without authentication, storage, prompt submission, live navigation or trial output. A persistent “Illustrative, not live model output” label distinguishes this from a live debate.
   - [x] Local Chromium 158 • [Browser check](frontend/preview/check.mjs) at 320, 390, 768 and 1280 CSS pixels observed only the HTML, JS and CSS files. Zero auth, backend, provider or analytics requests. All three examples switched both ways. Engineering changed from a modular monolith for one team to extracting one service for independent teams. Keyboard, 44 px button heights, narrow-screen reduced motion and automated axe checks passed. A separate emulated touch check passed. The regular home handoff and static login example also passed with network doubles.
+  - [x] Dec 27 • **100/100 offline repetitions** of the same [verified journey](backend/tests/test_free_beta_journey.py) passed. Four independent batches used `python ../qa05/offline.py tests/test_free_beta_journey.py --count=25` from `backend` with pytest-repeat. Each run used fresh in-memory SQLite, captured mail and intercepted HTTP. Checks covered eight turns, one synthesis, saved answers, cross-account denial, duplicate submission and retained quota after deletion. This is regression evidence only. No live requests, shared-database load, provider latency or billing verification.
+  - [x] Dec 27 • On [integrated main](https://github.com/Nickroy07/Sangram-Ai/commit/82890c496e8f75a42ed4f0af98a404ec2804801a) with the preview checks in this change, 15 frontend tests and both builds passed. Local Chromium 158 verified the Engineering switch in both directions, persistent disclosure, keyboard and emulated touch controls. At 320, 390, 768 and 1280 px there were no automated axe violations and only the three static resources were requested. A test copy containing an extra login page failed the strengthened check as expected.
   - [ ] Check physical devices and screen readers. Local browser checks do not cover host-injected scripts or real provider behavior. No preview publication, DNS change or deployment was performed.
 - [ ] Dec 28–30 — release immutable frontend assets and API/worker images to staging. Exact CORS allowlist, TLS, unbuffered SSE, migration job, encrypted backups, point-in-time recovery and restore drill. Proposed RPO 15 minutes and RTO 60 minutes. Roll back application images against compatible schema.
 - [ ] Dec 31 — named release owner checks evidence, incident contacts and kill switches. Any open beta P0/P1 means example-only launch.
@@ -92,9 +103,9 @@ External dependencies include provider credentials and quotas, mail sender and d
 
 ## Reproduce the isolated preview checks
 
-From `frontend`, run `npm ci` and `npm exec -- vite build preview --base ./`. The fallback consists only of `preview/dist/`. The regular `npm run build` output includes the authenticated app and is unsuitable for this fallback.
+From `frontend`, run `npm ci` and `npm run check:preview` with Chrome installed. This builds and checks the preview. Use `npm run build:preview` for the build alone. The fallback consists only of `preview/dist/`. The regular `npm run build` output includes the authenticated app and is unsuitable for this fallback.
 
-For local QA with Chrome installed, run `npm install --no-save --package-lock=false playwright-core@1.62.1 axe-core@4.14.1` and `node preview/check.mjs`. Set `CHROME_BIN` to a local Chromium executable if needed. The test intercepts requests locally and rejects any resource outside the three built files. The check makes no public release.
+Set `CHROME_BIN` to a local Chromium executable if needed. The test intercepts requests locally and rejects any resource outside the three built files. The check makes no public release.
 
 ## Inventory
 

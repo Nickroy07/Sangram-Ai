@@ -42,6 +42,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Check isolated Decision Lab in Chrome
+        run: npm run check:preview
   migrations:
     runs-on: ubuntu-latest
     timeout-minutes: 8
