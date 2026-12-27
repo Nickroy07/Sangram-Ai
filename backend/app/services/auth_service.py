@@ -751,7 +751,7 @@ class AuthService:
         if not hmac.compare_digest(expected, record.code_hash):
             record.attempts += 1
             await self.db.commit()  # persist the attempt before raising
-            raise ValidationError("Incorrect verification code.")
+            raise ValidationError("Incorrect verification code. Check the latest email and try again.")
         record.used_at = utcnow()
         user.is_verified = True
         await self.db.commit()
