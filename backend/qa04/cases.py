@@ -8,7 +8,7 @@ import pytest_asyncio
 from sqlalchemy import delete, func, select, text, update
 
 from app.core.config import get_settings
-from app.core.errors import ForbiddenError, RateLimitError
+from app.core.errors import ConflictError, ForbiddenError, RateLimitError
 from app.db.session import close_db_engine, get_session_factory
 from app.proposals.entities import Battle, BattleMessage, BattleRoundSummary, FreeBudgetEvent as Event, User
 from app.schemas.battle import BattleCreateRequest
@@ -200,7 +200,7 @@ async def delete_history(factory, bid, requests):
     await ledger(factory, 1, requests)
 
 
-@pytest.mark.parametrize("stop", [2, 9])
+@pytest.mark.parametrize("stop", [2, 4, 9])
 async def test_late_reply(pg, monkeypatch, stop):
     factory, calls, _ = pg
     worker, bid = await start(factory)
@@ -210,7 +210,7 @@ async def test_late_reply(pg, monkeypatch, stop):
         calls.append(model)
         if len(calls) == stop:
             paused.set()
-        if stop == 2 or len(calls) == 9:
+        if len(calls) >= (stop - 1 if stop in (2, 4) else 9):
             await release.wait()
         return "late fictional answer"
 
@@ -227,7 +227,7 @@ async def test_late_reply(pg, monkeypatch, stop):
                 assert await BattleService(db).cancel_battle(bid, "0")
             before = await snapshot(factory, bid)
             assert before[0] == "failed" and "cancel" in before[1].lower()
-            assert before[2:4] == ((0, 0) if stop == 2 else (8, 4))
+            assert before[2:4] == {2:(0, 0), 4:(2, 1), 9:(8, 4)}[stop]
         finally:
             release.set()
             await task
@@ -449,3 +449,35 @@ async def test_personal_window_and_hold(pg, monkeypatch):
             await create(db, 1, "held")
     assert not calls and not queued
     await ledger(factory, 1, 0)
+
+
+async def test_request_identity_and_explicit_retry(pg, monkeypatch):
+    factory, calls, queued = pg
+    _, bid = await start(factory)
+    async with factory() as db:
+        with pytest.raises(ConflictError):
+            await BattleService(db).create_battle("0", BattleCreateRequest(
+                question="A different fictional decision?", modelA="gemma",
+                modelB="nemotron_lightning", clientBattleId="start0"))
+    async with factory() as db:
+        with pytest.raises(ConflictError):
+            await BattleService(db).retry_battle(bid, "0")
+    async with factory() as db:
+        assert await BattleService(db).cancel_battle(bid,"0")
+    async with factory() as db:
+        with pytest.raises(RateLimitError):
+            await BattleService(db).retry_battle(bid, "0")
+    async with factory.begin() as db:
+        await db.execute(update(Event).values(at=func.clock_timestamp()-timedelta(hours=25)))
+    with monkeypatch.context() as patch:
+        patch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", False)
+        async with factory() as db:
+            with pytest.raises(ForbiddenError):
+                await BattleService(db).retry_battle(bid, "0")
+    assert queued == [bid] and not calls
+    async with factory() as db:
+        new = await BattleService(db).retry_battle(bid, "0")
+    await asyncio.gather(*list(service._workers))
+    assert new.battleId != bid and queued == [bid, new.battleId]
+    await ledger(factory, 1, 0)
+    print("PASS identity conflict, pending refusal, cancel, quota, hold and explicit new attempt")

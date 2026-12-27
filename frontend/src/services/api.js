@@ -39,6 +39,8 @@ export const catalogApi = {
 }
 
 export const battlesApi = {
+  cancel: id => apiRequest('/api/battles/' + encodeURIComponent(id) + '/cancel', json('POST', {})),
+  retry: id => apiRequest('/api/battles/' + encodeURIComponent(id) + '/retry', json('POST', {})),
   create: (payload) => apiRequest('/api/battles', json('POST', payload)),
   get: (id) => apiRequest(`/api/battles/${encodeURIComponent(id)}`),
   history: (page = 1, pageSize = 50) => apiRequest(`/api/battles?page=${page}&page_size=${pageSize}`),

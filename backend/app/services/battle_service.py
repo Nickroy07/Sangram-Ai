@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.errors import ForbiddenError, NotFoundError, ValidationError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.db.session import get_session_factory
 from app.interfaces.battles import IBattleService
 from app.proposals.entities import Battle as BattleRow, BattleMessage as MessageRow, BattleRoundSummary
@@ -98,6 +98,12 @@ class BattleService(IBattleService):
                 BattleRow.user_id == user_id, BattleRow.client_battle_id == payload.clientBattleId
             ))).scalar_one_or_none()
             if old:
+                requested = (payload.question.strip(), payload.context or "", payload.modelA,
+                             payload.modelB, payload.archetypeA, payload.archetypeB)
+                recorded = (old.question, old.context or "", old.model_a,
+                            old.model_b, old.archetype_a, old.archetype_b)
+                if requested != recorded:
+                    raise ConflictError("This request ID already belongs to a different debate.")
                 return BattleCreateResponse(battleId=old.id, streamUrl=f"/api/battles/{old.id}/events")
 
         await reserve_battle(self.db, user_id, now)
@@ -293,6 +299,8 @@ class BattleService(IBattleService):
         row = (await self.db.execute(select(BattleRow).where(BattleRow.id == battle_id, BattleRow.user_id == user_id))).scalar_one_or_none()
         if not row:
             raise NotFoundError("Battle was not found.")
+        if row.status != "failed":
+            raise ConflictError("Only a failed or cancelled debate can be retried.")
         return await self.create_battle(user_id, BattleCreateRequest(
             question=row.question, modelA=row.model_a, modelB=row.model_b,
             archetypeA=row.archetype_a, archetypeB=row.archetype_b, context=row.context,

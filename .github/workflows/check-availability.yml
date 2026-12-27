@@ -1,7 +1,7 @@
-name: Verify battle availability
+name: Verify explicit battle lifecycle
 on:
   push:
-    branches: [codex/task-13-battle-availability]
+    branches: [codex/task-14-explicit-battles]
   workflow_dispatch:
 permissions:
   contents: read

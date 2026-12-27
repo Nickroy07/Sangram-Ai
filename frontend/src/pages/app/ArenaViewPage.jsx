@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import React, { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { battlesApi, savedApi, subscribeBattle } from '../../services/api'
 import { useToast } from '../../context/ToastContext'
 import { Button } from '../../components/common/Button'
@@ -11,6 +11,15 @@ export const ArenaViewPage = () => {
 }
 
 function BattleReplay({ id }) {
+  const navigate = useNavigate()
+  const [changing, setChanging] = useState(false)
+  const [retryable, setRetryable] = useState(false)
+  const pending = useRef(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const [attempt, setAttempt] = useState(0)
   const { showToast } = useToast()
   const [battle, setBattle] = useState(null)
@@ -23,6 +32,7 @@ function BattleReplay({ id }) {
   useEffect(() => {
     let active = true
     setError('')
+    setRetryable(false)
     setBattle(null)
     setLiveRound(1)
     // A retry keeps the reviewer's choice. Changing IDs remounts BattleReplay.
@@ -42,6 +52,7 @@ function BattleReplay({ id }) {
         const initial = await battlesApi.get(id)
         if (!active) return
         if (initial.status === 'failed') {
+          setRetryable(true)
           fail({ message: initial.finalAnswer })
           return
         }
@@ -102,6 +113,27 @@ function BattleReplay({ id }) {
     return stop
   }, [id, attempt])
 
+  const changeRun = async retry => {
+    if (pending.current) return
+    const prompt = retry ? 'Start a new attempt? It uses a new slot if accepted.' :
+      'Stop this debate? The current free slot will remain used.'
+    if (!window.confirm(prompt)) return
+    pending.current = true
+    setChanging(true)
+    try {
+      const result = await (retry ? battlesApi.retry(id) : battlesApi.cancel(id))
+      if (!mounted.current) return
+      if (retry && result?.battleId) navigate('/app/arena/' + encodeURIComponent(result.battleId))
+      else setAttempt(n => n + 1)
+    } catch (err) {
+      if (mounted.current) showToast(err.status === 429 ? 'Your free allowance is still in use.' :
+        'Action could not be confirmed. Check history before trying again.', 'error')
+    } finally {
+      pending.current = false
+      if (mounted.current) setChanging(false)
+    }
+  }
+
   const saveToLibrary = async () => {
     if (saving || !battle?.finalAnswer) return
     try {
@@ -118,6 +150,7 @@ function BattleReplay({ id }) {
   if (error) return <div className="arena-loading-screen py-16 text-center">
     <p className="auth-alert error-alert" role="alert">{error}</p>
     <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
+    {retryable && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(true)}>Start a new attempt</button>}
     <Link to="/app/history" className="studio-secondary">History</Link>
   </div>
   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
@@ -142,6 +175,7 @@ function BattleReplay({ id }) {
         </div>
         <h1 className="war-room-heading">{battle.question}</h1>
       </div>
+      {running && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(false)}>Cancel debate</button>}
       <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
     </div>
     {!running && <section className="synthesis-column mt-6" style={{maxWidth: "76ch", marginInline: "auto"}} aria-labelledby="studio-synthesis-title">
