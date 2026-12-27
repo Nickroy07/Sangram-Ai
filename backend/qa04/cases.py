@@ -430,7 +430,7 @@ async def test_no_start_when_dispatch_budget_exhausted(pg, count, period, reason
             await create(db, 0, "no-room")
         assert exc.value.details["scope"] == reason
     assert not queued and not calls
-    await ledger(factory, 0, count)
+    await ledger(factory, 0, count, minute=count if period < 60 else 0)
 
 
 async def test_personal_window_and_hold(pg, monkeypatch):
