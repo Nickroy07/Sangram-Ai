@@ -149,6 +149,7 @@ function BattleReplay({ id }) {
 
   if (error) return <div className="arena-loading-screen py-16 text-center">
     <p className="auth-alert error-alert" role="alert">{error}</p>
+    <p className="text-muted">Reloading checks this debate again. It uses no new battle slot.</p>
     <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
     {retryable && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(true)}>Start a new attempt</button>}
     <Link to="/app/history" className="studio-secondary">History</Link>

@@ -143,6 +143,42 @@ import {fixture, dispatch} from './replay-fixture.js'
         await wait(()=>all('[role=alert]').some(el=>el.textContent==='Fictional failure'),'failure')
         check(source.closed && !$('.synthesis-column'),'done erased error')
         return
+      } else if (mode.startsWith('resume-')) {
+        const cut = {'resume-before':1, 'resume-between':5, 'resume-synthesis':events.length-2}[mode]
+        const count = gets.length
+        const timings = []
+        let current = source
+        for (let i=0; i<2; i++) {
+          current.send(events.slice(0,cut))
+          await sleep(45)
+          const old=current
+          old.onerror()
+          await wait(()=>btn('Reload this battle'),'reconnect button')
+          check(old.closed,'disconnected source remained open')
+          const start=performance.now()
+          btn('Reload this battle').click()
+          current=await wait(()=>streams.at(-1)!==old && streams.at(-1),'new stream')
+          timings.push(Math.round(performance.now()-start))
+          check(current.url.endsWith('/api/battles/luma/events'),'reconnect switched battle')
+          old.send(events.slice(cut))
+          old.onerror()
+          await sleep(30)
+          check(!$('.synthesis-column') && !$('.arena-loading-screen'),'late frame escaped')
+        }
+        check(gets.length===count+2 && gets.slice(-2).every(id=>id==='luma'),'extra reconnect request')
+        const finalStart=performance.now()
+        current.send(events)
+        await wait(()=>$('.verdict-text-box'),'recovered answer')
+        evidence.verdictMs=Math.round(performance.now()-finalStart)
+        evidence.reconnectMs=timings
+        await review('luma')
+        check(current.closed && all('.synthesis-column').length===1,'duplicate final')
+        go('lake')
+        await wait(()=>$('.war-room-heading')?.textContent===fixture('lake').initial.question,'route change')
+        for(const stale of streams) { stale.send(events); stale.onerror() }
+        await review('lake')
+        check(all('.synthesis-column').length===1 && gets.at(-1)==='lake','route contamination')
+        return
       } else if (mode==='disconnect') {
         source.send(events.slice(0,14))
         await wait(()=>selected(2),'round two')

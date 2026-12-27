@@ -66,6 +66,7 @@ try {
   const modes=['burst','burst','burst']
   if(!before) modes.push('native','paced','pinned','duplicate','disconnect','navigation','failure','stored',
     'round=1','round=2','round=3','round=4')
+  if(!before && process.argv.includes('--recovery')) modes.push('resume-before','resume-between','resume-synthesis')
   const results=[]
   for(const mode of modes) {
     await request(session+'/url',{url:base+'/replay.html?'+mode})
