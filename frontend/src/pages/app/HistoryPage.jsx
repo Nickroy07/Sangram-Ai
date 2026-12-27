@@ -1,5 +1,5 @@
-import { allPages, pageRows } from './libraryPages'
-import { LibraryPages } from './LibraryPages'
+import { allPages, pageRows } from './libraryPages.js'
+import { LibraryPages } from './LibraryPages.jsx'
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { battlesApi } from '../../services/api';
