@@ -18,5 +18,9 @@ if [[ -z "$(fc-list :lang=hi)" ]]; then
     echo 'QA05 BLOCKED no Hindi fallback available'
   fi
 fi
+if [[ -z "$(fc-list :lang=hi)" ]]; then
+  echo 'Missing Hindi glyph coverage'
+  exit 1
+fi
 fc-match ':lang=hi'
 bash qa05/browser.sh
