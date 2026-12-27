@@ -1,3 +1,4 @@
+import { ScenarioDraft } from './ScenarioDraft'
 import { ClaimReview } from './ClaimReview'
 import { decisionBrief } from './decisionBrief'
 import { BriefSources } from './BriefSources'
@@ -241,6 +242,7 @@ function BattleReplay({ id }) {
         </div>
       </section>
     </details>
+    {!running && <ScenarioDraft question={battle.question} original={brief.answer} />}
     {!running && <ClaimReview brief={brief} onOpen={openSource} />}
   </div>
 }

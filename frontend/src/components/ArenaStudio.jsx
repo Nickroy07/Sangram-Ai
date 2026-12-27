@@ -80,6 +80,13 @@ export const debateExamples = [
         priority: 'a',
       },
       {
+        label: 'Research brief',
+        context: 'A research team will publish its findings after checking the evidence.',
+        result: 'Verify the key claims before deciding.',
+        reason: 'Published work needs traceable sources even when the models agree.',
+        priority: 'b',
+      },
+      {
         label: 'Consequential decision',
         context: 'A consequential decision depends on factual accuracy. Primary sources are available.',
         result: 'Verify the key claims before deciding.',
@@ -158,6 +165,13 @@ export function ArenaStudio({ interactive = true, Action }) {
             </div>
           </div>
         </div>
+        {interactive && <details style={{padding:'1rem',overflowWrap:'anywhere'}}>
+          <summary style={{cursor:'pointer'}}>Compare assumptions</summary>
+          {example.cases.map(item => <section key={item.label} style={{marginTop:'1rem'}}>
+            <strong>{item.label} · {item===scenario?'Selected':item.result===scenario.result?'Same recommendation':'Different recommendation'}</strong>
+            <p>{item.context}</p><p>{item.result} {item.reason}</p>
+          </section>)}
+        </details>}
         {!discloseInBar && <div className="studio-demo-footer">
           <span>{disclosure}</span>
           {Action && <Action example={example} scenario={scenario} />}

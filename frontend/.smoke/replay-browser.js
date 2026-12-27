@@ -212,6 +212,21 @@ import {fixture, dispatch} from './replay-fixture.js'
     }
     const rows=await review('luma')
     if (mode==='stored') {
+      const draft=btn('Clear draft').closest('details')
+      draft.open=true
+      const fields=draft.querySelectorAll('textarea')
+      const edit=(field,value)=>{
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,value)
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      edit(fields[0],'A different assumption')
+      edit(fields[1],answer)
+      await wait(()=>draft.innerText.includes('unchanged'),'unchanged alternative')
+      edit(fields[1],'Another answer')
+      await wait(()=>draft.innerText.includes('different wording'),'changed alternative')
+      check($('.verdict-text-box p').textContent===answer,'overwrote original')
+      btn('Clear draft').click()
+      await wait(()=>!fields[0].value && !fields[1].value,'clear draft')
       const targets=all('[data-review-id]')
       check(new Set(targets.map(b=>b.dataset.reviewId)).size===8,'missing transcript targets')
       for (const button of targets) {
