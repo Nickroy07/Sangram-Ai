@@ -211,6 +211,18 @@ import {fixture, dispatch} from './replay-fixture.js'
       }
     }
     const rows=await review('luma')
+    if (mode==='stored') {
+      const targets=all('[data-review-id]')
+      check(new Set(targets.map(b=>b.dataset.reviewId)).size===8,'missing transcript targets')
+      for (const button of targets) {
+        button.closest('details').open=true
+        button.click()
+        await wait(()=>document.activeElement?.dataset.messageId===button.dataset.reviewId,'source target')
+        const m=completed.messages.find(m=>m.id===button.dataset.reviewId)
+        check(selected(m.round) && document.activeElement.dataset.speaker===m.speaker,'wrong speaker or round')
+      }
+      evidence.reviewLinks=targets.length
+    }
     if (/^round=[1-4]$/.test(mode)) {
       await select(Number(mode.at(-1)))
       $('#studio-round-title').scrollIntoView({block:'center'})

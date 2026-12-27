@@ -1,3 +1,4 @@
+import { ClaimReview } from './ClaimReview'
 import { decisionBrief } from './decisionBrief'
 import { BriefSources } from './BriefSources'
 import './brief.css'
@@ -240,5 +241,6 @@ function BattleReplay({ id }) {
         </div>
       </section>
     </details>
+    {!running && <ClaimReview brief={brief} onOpen={openSource} />}
   </div>
 }

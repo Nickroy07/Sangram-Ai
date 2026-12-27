@@ -1,7 +1,7 @@
-name: Decision brief regression
+name: Transcript challenge and source navigation
 on:
   push:
-    branches: [codex/task-17-decision-brief]
+    branches: [codex/task-18-claim-review]
 permissions:
   contents: read
 jobs:
