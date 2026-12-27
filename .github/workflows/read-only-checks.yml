@@ -1,0 +1,60 @@
+name: Read-only release checks
+on:
+  push:
+    branches: [codex/task-08-preview-mode]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Build production container and verify public routes
+        run: |
+          set -eu
+          docker build -q -f deploy/Preview.Dockerfile -t preview6 .
+          docker run --rm -d --name sangram06 -p 127.0.0.1:8191:10000 -e RENDER_EXTERNAL_URL=https://sangram-test.onrender.com preview6
+          trap 'docker logs sangram06 2>&1 | tail -35; docker stop sangram06 || true' EXIT
+          curl --retry 12 --retry-delay 2 --retry-connrefused --retry-all-errors -fsS http://127.0.0.1:8191/health/ready
+          python - <<'PY'
+          import urllib.request as u, urllib.error as e, json
+          def read(p): return u.urlopen("http://127.0.0.1:8191"+p).read()
+          for p in ['/','/features','/about','/privacy','/health/live','/health/ready','/api/billing/plans']:
+              assert read(p),p
+          config=json.loads(read('/api/auth/config'))
+          assert config['email_delivery']=='paused' and not config['google_enabled'] and not config['sms_enabled']
+          models=json.loads(read('/api/models'))
+          assert models and all(m.get('isAvailable',m.get('is_available')) is False for m in models),list(models[0])
+          for p in ['auth/register','auth/login','auth/google','battles','billing/checkout','support/contact']:
+              try: u.urlopen('http://127.0.0.1:8191/api/'+p,data=b'{}')
+              except e.HTTPError as ex: assert ex.code in (404,405)
+              else: raise AssertionError(p)
+          print('PASS combined site, disabled models, paused auth and six rejected writes')
+          PY
+          timeout 100 node qa08/preview.mjs
+  normal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Normal account-enabled configuration with local fixtures
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund && npm test)
+          python -m pip install -q -r backend/requirements.txt
+          bash qa05/hindi.sh
+          bash qa05/replay.sh
