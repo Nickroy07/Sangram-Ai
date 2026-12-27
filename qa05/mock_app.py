@@ -17,7 +17,7 @@ work = Path(sys.argv[1]).resolve(strict=True)
 if (root / "backend/.env").exists() or any(work.iterdir()) or os.getenv("DATABASE_URL"):
     raise SystemExit("Refusing existing settings or a reused fixture directory.")
 sys.path.insert(0, str(root / "backend"))
-origin = "http://127.0.0.1:4175"
+origin = "http://127.0.0.1:4176" if sys.argv[2] == "isolation" else "http://127.0.0.1:4175"
 os.environ.update(ENVIRONMENT="test", FREE_ONLY="true", INTERNAL_FREE_TRIAL_ENABLED="true",
                   SECRET_KEY=secrets.token_hex(32), OPENROUTER_API_KEY="fixture-only",
                   FRONTEND_URL=origin, ALLOWED_ORIGINS=json.dumps([origin]),
@@ -45,7 +45,7 @@ class CapturedSMS:
     enabled = True
 
     async def send_otp(self, to_e164, code, expires_minutes):
-        assert to_e164 == "+12025550142"
+        assert to_e164 == "+919000000001"
         (work / "sms").write_text(code)
 
 

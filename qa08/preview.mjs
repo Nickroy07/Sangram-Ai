@@ -71,6 +71,7 @@ try {
   await send('Page.enable')
   await send('Network.enable')
   await send('Page.bringToFront')
+  await send('Network.setCacheDisabled',{cacheDisabled:true})
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
   const sample='#examples .studio-demo-controls button',option='#examples .studio-case-options button'
   for (const width of [1440,390,320]) {
@@ -101,7 +102,7 @@ try {
     }
     console.log('PASS samples='+n,'width='+width,touch?'touch':'keyboard','disclosure and distinct conclusions')
   }
-  const paths=['/auth/login','/auth/signup','/auth/verify-email','/auth/forgot-password','/auth/reset-password','/onboarding','/app','/app/arena/new','/app/history','/app/saved','/app/settings','/pricing','/checkout','/contact','/support']
+  const paths=['/auth/login','/auth/signup','/auth/verify-email','/auth/forgot-password','/auth/reset-password','/onboarding','/app','/app/arena/new','/app/history','/app/saved','/app/settings','/pricing','/app/billing','/app/billing/manage','/app/billing/upgrade','/app/billing/invoices','/checkout/success','/checkout/failed','/checkout/cancelled','/checkout','/contact','/support']
   for(const path of paths){
     await visit(path,'.auth-box .auth-title')
     assert(await js(`document.querySelector('.auth-title').innerText==='Public preview' && document.querySelector('.auth-sub').innerText.includes('paused') && !document.querySelector('form, input, textarea')`),path)

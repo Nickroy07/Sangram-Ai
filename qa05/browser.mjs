@@ -271,7 +271,7 @@ async function rounds() {
     }
     counts.push(cards.length)
   }
-  return counts.join(',')
+  return {counts: counts.join(','), ids: [...seen]}
 }
 async function battle(i) {
   step='battle'
@@ -285,12 +285,13 @@ async function battle(i) {
   check(/^\/app\/arena\/[^/]+$/.test(path),'missing battle')
   const stream=events.slice(cursor)
   check(posts-count===1,'double submit')
-  check(stream.filter(e=>e==='battle.message.done').length===8 && stream.includes('battle.final') &&
+  check(stream.filter(e=>e==='battle.message.done').length===8 && stream.filter(e=>e==='battle.final').length===1 &&
     stream.includes('battle.done') && stream.includes('headers'),'SSE events or proxy headers')
-  check(await evaluate(()=>document.body.innerText.includes('Mock verdict:')),'synthesis content')
+  check(await evaluate(()=>document.querySelectorAll('#studio-synthesis-title').length===1 &&
+    document.body.innerText.split('Mock verdict:').length===2),'synthesis content')
   check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9*(i+1),'mock dispatch count')
   step='rounds'
-  const counts=await rounds()
+  const original=await rounds()
   await observe('review-fit',()=>evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
     [...document.querySelectorAll('.debate-round-box')].every(e=>{
       const r=e.getBoundingClientRect(); return r.width && r.left>=-1 && r.right<=innerWidth+1
@@ -306,9 +307,10 @@ async function battle(i) {
   retry=false
   await click('.arena-loading-screen button')
   await visible('#studio-synthesis-title')
-  check(await rounds()===counts && await evaluate(()=>location.pathname)===path,'refresh consistency')
+  const restored=await rounds()
+  check(JSON.stringify(restored)===JSON.stringify(original) && await evaluate(()=>location.pathname)===path,'refresh consistency')
   check(posts-count===1,'extra create after review')
-  log('PASS', 'user='+i,'POSTs='+(posts-count),'rounds='+counts,'save-refresh',
+  log('PASS', 'user='+i,'POSTs='+(posts-count),'rounds='+original.counts,'unique='+original.ids.length,'synthesis=1 save-refresh same-ids',
     'SSE=8 headers=ok calls=9 retry503=ok')
   return path
 }
@@ -386,12 +388,7 @@ async function run() {
     await go('/auth/login')
     await click('.mobile-auth-btn')
     await visible('#mobile-login-number')
-    await evaluate(()=>{
-      const el=document.querySelector('.mobile-select')
-      el.value='+1'
-      el.dispatchEvent(new Event('change',{bubbles:true}))
-    })
-    await fill('#mobile-login-number','2025550142')
+    await fill('#mobile-login-number','9000000001')
     await click('.mobile-otp-form button[type=submit]')
     await visible('#mobile-login-otp')
     await fill('#mobile-login-otp',readFileSync(temp+'/db/sms','utf8'))
