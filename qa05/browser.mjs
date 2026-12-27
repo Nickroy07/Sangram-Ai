@@ -207,6 +207,17 @@ async function workspace(i) {
   check(await evaluate(()=>document.querySelector('#debate-model-a').value==='gemma'),'swap')
   await click('.aw-swap')
   check(await draft(i),'swap back')
+  await evaluate(()=>document.querySelector('[data-language-switch]').focus())
+  for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32})
+  await wait(()=>document.querySelector('.aw-workspace')?.lang==='hi','Hindi keyboard switch')
+  check(await draft(i),'language draft and model order')
+  await evaluate(()=>document.documentElement.style.fontSize='125%')
+  await delay(150)
+  check(await evaluate(()=>document.querySelector('[aria-live="polite"]') && document.documentElement.scrollWidth<=innerWidth+1),'Hindi text zoom')
+  await evaluate(()=>document.documentElement.style.fontSize='')
+  await click('[data-language-switch]')
+  await wait(()=>document.querySelector('.aw-workspace')?.lang==='en','English keyboard switch')
+  log('PASS Hindi keyboard draft and model order 125pct live region')
   await observe('workspace-fit',()=>evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
     [...document.querySelectorAll('.aw-model select,.aw-primary,#prompt-input')].every(e=>{
       const r=e.getBoundingClientRect()
@@ -292,6 +303,13 @@ async function battle(i) {
   check(readFileSync(temp+'/db/calls','utf8').trim().split('\n').length===9*(i+1),'mock dispatch count')
   step='rounds'
   const original=await rounds()
+  const beforeLanguage=posts
+  await click('[data-language-switch]')
+  await wait(()=>document.querySelector('#studio-round-title')?.innerText.includes('दौर 4'),'Hindi replay')
+  await click('[data-language-switch]')
+  await wait(()=>document.querySelector('#studio-round-title')?.innerText.includes('Round 4'),'English replay')
+  check(JSON.stringify(original)===JSON.stringify(await rounds()) && posts===beforeLanguage,'language replay IDs')
+  log('PASS replay language same round and eight stable replies')
   await observe('review-fit',()=>evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
     [...document.querySelectorAll('.debate-round-box')].every(e=>{
       const r=e.getBoundingClientRect(); return r.width && r.left>=-1 && r.right<=innerWidth+1

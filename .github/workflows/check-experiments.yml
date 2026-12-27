@@ -1,7 +1,7 @@
-name: Private memo and sample comparisons
+name: Hindi draft and replay verification
 on:
   push:
-    branches: [codex/task-24-private-memo]
+    branches: [codex/task-25-hindi-mobile]
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,21 @@ jobs:
       - run: (cd frontend && npm ci --no-audit && npm run check)
       - run: bash qa05/replay.sh
       - run: node qa24/layout.mjs
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Mock API and five widths with Hindi font
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund)
+          python -m pip install -q -r backend/requirements.txt
+          bash qa05/hindi.sh

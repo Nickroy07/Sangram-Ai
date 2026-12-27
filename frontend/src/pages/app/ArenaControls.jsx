@@ -44,21 +44,21 @@ export function useArenaChoices(preferences, search) {
   }
 }
 
-export function ModelChoices({ choices, withLenses = true }) {
+export function ModelChoices({ choices, withLenses = true, hi = false }) {
   const { order, models, lenses, perspectives, choose, setLens, ready, retry, loading, error } = choices
-  if (loading) return <p className="aw-status" role="status">Loading free models and perspectives…</p>
+  if (loading) return <p className="aw-status" role="status">{hi?'मॉडल और नज़रिए लोड हो रहे हैं…':'Loading free models and perspectives…'}</p>
   if (choices.paused) return <p className="aw-status" role="status">
-    Live debates are paused pending provider approval. You can still review your history and saved answers.
+    {hi?'लाइव बहस अभी बंद है। इतिहास और सहेजे गए जवाब उपलब्ध हैं।':'Live debates are paused pending provider approval. You can still review your history and saved answers.'}
   </p>
   if (!ready) return <div className="aw-status" role="status">
     {error ? 'Could not load the catalog.' : 'Live battles are unavailable. Both free models and their perspectives must be available to start.'}
-    <button type="button" onClick={retry}>Retry catalog</button>
+    <button type="button" onClick={retry}>{hi?'फिर से लोड करें':'Retry catalog'}</button>
   </div>
   return <div className="aw-models">
     {['A','B'].map((letter, i) => <div key={letter} className="aw-model">
       <label className="aw-select">
         <span className="aw-letter" aria-hidden="true">{letter}</span>
-        <span className="aw-sr">Model {letter}</span>
+        <span className="aw-sr">{hi?'मॉडल':'Model'} {letter}</span>
         <select id={'debate-model-' + letter.toLowerCase()} value={order[i]}
           onChange={e => choose(i, e.target.value)}>
           {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -66,7 +66,7 @@ export function ModelChoices({ choices, withLenses = true }) {
         <StudioIcon name="chevron" size={16}/>
       </label>
       {withLenses && <label className="aw-select aw-lens">
-        <span className="aw-sr">Perspective {letter}</span>
+        <span className="aw-sr">{hi?'नज़रिया':'Perspective'} {letter}</span>
         <select id={'debate-lens-' + letter.toLowerCase()} value={perspectives[i]}
           onChange={e => setLens(i, e.target.value)}>
           {lenses.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -74,7 +74,7 @@ export function ModelChoices({ choices, withLenses = true }) {
         <StudioIcon name="chevron" size={14}/>
       </label>}
     </div>)}
-    <button className="aw-swap" aria-label="Swap model order" title="Swap model order" type="button"
+    <button className="aw-swap" aria-label={hi?'मॉडल का क्रम बदलें':'Swap model order'} title="Swap model order" type="button"
       onClick={() => {
         choose(0, order[1])
         if (withLenses) {

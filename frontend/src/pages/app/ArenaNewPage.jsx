@@ -1,3 +1,4 @@
+import { useArenaLanguage } from './ArenaLanguage'
 import React, { useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -31,6 +32,7 @@ export function ArenaNewPage() {
 }
 
 function Composer({ preferences, search }) {
+  const {hi,tr,control,lang}=useArenaLanguage()
   const promptRef = useRef(null)
   const navigate = useNavigate()
   const choices = useArenaChoices(preferences, search)
@@ -78,7 +80,7 @@ function Composer({ preferences, search }) {
     }
   }
 
-  return <section className="aw-workspace" aria-labelledby="aw-title">
+  return <section lang={lang} className="aw-workspace" aria-labelledby="aw-title">
     <header>
       <div className="aw-wave" aria-hidden="true">
         {[0,1].map(side => <svg key={side} viewBox="0 0 125 48" fill="none">
@@ -87,56 +89,56 @@ function Composer({ preferences, search }) {
         </svg>)}
         <img src="/sangram-logo.png" alt="" width="58" height="58"/>
       </div>
-      <h1 id="aw-title">What should we debate?</h1>
-      <p>Two models, two perspectives, one synthesis.</p>
+      <h1 id="aw-title">{tr('What should we debate?','किस विषय पर बहस करें?')}</h1>
+      <p>{tr('Two models, two perspectives, one synthesis.','दो मॉडल, दो नज़रिए, एक निष्कर्ष।')} {control}</p>
     </header>
     <form onSubmit={start} onKeyDown={shortcut} aria-busy={busy} noValidate>
       <fieldset disabled={busy} className="aw-composer">
-        <legend className="aw-sr">New battle</legend>
+        <legend className="aw-sr">{tr('New battle','नई बहस')}</legend>
         <div className="aw-question">
-          <label className="aw-sr" htmlFor="prompt-input">Debate question</label>
-          <textarea ref={promptRef} id="prompt-input" rows={3} placeholder="Ask a question or describe a decision…"
+          <label className="aw-sr" htmlFor="prompt-input">{tr('Debate question','बहस का सवाल')}</label>
+          <textarea ref={promptRef} id="prompt-input" rows={3} placeholder={tr('Ask a question or describe a decision…','अपना सवाल या निर्णय लिखें…')}
             value={question} onChange={e => setQuestion(e.target.value)} required
             aria-invalid={badQuestion} aria-describedby="aw-count"/>
           <div className="aw-row">
             <button type="button" className="aw-add" aria-expanded={expanded} aria-controls="aw-context"
               onClick={() => setExpanded(!expanded)}>
               <StudioIcon name={expanded ? 'chevron' : 'plus'} size={16}/>
-              {expanded ? 'Hide context' : context ? 'Show context' : 'Add context'}
+              {expanded ? tr('Hide context','संदर्भ छिपाएँ') : context ? tr('Show context','संदर्भ दिखाएँ') : tr('Add context','संदर्भ जोड़ें')}
             </button>
             <span id="aw-count" className={badQuestion ? 'aw-invalid' : ''}>
-              {length < 10 && question ? '10 minimum' : length + ' / 1,000'}
+              {length < 10 && question ? tr('10 minimum','कम से कम 10') : length + ' / 1,000'}
             </span>
           </div>
           <div id="aw-context" hidden={!expanded}>
-            <label htmlFor="context-input">Context</label>
-            <textarea id="context-input" rows={2} value={context} placeholder="Add constraints or background…"
+            <label htmlFor="context-input">{tr('Context','संदर्भ')}</label>
+            <textarea id="context-input" rows={2} value={context} placeholder={tr('Add constraints or background…','सीमाएँ या पृष्ठभूमि जोड़ें…')}
               onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count"/>
           </div>
           <p id="aw-context-count" hidden={!expanded && !badContext} className={badContext ? 'aw-invalid' : ''}>
-            {badContext ? 'Shorten context to 4,000 characters. ' : ''}{contextLength} / 4,000
+            {badContext ? tr('Shorten context to 4,000 characters. ','संदर्भ को 4,000 अक्षरों तक सीमित रखें। ') : ''}{contextLength} / 4,000
           </p>
         </div>
         {!question && <div className="aw-examples" aria-label="Sample debate questions">
           {debateExamples.map(({label, question}) => <button key={label} type="button"
             onClick={() => { setQuestion(question); promptRef.current?.focus() }}>{label}</button>)}
         </div>}
-        <ModelChoices choices={choices}/>
+        <ModelChoices choices={choices} hi={hi}/>
         {failure && <div role="alert" className="aw-warning">
           <strong>{failure.title}</strong>
-          <p>{failure.message} Your draft is still here.</p>
+          <p>{failure.message} {tr('Your draft is still here.','आपका मसौदा अभी यहीं है।')}</p>
         </div>}
         <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
           <button type="submit" className="aw-primary" disabled={!canStart}>
-            {busy ? 'Starting…' : failure ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
+            {busy ? tr('Starting…','शुरू हो रहा है…') : failure ? tr('Retry battle','फिर से कोशिश करें') : tr('Start battle','बहस शुरू करें')} <StudioIcon name="arrow"/>
           </button>
         </div>
       </fieldset>
     </form>
     <footer>
-      <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Accepted attempts count even if they fail. Shared request capacity can change.</p>
-      <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>
+      <p>{tr('Free beta · 1 battle per account and 4 across Sangram every 24 hours. Accepted attempts count even if they fail. Shared request capacity can change.','हर 24 घंटे में एक खाते से एक बहस और कुल चार बहसें हो सकती हैं। स्वीकृत प्रयास असफल होने पर भी गिने जाते हैं।')}</p>
+      <p>{tr('Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.','सवाल, संदर्भ और जवाब OpenRouter और उसके प्रदाताओं को भेजे जाते हैं। संवेदनशील जानकारी न लिखें।')}</p>
     </footer>
   </section>
 }

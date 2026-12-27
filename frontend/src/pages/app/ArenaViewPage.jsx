@@ -1,3 +1,4 @@
+import { useArenaLanguage } from './ArenaLanguage'
 import { PrivateMemo } from './PrivateMemo'
 import { ScenarioDraft } from './ScenarioDraft'
 import { ClaimReview } from './ClaimReview'
@@ -17,6 +18,7 @@ export const ArenaViewPage = () => {
 }
 
 function BattleReplay({ id }) {
+  const {hi,tr,control,lang}=useArenaLanguage()
   const navigate = useNavigate()
   const [changing, setChanging] = useState(false)
   const [retryable, setRetryable] = useState(false)
@@ -156,7 +158,7 @@ function BattleReplay({ id }) {
   if (error) return <div className="arena-loading-screen py-16 text-center">
     <p className="auth-alert error-alert" role="alert">{error}</p>
     <p className="text-muted">Reloading checks this debate again. It uses no new battle slot.</p>
-    <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>Reload this battle</button>
+    <button type="button" className="studio-primary" onClick={() => setAttempt(n => n + 1)}>{tr('Reload this battle','फिर से लोड करें')}</button>
     {retryable && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(true)}>Start a new attempt</button>}
     <Link to="/app/history" className="studio-secondary">History</Link>
   </div>
@@ -187,35 +189,36 @@ function BattleReplay({ id }) {
     }
   }
 
-  return <div className="war-room-view studio-battle">
+  return <div lang={lang} className="war-room-view studio-battle">
     <div className="war-room-header-bar">
       <div className="header-bar-left">
         <div className="status-indicator-pill" role="status" data-running={running}>
-          <span className="live-dot" aria-hidden="true" /><span>{running ? 'In progress' : 'Complete'}</span>
+          <span className="live-dot" aria-hidden="true" /><span>{running ? tr('In progress','बहस जारी है') : tr('Complete','पूरी हुई')}</span>
         </div>
-        <h1 className="war-room-heading">{battle.question}</h1>
+        {control}
+        <h1 dir="auto" className="war-room-heading">{battle.question}</h1>
       </div>
-      {running && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(false)}>Cancel debate</button>}
-      <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />New debate</Link>
+      {running && <button type="button" className="studio-secondary" disabled={changing} onClick={() => changeRun(false)}>{tr('Cancel debate','बहस रोकें')}</button>}
+      <Link to="/app/arena" className="studio-secondary"><StudioIcon name="plus" size={16} />{tr('New debate','नई बहस')}</Link>
     </div>
     {!running && <section className="synthesis-column mt-6" style={{maxWidth: "76ch", marginInline: "auto"}} aria-labelledby="studio-synthesis-title">
         <div className="synthesis-verdict-card">
           <div className="verdict-card-top"><span className="verdict-tag">{`Sangram AI · Edited by ${battle.fighters[0]?.name || 'the first participant'}`}</span></div>
-          <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
+          <h2 className="verdict-card-title" id="studio-synthesis-title">{tr('Recommendation','सुझाव')}</h2>
           <div className="verdict-text-box"><p>{brief.answer}</p></div>
 
           <div className="verdict-actions-row">
-            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
-            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
+            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? tr('Saved','सहेजा गया') : tr('Save answer','जवाब सहेजें')}</Button>
+            <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>{tr('Copy recommendation','सुझाव कॉपी करें')}</Button>
           </div>
         </div>
       </section>}
     {!running && <div style={{maxWidth:'76ch',marginInline:'auto'}}><BriefSources brief={brief} onOpen={openSource} /></div>}
     <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
-      <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
+      <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? tr('Debate in progress','बहस जारी है') : tr('Review the arguments and challenges','तर्क और प्रतितर्क देखें')}</summary>
     <div className="studio-round-toolbar">
-      <nav className="stage-nav-pillbox" aria-label="Debate rounds">
-        {['Opening', 'Counterarguments', 'Rebuttals', 'Final positions'].map((label, index) => (
+      <nav className="stage-nav-pillbox" aria-label={tr('Debate rounds','बहस के दौर')}>
+        {(hi?['शुरुआत','प्रतितर्क','खंडन','अंतिम राय']:['Opening', 'Counterarguments', 'Rebuttals', 'Final positions']).map((label, index) => (
           <button key={label} type="button" aria-pressed={round === index + 1} data-live={running && liveRound === index + 1} className={`stage-step-btn ${round === index + 1 ? 'active' : ''}`} onClick={() => setSelectedRound(index + 1)}>
             {index + 1}. {label}
           </button>
@@ -224,12 +227,12 @@ function BattleReplay({ id }) {
       {running && <div className="studio-live-controls">
         <span role="status">Live: round {liveRound}</span>
         <button type="button" className="studio-follow-live" aria-pressed={selectedRound === null} onClick={() => setSelectedRound(null)}>
-          <span aria-hidden="true" /> Follow live
+          <span aria-hidden="true" /> {tr('Follow live','लाइव देखें')}
         </button>
       </div>}
     </div>
       <section className="debate-stream-column" aria-labelledby="studio-round-title">
-        <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+        <div className="column-title-bar"><h2 id="studio-round-title" className="column-title" aria-live="polite">{tr('Round','दौर')} {round} · {visibleMessages.length} {hi?'जवाब':visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
         <div className="debate-rounds-stack">
           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
           {visibleMessages.map((message) => <article tabIndex={-1} key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
