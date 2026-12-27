@@ -101,7 +101,7 @@ async def main():
         app.dependency_overrides[get_sms_sender] = CapturedSMS
         async with get_session_factory().begin() as db:
             db.add(User(id="test-only", email="phone-fixture@example.org", password_hash="unused",
-                        is_verified=True, phone_e164="+12025550142", phone_verified_at=datetime.now(timezone.utc),
+                        is_verified=True, phone_e164="+919000000001", phone_verified_at=datetime.now(timezone.utc),
                         profile=Profile(name="QA Example", onboarding_completed=True)))
     await uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8105,
                                        access_log=False, log_level="warning")).serve()

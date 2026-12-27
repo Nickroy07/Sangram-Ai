@@ -391,6 +391,7 @@ async function run() {
     await fill('#mobile-login-number','9000000001')
     await click('.mobile-otp-form button[type=submit]')
     await visible('#mobile-login-otp')
+    await until(()=>existsSync(temp+'/db/sms'),'waiting for captured mock delivery')
     await fill('#mobile-login-otp',readFileSync(temp+'/db/sms','utf8'))
     await click('.mobile-otp-form button[type=submit]')
     await visible('#prompt-input')
