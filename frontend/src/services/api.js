@@ -48,6 +48,7 @@ export const battlesApi = {
 }
 
 export const savedApi = {
+  journal: (id, entry) => apiRequest('/api/saved/'+encodeURIComponent(id)+'/journal', json('PUT', {entry})),
   page: (page,size) => apiRequest('/api/saved?page='+page+'&page_size='+size),
   list: async () => (await apiRequest('/api/saved')).items || [],
   save: (data) => apiRequest('/api/saved', json('POST', data)),

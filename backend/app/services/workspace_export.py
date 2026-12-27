@@ -23,7 +23,7 @@ async def workspace_export(db: AsyncSession, owner: str) -> dict:
                           .order_by(BattleMessage.battle_id, BattleMessage.round,
                                     BattleMessage.speaker, BattleMessage.id))
     saved = await rows(select(SavedAnswer.battle_id, SavedAnswer.question,
-                              SavedAnswer.final_answer, SavedAnswer.fighters, SavedAnswer.created_at)
+                              SavedAnswer.final_answer, SavedAnswer.fighters, SavedAnswer.notes, SavedAnswer.created_at)
                        .where(SavedAnswer.user_id == owner)
                        .order_by(SavedAnswer.created_at, SavedAnswer.id))
     return dict(version=1, profile=profile[0] if profile else {}, battles=battles,

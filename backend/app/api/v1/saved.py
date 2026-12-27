@@ -4,7 +4,15 @@ Implements saved synthesis endpoints matching mockSavedService.
 Requires authentication and delegates to ISavedAnswerService.
 """
 
-from fastapi import APIRouter, Depends, Query, status
+from datetime import date
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.api.deps import get_db_session
+from app.proposals.entities import SavedAnswer
+from app.core.errors import NotFoundError, ConflictError, ValidationError
+from fastapi import APIRouter, Body, Depends, Query, status
 
 from app.api.deps import get_current_principal, get_saved_answer_service
 from app.interfaces.battles import ISavedAnswerService
@@ -70,3 +78,44 @@ async def delete_saved(
         answer_id=saved_id, user_id=principal.user_id
     )
     return {"success": success, "id": saved_id}
+
+
+class JournalEntry(BaseModel):
+    decision: str = Field(min_length=1,max_length=300)
+    review: date
+    zone: str = Field(min_length=1,max_length=100)
+    outcome: str = Field(default="",max_length=800)
+
+
+@router.put("/{saved_id}/journal")
+async def journal(saved_id: str, payload: dict = Body(...),
+                  principal: CurrentPrincipal = Depends(get_current_principal),
+                  db: AsyncSession = Depends(get_db_session)) -> dict:
+    if "entry" not in payload:
+        raise ValidationError("An explicit journal action is required.")
+    try:
+        entry = JournalEntry.model_validate(payload["entry"]) if payload["entry"] is not None else None
+    except ValueError:
+        raise ValidationError("Invalid decision or review date.")
+    record = await db.scalar(select(SavedAnswer).where(
+        SavedAnswer.id == saved_id, SavedAnswer.user_id == principal.user_id).with_for_update())
+    if not record:
+        raise NotFoundError("Saved answer not found.")
+    prefix = "journal-v1:"
+    if record.notes:
+        try:
+            if not record.notes.startswith(prefix):
+                raise ValueError()
+            JournalEntry.model_validate_json(record.notes[len(prefix):])
+        except ValueError:
+            raise ConflictError("This saved answer already contains other notes.")
+    if entry:
+        try:
+            ZoneInfo(entry.zone)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValidationError("Unknown review timezone.")
+        if not entry.decision.strip():
+            raise ValidationError("Write your decision first.")
+    record.notes = prefix + entry.model_dump_json() if entry else None
+    await db.commit()
+    return {"entry": entry}

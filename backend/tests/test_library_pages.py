@@ -41,3 +41,16 @@ async def test_owner_paging_and_repeat_save(client, client_b, db_factory, outbox
         second = (await c.post("/api/saved",json=body)).json()
         assert first["id"] == second["id"]
         assert (await c.get("/api/saved")).json()["total"]==36
+
+    path = "/api/saved/east-0/journal"
+    entry = dict(decision="Choose option A",zone="Asia/Kolkata",review="2027-01-01",outcome="")
+    assert (await client.put(path,json={"entry":entry})).json()["entry"] == entry
+    assert (await client_b.put(path,json={"entry":entry})).status_code == 404
+    assert (await client.put(path,json={"entry":{**entry,"zone":"missing/invalid"}})).status_code in (400,422)
+    entry["outcome"] = "Completed locally"
+    assert (await client.put(path,json={"entry":entry})).json()["entry"] == entry
+    assert "Completed locally" in (await client.get("/api/users/me/export")).text
+    assert "Completed locally" not in (await client_b.get("/api/users/me/export")).text
+    assert (await client.put(path,json={"entry":None})).json()["entry"] is None
+    assert "Completed locally" not in (await client.get("/api/users/me/export")).text
+    assert (await client.get("/api/saved")).json()["total"]==36
