@@ -8,13 +8,15 @@ import assert from 'node:assert/strict'
 
 const base='http://127.0.0.1:8191'
 const dir=mkdtempSync(join(tmpdir(),'preview-check-'))
-const child=spawn('google-chrome',['--headless=new','--no-first-run','--disable-background-networking',
-  '--disable-sync','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+dir,
-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','about:blank'],{stdio:'ignore'})
+const child=spawn(process.env.CHROME_BIN || 'google-chrome',['--headless=new','--no-first-run','--disable-background-networking',
+  '--disable-dev-shm-usage','--disable-default-apps','--disable-sync','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+join(dir,'profile'),
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1','about:blank'],{stdio:['ignore','ignore','pipe']})
+child.stderr.on('data',data=>{if(/FATAL|ERROR:.*sandbox/i.test(String(data))) console.error('Chrome launch diagnostic',String(data).slice(0,180))})
+child.once('exit',code=>{if(code) console.error('Chrome exit',code)})
 let ws, id=0, writes=0
 const pending=new Map()
 async function wait(fn,label) {
-  for (let i=0;i<100;i++) {
+  for (let i=0;i<200;i++) {
     try {const result=await fn(); if(result) return result} catch {}
     await sleep(80)
   }
@@ -53,7 +55,7 @@ async function choose(selector,index,touch){
   assert.equal(await js('document.querySelectorAll('+JSON.stringify(selector+'[aria-pressed="true"]')+').length'),1)
 }
 try {
-  const port=await wait(()=>readFileSync(join(dir,'DevToolsActivePort'),'utf8').split('\n')[0],'Chrome')
+  const port=await wait(()=>readFileSync(join(dir,'profile','DevToolsActivePort'),'utf8').split('\n')[0],'Chrome')
   const tabs=await (await fetch('http://127.0.0.1:'+port+'/json')).json()
   ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl)
   ws.onmessage=({data})=>{
