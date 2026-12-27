@@ -48,6 +48,7 @@ export const battlesApi = {
 }
 
 export const savedApi = {
+  page: (page,size) => apiRequest('/api/saved?page='+page+'&page_size='+size),
   list: async () => (await apiRequest('/api/saved')).items || [],
   save: (data) => apiRequest('/api/saved', json('POST', data)),
   remove: (id) => apiRequest(`/api/saved/${encodeURIComponent(id)}`, { method: 'DELETE' })

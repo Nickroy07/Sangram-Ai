@@ -1,3 +1,5 @@
+import { allPages, pageRows } from './libraryPages'
+import { LibraryPages } from './LibraryPages'
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { battlesApi } from '../../services/api';
@@ -10,15 +12,14 @@ export const HistoryPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [requested, setRequested] = useState(1)
   useEffect(() => {
-    const fetchHistory = async () => {
-      try {
-        const response = await battlesApi.history();
-        setBattles(response.items || []);
-      } catch (err) { setError(err.message); }
-      finally { setLoading(false); }
-    };
-    fetchHistory();
+    let active = true
+    allPages(battlesApi.history, () => active)
+      .then(rows => { if(active) setBattles(rows) })
+      .catch(err => { if(active) setError(err.message) })
+      .finally(() => { if(active) setLoading(false) })
+    return () => { active = false }
   }, []);
 
   const [removing, setRemoving] = useState(null);
@@ -40,11 +41,11 @@ export const HistoryPage = () => {
     { id: 'failed', label: 'Failed' }
   ];
 
-  const filtered = battles.filter(b => {
-    const matchesSearch = `${b.title || ''} ${b.summary || ''} ${(b.models || []).join(' ')}`.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = selectedStatus === 'All' || b.status === selectedStatus;
-    return matchesSearch && matchesStatus;
-  });
+  const result = pageRows(battles, search, requested, selectedStatus)
+  const filtered = result.items
+  useEffect(() => {
+    if (requested !== result.page) setRequested(result.page)
+  }, [requested, result.page])
 
   return (
     <div className="history-page-view">
@@ -66,7 +67,8 @@ export const HistoryPage = () => {
             className="clean-input"
             placeholder="Search battles by dilemma topic, model, or keyword..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search battle history"
+            onChange={(e) => { setRequested(1); setSearch(e.target.value) }}
           />
         </div>
         <div className="tag-filter-pills">
@@ -75,7 +77,7 @@ export const HistoryPage = () => {
               key={id}
               type="button"
               className={`tag-pill-btn ${selectedStatus === id ? 'active' : ''}`}
-              onClick={() => setSelectedStatus(id)}
+              onClick={() => { setRequested(1); setSelectedStatus(id) }}
             >
               {label}
             </button>
@@ -84,6 +86,7 @@ export const HistoryPage = () => {
       </div>
 
       {/* Clean History List */}
+      {!loading && !error && <LibraryPages {...result} onPage={setRequested} />}
       <div className="history-clean-list mt-6">
         {loading ? <p className="text-muted">Loading your battle history…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
           <div className="empty-panel text-center py-8">

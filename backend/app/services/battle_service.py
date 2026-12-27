@@ -257,7 +257,7 @@ class BattleService(IBattleService):
         )
 
     async def list_user_battles(self, user_id: str, page: int = 1, page_size: int = 20) -> Tuple[List[BattleSummaryCard], int]:
-        query = select(BattleRow).where(BattleRow.user_id == user_id).order_by(BattleRow.created_at.desc())
+        query = select(BattleRow).where(BattleRow.user_id == user_id).order_by(BattleRow.created_at.desc(), BattleRow.id.desc())
         total = (await self.db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
         rows = (await self.db.execute(query.offset((page - 1) * page_size).limit(page_size))).scalars().all()
         return [BattleSummaryCard(
