@@ -28,6 +28,18 @@ jobs:
           def read(p): return u.urlopen("http://127.0.0.1:8191"+p).read()
           for p in ['/','/features','/about','/privacy','/health/live','/health/ready','/api/billing/plans']:
               assert read(p),p
+          for path in ['/', '/home', '/auth/login', '/index.html']:
+              url='http://127.0.0.1:8191'+path
+              with u.urlopen(url) as r:
+                  csp=r.headers['Content-Security-Policy']
+                  assert "script-src 'self'" in csp
+                  req=u.Request(url,headers={'If-None-Match':r.headers['ETag']})
+              try: u.urlopen(req)
+              except e.HTTPError as ex:
+                  assert ex.code==304 and ex.headers['Content-Security-Policy']==csp
+                  assert ex.headers['Cache-Control']=='no-cache'
+              else: raise AssertionError('expected revalidation')
+          print('PASS document policy unchanged on four conditional requests')
           config=json.loads(read('/api/auth/config'))
           assert config['email_delivery']=='paused' and not config['google_enabled'] and not config['sms_enabled']
           models=json.loads(read('/api/models'))

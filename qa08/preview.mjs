@@ -35,7 +35,7 @@ async function js(expression){
 }
 async function visit(path,selector){
   await send('Page.navigate',{url:base+path})
-  await wait(()=>js('location.pathname==='+JSON.stringify(path)+' && !!document.querySelector('+JSON.stringify(selector)+')'),'load '+path)
+  await wait(()=>js('location.pathname==='+JSON.stringify(path)+' && !!document.querySelector('+JSON.stringify(selector)+')'),'load '+path).catch(async e=>{console.log('Revisit diagnostics',await js(`({ready:document.readyState, root:!!document.querySelector('#root'),scripts:document.scripts.length,body:document.body?.innerText?.length,assets:performance.getEntriesByType('resource').length})`));throw e})
 }
 async function choose(selector,index,touch){
   const button='document.querySelectorAll('+JSON.stringify(selector)+')['+index+']'
@@ -60,6 +60,8 @@ try {
   ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl)
   ws.onmessage=({data})=>{
     const r=JSON.parse(data)
+    if(r.method==='Runtime.exceptionThrown') console.log('Renderer exception',r.params.exceptionDetails?.exception?.className)
+    if(r.method==='Network.loadingFailed') console.log('Resource failed',r.params.type,r.params.errorText)
     if(r.id){
       const p=pending.get(r.id)
       pending.delete(r.id)
@@ -69,9 +71,10 @@ try {
   }
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject})
   await send('Page.enable')
+  await send('Runtime.enable')
   await send('Network.enable')
   await send('Page.bringToFront')
-  await send('Network.setCacheDisabled',{cacheDisabled:true})
+  await send('Network.setCacheDisabled',{cacheDisabled:false})
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]})
   const sample='#examples .studio-demo-controls button',option='#examples .studio-case-options button'
   for (const width of [1440,390,320]) {
