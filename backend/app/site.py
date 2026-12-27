@@ -34,8 +34,14 @@ class WebAssets(StaticFiles):
         except HTTPException as exc:
             if exc.status_code != 404 or Path(path).suffix or (parts and parts[0] in {"assets", "media"}):
                 raise
-            response = await super().get_response("index.html", scope)
-        if response.headers.get("content-type", "").startswith("text/html"):
+            path = "index.html"
+            response = await super().get_response(path, scope)
+        # StaticFiles omits Content-Type on 304. A cached HTML response must
+        # retain its document policy, otherwise the API fallback blocks the app.
+        html_revalidation = response.status_code == 304 and (
+            path in ("", ".", "/") or path.lower().endswith(".html")
+        )
+        if html_revalidation or response.headers.get("content-type", "").startswith("text/html"):
             policy = WEB_CSP
             if path == "neural-landing.html":
                 policy = policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
