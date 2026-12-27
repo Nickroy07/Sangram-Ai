@@ -1,0 +1,19 @@
+name: Decision brief regression
+on:
+  push:
+    branches: [codex/task-17-decision-brief]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: (cd frontend && npm ci --no-audit && npm run check)
+      - run: bash qa05/replay.sh

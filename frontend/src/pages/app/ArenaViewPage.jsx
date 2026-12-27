@@ -1,3 +1,6 @@
+import { decisionBrief } from './decisionBrief'
+import { BriefSources } from './BriefSources'
+import './brief.css'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { battlesApi, savedApi, subscribeBattle } from '../../services/api'
@@ -156,12 +159,25 @@ function BattleReplay({ id }) {
   </div>
   if (!battle) return <div className="arena-loading-screen py-16 text-center" role="status"><div className="btn-spinner mx-auto mb-4" /><p className="text-muted">Connecting to the debate…</p></div>
 
+  const brief = decisionBrief(battle)
+  const openSource = message => {
+    setSelectedRound(message.round)
+    requestAnimationFrame(() => {
+      if (!mounted.current) return
+      const details = document.querySelector('.studio-battle details')
+      if (details) details.open = true
+      const card = Array.from(document.querySelectorAll('.debate-round-box'))
+        .find(el => el.dataset.messageId === message.id && el.dataset.speaker === message.speaker)
+      card?.focus({preventScroll:true})
+      card?.scrollIntoView({block:'center'})
+    })
+  }
   const running = battle.status !== 'completed'
   const round = selectedRound ?? liveRound
   const visibleMessages = battle.messages.filter((message) => message.round === round)
   const copyAnswer = async () => {
     try {
-      await navigator.clipboard.writeText(battle.finalAnswer)
+      await navigator.clipboard.writeText(brief.answer)
       showToast('Synthesis copied.', 'success')
     } catch {
       showToast('Could not copy the synthesis.', 'error')
@@ -183,14 +199,15 @@ function BattleReplay({ id }) {
         <div className="synthesis-verdict-card">
           <div className="verdict-card-top"><span className="verdict-tag">{`Sangram AI · Edited by ${battle.fighters[0]?.name || 'the first participant'}`}</span></div>
           <h2 className="verdict-card-title" id="studio-synthesis-title">Recommendation</h2>
-          <div className="verdict-text-box"><p>{battle.finalAnswer || 'No recommendation was returned.'}</p></div>
-          {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
+          <div className="verdict-text-box"><p>{brief.answer}</p></div>
+
           <div className="verdict-actions-row">
             <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
             <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
           </div>
         </div>
       </section>}
+    {!running && <div style={{maxWidth:'76ch',marginInline:'auto'}}><BriefSources brief={brief} onOpen={openSource} /></div>}
     <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
     <div className="studio-round-toolbar">
@@ -212,7 +229,7 @@ function BattleReplay({ id }) {
         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
         <div className="debate-rounds-stack">
           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
-          {visibleMessages.map((message) => <article key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
+          {visibleMessages.map((message) => <article tabIndex={-1} key={message.id} data-message-id={message.id} data-speaker={message.speaker} className="debate-round-box">
             <div className="round-box-header"><div className="speaker-identity">
               <span className="speaker-name">{message.speaker} · {message.modelName}</span>
               <span className="speaker-role-tag">{[message.provider, message.stageLabel].filter(Boolean).join(' · ')}</span>
