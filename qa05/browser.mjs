@@ -488,16 +488,16 @@ async function run() {
     step='example comparison'
     const beforeSamples=posts
     await go('/home')
-    await click('#examples .studio-demo-controls button',2)
-    await wait(()=>document.querySelectorAll('#examples .studio-case-options button').length===3,'research cases')
-    const example=()=>evaluate(()=>[document.querySelector('#examples .studio-decision-result strong')?.innerText,
-      document.querySelector('#examples .studio-decision-result p')?.innerText])
+    await click('.studio-decision-interactive .studio-demo-controls button',2)
+    await wait(()=>document.querySelectorAll('.studio-decision-interactive .studio-case-options button').length===3,'research cases')
+    const example=()=>evaluate(()=>[document.querySelector('.studio-decision-interactive .studio-decision-result strong')?.innerText,
+      document.querySelector('.studio-decision-interactive .studio-decision-result p')?.innerText])
     const initialExample=await example()
-    await click('#examples .studio-case-options button',1)
-    await wait(()=>document.querySelectorAll('#examples .studio-case-options button')[1].ariaPressed==='true','second research case')
+    await click('.studio-decision-interactive .studio-case-options button',1)
+    await wait(()=>document.querySelectorAll('.studio-decision-interactive .studio-case-options button')[1].getAttribute('aria-pressed')==='true','second research case')
     const other=await example()
-    await click('#examples .studio-case-options button',2)
-    await wait(()=>document.querySelectorAll('#examples .studio-case-options button')[2].ariaPressed==='true','third research case')
+    await click('.studio-decision-interactive .studio-case-options button',2)
+    await wait(()=>document.querySelectorAll('.studio-decision-interactive .studio-case-options button')[2].getAttribute('aria-pressed')==='true','third research case')
     const finalExample=await example()
     check(initialExample[0]!==other[0] && initialExample[1]!==other[1] && other[0]===finalExample[0] &&
       other[1]!==finalExample[1] && posts===beforeSamples,'example comparison')
