@@ -21,6 +21,17 @@ export const HistoryPage = () => {
     fetchHistory();
   }, []);
 
+  const [removing, setRemoving] = useState(null);
+  const remove = async (battle) => {
+    if (removing || !window.confirm('Remove this debate and its replies? Saved answers stay available. Your daily allowance will not change.')) return;
+    setRemoving(battle.id);
+    try {
+      await battlesApi.remove(battle.id);
+      setBattles(rows => rows.filter(row => row.id !== battle.id));
+    } catch (err) { setError(err.message); }
+    finally { setRemoving(null); }
+  };
+
   const statuses = [
     { id: 'All', label: 'All battles' },
     { id: 'pending', label: 'Pending' },
@@ -103,6 +114,9 @@ export const HistoryPage = () => {
               </div>
 
               <div className="history-row-actions">
+                {['completed','failed','cancelled'].includes(b.status) &&
+                  <Button type="button" variant="outline" size="sm" disabled={!!removing}
+                    onClick={() => remove(b)}>Remove from history</Button>}
                 <Link to={`/app/arena/${b.id}`}>
                   <Button variant="outline" size="sm">
                     Open Battle →

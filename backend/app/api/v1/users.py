@@ -8,7 +8,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import Field
 
-from app.api.deps import get_current_principal, get_user_service
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.api.deps import get_current_principal, get_user_service, get_db_session
+from app.services.workspace_export import workspace_export
 from app.interfaces.auth import IUserService
 from app.core.config import get_settings
 from app.schemas.auth import (
@@ -127,3 +129,13 @@ async def delete_account(
     response.delete_cookie(st.ACCESS_COOKIE_NAME, path="/", domain=st.COOKIE_DOMAIN)
     response.delete_cookie(st.REFRESH_COOKIE_NAME, path=f"{st.API_V1_PREFIX}/auth", domain=st.COOKIE_DOMAIN)
     return {"deleted": success, "userId": principal.user_id}
+
+
+@router.get("/export", summary="Download my workspace")
+async def export_my_workspace(
+    response: Response,
+    principal: CurrentPrincipal = Depends(get_current_principal),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await workspace_export(db, principal.user_id)

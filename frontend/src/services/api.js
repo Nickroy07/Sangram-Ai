@@ -25,6 +25,8 @@ export const supportApi = {
 }
 
 export const userApi = {
+  workspaceExport: () => apiRequest('/api/users/me/export'),
+  removeAccount: (password) => apiRequest('/api/users/me', json('DELETE', { password })),
   updateProfile: (data) => apiRequest('/api/users/me/profile', json('PUT', data)),
   preferences: () => apiRequest('/api/users/me/preferences'),
   updatePreferences: (data) => apiRequest('/api/users/me/preferences', json('PUT', data)),
