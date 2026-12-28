@@ -1,7 +1,9 @@
 // Local only. Serve the built files through Playwright without opening a port.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { lstatSync, readdirSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { unzipSync, zipSync } from 'fflate'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
@@ -17,8 +19,18 @@ assert.equal(bundles.length, 2)
 for (const type of ['css', 'js']) {
   assert(bundles.some(name => /^index-[\w-]+\.(css|js)$/.test(name) && name.endsWith('.' + type)))
 }
-const assets = ['index.html', ...bundles.map(name => 'assets/' + name)]
+const assets = ['index.html', ...bundles.sort().map(name => 'assets/' + name)]
 for (const file of assets) assert(lstatSync(new URL(file, root)).isFile())
+
+// Freeze just the allowlisted bytes. Audit what a reviewer will extract, even
+// if another build changes the output directory while Chrome is running.
+const source = Object.fromEntries(assets.map(file => [file, readFileSync(new URL(file, root))]))
+const archive = zipSync(source, { level: 6, mtime: new Date(2000, 0, 1) })
+const extracted = unzipSync(archive)
+assert.deepEqual(Object.keys(extracted).sort(), [...assets].sort())
+for (const file of assets) assert(source[file].equals(extracted[file]))
+const types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript' }
+
 const browser = await chromium.launch(process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN }
   : { channel: 'chrome' })
@@ -33,7 +45,10 @@ try {
       errors.push('Unexpected request outside the static preview')
       return route.abort()
     }
-    return route.fulfill({ path: fileURLToPath(new URL(file, root)) })
+    return route.fulfill({
+      contentType: types[file.split('.').pop()],
+      body: Buffer.from(extracted[file]),
+    })
   })
   await context.routeWebSocket('**/*', socket => {
     errors.push('Unexpected socket')
@@ -107,4 +122,19 @@ try {
   }
 } finally {
   await browser.close()
+}
+
+const digest = createHash('sha256').update(archive).digest('hex')
+console.log('Preview ZIP SHA-256', digest)
+if (process.argv.includes('--package')) {
+  const dir = new URL('./review/', import.meta.url)
+  mkdirSync(dir, { recursive: true })
+  const output = new URL(`sangram-preview-${digest.slice(0, 12)}.zip`, dir)
+  try {
+    writeFileSync(output, archive, { flag: 'wx' })
+  } catch (error) {
+    if (error.code !== 'EEXIST' || !lstatSync(output).isFile()) throw error
+  }
+  assert(readFileSync(output).equals(archive), 'Existing archive differs from the checked preview')
+  console.log('Local review only:', fileURLToPath(output))
 }

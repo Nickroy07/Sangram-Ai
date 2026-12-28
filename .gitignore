@@ -39,3 +39,6 @@ backend/*.db*
 tools/
 *.exe
 *.log
+
+# Locally checked synthetic preview packages
+/frontend/preview/review/*.zip
