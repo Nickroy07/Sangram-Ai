@@ -41,6 +41,8 @@ class WebAssets(StaticFiles):
                 policy = policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
             response.headers["Content-Security-Policy"] = policy
             response.headers["Cache-Control"] = "no-cache"
+            response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
 
 

@@ -63,6 +63,7 @@ class Settings(BaseSettings):
 
     # Email delivery (console = log to stdout in development only)
     PUBLIC_PREVIEW: bool = False
+    PREVIEW_GOOGLE_ACCOUNTS: bool = False
     EMAIL_BACKEND: Literal["console", "file", "smtp", "resend", "paused"] = "console"
     RESEND_API_KEY: SecretStr = SecretStr("")
     LOCAL_MAIL_DIR: Path = Path.home() / ".sangram" / "mail"
@@ -142,6 +143,16 @@ class Settings(BaseSettings):
         """Ensures that dangerous development defaults are strictly rejected in production."""
         if self.DATABASE_URL == "pending-atlas-allowlist" and not self.PUBLIC_PREVIEW:
             raise ValueError("Only the read-only preview can run without storage.")
+        if self.PREVIEW_GOOGLE_ACCOUNTS:
+            if not self.PUBLIC_PREVIEW or not self.GOOGLE_CLIENT_ID.strip():
+                raise ValueError("Preview Google accounts require a dedicated Google client and preview mode.")
+            if not self.DATABASE_URL.startswith("mongodb+srv://"):
+                raise ValueError("Preview Google accounts require an Atlas connection.")
+            if self.ENVIRONMENT == "production" and (
+                self.FRONTEND_URL != "https://sangramai.tech" or self.ALLOWED_ORIGINS != [self.FRONTEND_URL]
+                or self.COOKIE_DOMAIN or self.COOKIE_SAMESITE == "none"
+            ):
+                raise ValueError("Preview accounts require the single approved domain and host-only cookies.")
         if self.PUBLIC_PREVIEW:
             if (self.EMAIL_BACKEND != "paused" or self.SMS_BACKEND != "disabled"
                     or self.PUBLIC_FREE_BATTLES_ENABLED or self.INTERNAL_FREE_TRIAL_ENABLED):

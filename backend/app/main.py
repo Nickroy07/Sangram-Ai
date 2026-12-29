@@ -225,14 +225,29 @@ def create_app() -> FastAPI:
     # --------------------------------------------------------------------------
     app.include_router(health_router)
     if settings.PUBLIC_PREVIEW:
-        # Do not mount any account, payment, generation or contact handlers.
+        # Only register explicitly enabled routes for the preview.
         from app.api.v1.billing import get_plans
         from app.api.v1.models import router as model_router
-        from app.schemas.auth import AuthConfigResponse
+        from app.schemas.auth import PreviewAuthConfigResponse
+        from app.services.auth_service import google_available
+
+        google_access = settings.PREVIEW_GOOGLE_ACCOUNTS and google_available()
 
         @app.get(f"{settings.API_V1_PREFIX}/auth/config")
-        async def preview_config() -> AuthConfigResponse:
-            return AuthConfigResponse(email_delivery="paused")
+        async def preview_config(request: Request) -> PreviewAuthConfigResponse:
+            enabled = google_access and f"https://{request.headers.get('host')}" == settings.FRONTEND_URL
+            return PreviewAuthConfigResponse(
+                email_delivery="paused",
+                google_enabled=enabled,
+                check_session=enabled and bool(
+                    request.cookies.get(settings.ACCESS_COOKIE_NAME) or request.cookies.get(settings.REFRESH_COOKIE_NAME)
+                ),
+                google_client_id=settings.GOOGLE_CLIENT_ID if enabled else None,
+            )
+
+        if google_access:
+            from app.api.v1.preview_accounts import router as account_router
+            app.include_router(account_router, prefix=settings.API_V1_PREFIX)
 
         app.get(f"{settings.API_V1_PREFIX}/billing/plans")(get_plans)
         app.include_router(model_router, prefix=settings.API_V1_PREFIX)

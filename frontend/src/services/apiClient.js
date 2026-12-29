@@ -33,7 +33,7 @@ export async function apiRequest(path, options = {}) {
       }
     }
     let response = await fetch(url, requestOptions)
-    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|google|mobile\/login\/(?:send|verify)|logout|refresh)(?:\?|$)/.test(path)
+    const isSessionEndpoint = /^\/api\/auth\/(?:login|register|google|mobile\/login\/(?:send|verify)|refresh)(?:\?|$)/.test(path)
     if (response.status === 401 && !isSessionEndpoint) {
       refreshInFlight ||= fetch(`${API_BASE_URL}/api/auth/refresh`, {
         method: 'POST', credentials: 'include', signal: controller.signal,

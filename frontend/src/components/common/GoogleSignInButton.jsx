@@ -28,7 +28,7 @@ export const GoogleSignInButton = ({
 
   const handleCredentialResponse = async (response) => {
     if (!response || !response.credential) {
-      setNotice('Google sign-in was cancelled. You can try again or use email login.');
+      setNotice('Google sign-in was cancelled. Please try again.');
       return;
     }
 
@@ -43,7 +43,7 @@ export const GoogleSignInButton = ({
         if (autoRedirect) navigate('/app');
       }
     } catch (err) {
-      setNotice(err.message || 'Google sign-in failed. You can still sign in with email.');
+      setNotice(err.message || 'Google sign-in failed. Please try again.');
       showToast(err.message || 'Google sign-in failed.', 'error');
     } finally {
       setLoading(false);
@@ -86,7 +86,7 @@ export const GoogleSignInButton = ({
         setScriptStatus('ready');
       } catch {
         setScriptStatus('blocked');
-        setNotice('Google sign-in could not be initialized. Please use email login instead.');
+        setNotice('Google sign-in could not be initialized. Please try again.');
       }
     };
 
@@ -94,7 +94,7 @@ export const GoogleSignInButton = ({
     const handleScriptError = () => {
       if (cancelled) return;
       setScriptStatus('blocked');
-      setNotice('Google sign-in script was blocked or failed to load. Email login remains available.');
+      setNotice('Google sign-in script was blocked or failed to load. Please try again.');
     };
     if (!gsiScript && !window.google?.accounts?.id) {
       gsiScript = document.createElement('script');
@@ -120,7 +120,7 @@ export const GoogleSignInButton = ({
         if (!cancelled && !window.google?.accounts?.id) {
           clearInterval(pollTimer);
           setScriptStatus('blocked');
-          setNotice('Google sign-in is unavailable (script blocked or offline). Please continue with email.');
+          setNotice('Google sign-in is unavailable (script blocked or offline). Please try again.');
         }
       }, GIS_LOAD_TIMEOUT_MS);
     }
@@ -135,11 +135,11 @@ export const GoogleSignInButton = ({
 
   const handleFallbackClick = () => {
     if (!configured) {
-      setNotice('Google sign-in is not configured on this environment. Please use email login.');
+      setNotice('Google sign-in is not configured on this environment. Please try again.');
       return;
     }
     if (scriptStatus === 'blocked') {
-      setNotice('Google sign-in could not load (blocked by browser or network). Please continue with email.');
+      setNotice('Google sign-in could not load (blocked by browser or network). Please try again.');
       return;
     }
     setNotice('Google sign-in is still loading. Please try again in a moment.');

@@ -166,6 +166,10 @@ class AuthConfigResponse(BaseSchema):
     otp_resend_cooldown_seconds: int = Field(60)
 
 
+class PreviewAuthConfigResponse(AuthConfigResponse):
+    check_session: bool = False
+
+
 class MobileSendRequest(BaseSchema):
     """Request an SMS OTP for mobile login."""
 

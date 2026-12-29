@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { GoogleSignInButton } from './components/common/GoogleSignInButton';
 import { ToastProvider } from './context/ToastContext';
 
 // Layouts
@@ -58,6 +59,34 @@ import { CheckoutFailedPage } from './pages/checkout/CheckoutFailedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 function AccountStatus() {
+  const { authConfig, user, loading, logout } = useAuth();
+  const [notice, setNotice] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  if (authConfig.google_enabled) {
+    if (user) return <section className="auth-box">
+      <h1 className="auth-title">Welcome, {user.name}</h1>
+      <p className="auth-sub">Signed in with Google as {user.email}</p>
+      <p className="auth-sub">Try a sample debate while live battles are paused.</p>
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Link to="/home" className="studio-primary" style={{ color: '#181329' }}>Explore the examples</Link>
+        <button type="button" className="studio-secondary" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { await logout(); setNotice('You have signed out.'); }
+          catch { setNotice('Sign-out could not be confirmed. Please retry.'); }
+          finally { setBusy(false); }
+        }}>{busy ? 'Signing out…' : 'Sign out'}</button>
+      </div>
+      {notice && <p className="auth-status-note" role="status">{notice}</p>}
+    </section>;
+    return <section className="auth-box">
+      <h1 className="auth-title">Sign in to Sangram AI</h1>
+      <p className="auth-sub">New here? Continuing with Google creates your free account. Returning users will sign in to their existing account.</p>
+      <GoogleSignInButton autoRedirect={false} disabled={loading} />
+      {notice && <p className="auth-status-note" role="status">{notice}</p>}
+      <p className="auth-box-footer">Review our <Link to="/privacy">Privacy Policy</Link> and <Link to="/terms">Terms</Link>.</p>
+      <p className="auth-box-footer"><Link to="/home">Explore the examples without signing in</Link></p>
+    </section>;
+  }
   return <section className="auth-box">
     <h1 className="auth-title">Public preview</h1>
     <p className="auth-sub">Sign-up, Google sign-in, email verification and live battles are paused. Explore a sample debate and change the assumptions to see how the conclusion shifts.</p>

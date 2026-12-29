@@ -33,6 +33,12 @@ def test_launch_blueprint(monkeypatch):
     assert settings.FREE_ONLY and not settings.PUBLIC_FREE_BATTLES_ENABLED
     assert settings.SMS_BACKEND == "disabled" and settings.EMAIL_BACKEND == "paused"
     assert settings.PUBLIC_PREVIEW
+    assert not settings.PREVIEW_GOOGLE_ACCOUNTS
+    assert Settings(_env_file=None, PREVIEW_GOOGLE_ACCOUNTS=True).PREVIEW_GOOGLE_ACCOUNTS
+    for invalid in ({"DATABASE_URL": "pending-atlas-allowlist"}, {"GOOGLE_CLIENT_ID": ""},
+                    {"COOKIE_DOMAIN": ".sangramai.tech"}, {"ALLOWED_ORIGINS": ["https://other.example"]}):
+        with pytest.raises(ValueError):
+            Settings(_env_file=None, PREVIEW_GOOGLE_ACCOUNTS=True, **invalid)
     assert Settings(_env_file=None, DATABASE_URL="pending-atlas-allowlist").PUBLIC_PREVIEW
     monkeypatch.setenv("PUBLIC_PREVIEW", "false")
     monkeypatch.setenv("EMAIL_BACKEND", "resend")

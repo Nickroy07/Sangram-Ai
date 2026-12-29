@@ -6,8 +6,9 @@ import { Logo } from '../components/common/Logo';
 
 export const PublicLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { authConfig } = useAuth();
+  const { authConfig, user } = useAuth();
   const preview = !authConfig.email_delivery || authConfig.email_delivery === 'paused';
+  const showGoogle = preview && authConfig.google_enabled;
   const location = useLocation();
 
   useEffect(() => {
@@ -34,7 +35,8 @@ export const PublicLayout = () => {
 
           {/* Action CTAs */}
           <div className="nav-actions">
-            {preview && <Link className="studio-primary public-arena-link" to="/faq">FAQ <StudioIcon name="arrow" size={16} /></Link>}
+            {showGoogle && <Link className="studio-primary public-arena-link" to="/auth/login">{user ? 'My account' : 'Sign in'} <StudioIcon name="arrow" size={16} /></Link>}
+            {preview && !showGoogle && <Link className="studio-primary public-arena-link" to="/faq">FAQ <StudioIcon name="arrow" size={16} /></Link>}
             {!preview && <Link to="/auth/login" className="login-link">Log In</Link>}
             {!preview && <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>}
             <button
@@ -60,6 +62,7 @@ export const PublicLayout = () => {
               <Link to="/models" className="mobile-link">Models</Link>
               {!preview && <Link to="/pricing" className="mobile-link">Pricing</Link>}
               <Link to="/about" className="mobile-link">About</Link>
+              {showGoogle && <Link to="/auth/login" className="mobile-link">{user ? 'My account' : 'Sign in or sign up'}</Link>}
               <Link to="/faq" className="mobile-link">FAQ</Link>
               {!preview && <Link to="/contact" className="mobile-link">Contact</Link>}
               <hr className="mobile-nav-divider" />

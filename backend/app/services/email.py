@@ -23,6 +23,11 @@ class IEmailSender(Protocol):
     async def send(self, to: str, subject: str, body: str) -> None: ...
 
 
+class PausedEmailSender:
+    async def send(self, to: str, subject: str, body: str) -> None:
+        raise ServiceUnavailableError("Email delivery is paused.")
+
+
 class ConsoleEmailSender:
     async def send(self, to: str, subject: str, body: str) -> None:
         logger.warning("DEV EMAIL to=%s subject=%s\n%s", to, subject, body)
@@ -89,5 +94,5 @@ class ResendEmailSender:
 
 
 def build_email_sender() -> IEmailSender:
-    return {"resend": ResendEmailSender, "smtp": SmtpEmailSender, "file": FileEmailSender,
+    return {"paused": PausedEmailSender, "resend": ResendEmailSender, "smtp": SmtpEmailSender, "file": FileEmailSender,
             "console": ConsoleEmailSender}[get_settings().EMAIL_BACKEND]()

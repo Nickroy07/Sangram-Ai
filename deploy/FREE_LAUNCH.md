@@ -6,6 +6,10 @@
 
 The Blueprint starts with PUBLIC_PREVIEW=true and EMAIL_BACKEND=paused. While waiting for the outbound IPs, set DATABASE_URL to the literal pending-atlas-allowlist. In this read-only state /health/ready reports database disabled. After the IPs are allowed, replace the placeholder with the private Atlas URL in Render and confirm the probe reports connected. Visitors can explore built-in examples. Account, checkout and generation endpoints are disabled. Before opening accounts, set up Google and Resend below, change EMAIL_BACKEND to resend and PUBLIC_PREVIEW to false in the Blueprint, and run the account checks.
 
+## Google sign-in for preview users
+
+Keep PUBLIC_PREVIEW=true, EMAIL_BACKEND=paused and SMS_BACKEND=disabled for Google-only signup. After Atlas is connected, set GOOGLE_CLIENT_ID to the dedicated web client for the apex HTTPS origin and PREVIEW_GOOGLE_ACCOUNTS=true in Render. No client secret is needed. Only the Google session endpoints and the authenticated profile are enabled in this mode. Verify a successful sign-in, sign-out and return on the custom domain. Set PREVIEW_GOOGLE_ACCOUNTS=false to return to the read-only preview or before switching to full email registration.
+
 ## Prepare the accounts
 
 | Where | Action | Ready when |

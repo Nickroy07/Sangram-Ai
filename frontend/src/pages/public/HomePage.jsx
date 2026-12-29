@@ -13,7 +13,7 @@ function ArenaLink({ example, scenario }) {
 }
 
 export const HomePage = () => {
-  const { authConfig } = useAuth();
+  const { authConfig, user } = useAuth();
   const preview = !authConfig.email_delivery || authConfig.email_delivery === 'paused';
   const [activeFaq, setActiveFaq] = useState(0);
   const [models, setModels] = useState([]);
@@ -94,9 +94,11 @@ export const HomePage = () => {
             <div className="studio-actions">
               {preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
                 <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
-              <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>
+              {preview && authConfig.google_enabled
+                ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
+                : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
-            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>Sign-up, sign-in and live battles are paused during this preview.</p>}
+            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
           </div>
           <ArenaStudio Action={preview ? undefined : ArenaLink} />
         </div>

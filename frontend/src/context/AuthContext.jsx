@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
     authApi.config().then(async cfg => {
       if (!active || !cfg) return
       setAuthConfig({ ...DEFAULT_AUTH_CONFIG, ...cfg })
-      if (cfg.email_delivery !== 'paused') {
+      if (cfg.email_delivery !== 'paused' || (cfg.google_enabled && cfg.check_session)) {
         const profile = await authApi.me()
         if (active) setUser(profile)
       }
@@ -75,7 +75,9 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = async () => {
-    try { await authApi.logout() } finally { setUser(null) }
+    try { await authApi.logout() }
+    catch (err) { if (err.status !== 401) throw err }
+    setUser(null)
   }
 
   return (
