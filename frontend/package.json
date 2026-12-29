@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "lint": "vite build",
-    "test": "node --test tests/*.test.js .smoke/arena.test.mjs"
+    "test": "node --test tests/*.test.js .smoke/arena.test.mjs",
+    "build:preview": "vite build preview --base ./",
+    "check:preview": "npm run build:preview && node preview/check.mjs",
+    "package:preview": "npm run build:preview && node preview/check.mjs --package"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -17,6 +20,9 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.3",
+    "axe-core": "4.14.1",
+    "fflate": "0.8.4",
+    "playwright-core": "1.62.1",
     "vite": "^5.4.8"
   }
 }
