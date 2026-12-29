@@ -12,6 +12,8 @@ const axe = require('axe-core')
 const root = new URL('./dist/', import.meta.url)
 const origin = 'https://preview.invalid/'
 // Reject mixed app/preview output, including unrequested files and symlinks.
+// Use paths without a trailing slash so lstat inspects the directory entry.
+assert(lstatSync(new URL('./dist', import.meta.url)).isDirectory(), 'Expected a real preview directory')
 assert.deepEqual(readdirSync(root).sort(), ['assets', 'index.html'])
 assert(lstatSync(new URL('assets', root)).isDirectory())
 const bundles = readdirSync(new URL('assets/', root))
@@ -34,8 +36,16 @@ const types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/jav
 const browser = await chromium.launch(process.env.CHROME_BIN
   ? { executablePath: process.env.CHROME_BIN }
   : { channel: 'chrome' })
-try {
-  const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: true })
+
+async function checkPreview(width, scale) {
+  const hasTouch = width < 768
+  const context = await browser.newContext({
+    serviceWorkers: 'block',
+    hasTouch,
+    viewport: { width, height: width === 320 ? 568 : 800 },
+    reducedMotion: hasTouch ? 'reduce' : 'no-preference',
+  })
+  const activate = locator => hasTouch ? locator.tap() : locator.click()
   const requests = []
   const errors = []
   context.on('request', req => requests.push(req.url()))
@@ -70,19 +80,18 @@ try {
       .map(el => el.getAttribute('class') || el.tagName))
     assert.deepEqual(overflow, [], 'Horizontal overflow inside the preview: ' + overflow.join(', '))
   }
-  for (const [width, scale] of [[320, 1], [320, 2], [390, 1], [768, 1], [1280, 1]]) {
-    const start = requests.length
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 })
-    await page.emulateMedia({ reducedMotion: width < 768 ? 'reduce' : 'no-preference' })
+  try {
     await page.goto(origin + 'index.html')
     await disclosure.waitFor()
     assert.equal(await liveControls.count(), 0)
     assert(await disclosure.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight))
-    const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
-    const directives = policy.split(';').map(value => value.trim())
-    for (const name of ['default-src', 'connect-src', 'form-action', 'base-uri']) {
-      assert(directives.includes(name + " 'none'"), name + ' must stay blocked')
-    }
+    const policy = await page.locator('head meta[http-equiv="Content-Security-Policy" i]').getAttribute('content')
+    const directives = policy.split(';').map(value => value.trim().replace(/\s+/g, ' ')).filter(Boolean)
+    assert.deepEqual(directives.sort(), [
+      "base-uri 'none'", "connect-src 'none'", "default-src 'none'", "form-action 'none'",
+      'img-src data:', "script-src 'self'", "style-src 'self'",
+    ])
+    assert.equal(await page.locator('head meta[name="referrer" i]').getAttribute('content'), 'no-referrer')
     assert.equal(await page.locator('link[rel~="preconnect"], link[rel~="dns-prefetch"]').count(), 0)
     if (scale > 1) {
       await page.evaluate(factor => {
@@ -107,17 +116,16 @@ try {
     assert.equal(await result.innerText(), 'Extract one independently deployed service.')
     if (width < 768) assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
     for (const category of ['Product', 'Research', 'Engineering']) {
-      await button(category).click()
+      await activate(button(category))
+      assert.equal(await button(category).getAttribute('aria-pressed'), 'true')
       const options = page.getByRole('group', { name: 'Change the assumption' }).getByRole('button')
       await checkReflow()
       const initial = await result.innerText()
-      if (width < 768) await options.last().tap()
-      else await options.last().click()
+      await activate(options.last())
       assert.notEqual(await result.innerText(), initial)
       await checkReflow()
       assert.equal(await liveControls.count(), 0)
-      if (width < 768) await options.first().tap()
-      else await options.first().click()
+      await activate(options.first())
       assert.equal(await result.innerText(), initial)
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       assert(await page.locator('button').evaluateAll(nodes => nodes.every(el => {
@@ -136,9 +144,20 @@ try {
     const issues = await page.evaluate(async () => (await window.axe.run()).violations.map(v => v.id))
     assert.deepEqual(issues, [])
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, ''])
-    assert.deepEqual(requests.slice(start).sort(), assets.map(file => origin + file).sort())
-    assert.deepEqual(errors, [])
-    console.log(width, 'px', scale * 100 + '% text passed • only HTML, CSS and JS • zero axe violations')
+    assert.deepEqual(await page.evaluate(async () => [
+      (await indexedDB.databases()).length, (await caches.keys()).length,
+    ]), [0, 0])
+  } finally {
+    await context.close()
+  }
+  assert.deepEqual(requests.sort(), assets.map(file => origin + file).sort())
+  assert.deepEqual(errors, [])
+  console.log(width, 'px', scale * 100 + '% text passed • only HTML, CSS and JS • zero axe violations', hasTouch ? '(touch)' : '(desktop)')
+}
+
+try {
+  for (const [width, scale] of [[320, 1], [320, 2], [390, 1], [768, 1], [1280, 1]]) {
+    await checkPreview(width, scale)
   }
 } finally {
   await browser.close()
@@ -149,6 +168,7 @@ console.log('Preview ZIP SHA-256', digest)
 if (process.argv.includes('--package')) {
   const dir = new URL('./review/', import.meta.url)
   mkdirSync(dir, { recursive: true })
+  assert(lstatSync(new URL('./review', import.meta.url)).isDirectory(), 'Expected a real review directory')
   const output = new URL(`sangram-preview-${digest.slice(0, 12)}.zip`, dir)
   try {
     writeFileSync(output, archive, { flag: 'wx' })
