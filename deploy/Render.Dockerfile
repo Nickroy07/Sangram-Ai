@@ -17,4 +17,4 @@ COPY backend/alembic ./alembic
 COPY backend/alembic.ini .
 COPY --from=ui /ui/dist ./web
 USER sangram
-CMD ["sh", "-c", "case \"$DATABASE_URL\" in mongodb+srv://*) ;; *) echo Invalid-Atlas-configuration >&2; exit 1 ;; esac; exec uvicorn app.site:create_site --factory --host 0.0.0.0 --port \"$PORT\" --no-access-log"]
+CMD ["sh", "-c", "case \"$DATABASE_URL\" in mongodb+srv://*|pending-atlas-allowlist) ;; *) echo Invalid-Atlas-configuration >&2; exit 1 ;; esac; exec uvicorn app.site:create_site --factory --host 0.0.0.0 --port \"$PORT\" --no-access-log"]

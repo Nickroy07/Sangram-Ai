@@ -4,7 +4,7 @@
 
 ## Public preview
 
-The Blueprint starts with PUBLIC_PREVIEW=true and EMAIL_BACKEND=paused. The only required secret input is DATABASE_URL. Visitors can explore built-in examples. Account, checkout and generation endpoints are disabled. Before opening accounts, set up Google and Resend below, change EMAIL_BACKEND to resend and PUBLIC_PREVIEW to false in the Blueprint, and run the account checks.
+The Blueprint starts with PUBLIC_PREVIEW=true and EMAIL_BACKEND=paused. While waiting for the outbound IPs, set DATABASE_URL to the literal pending-atlas-allowlist. In this read-only state /health/ready reports database disabled. After the IPs are allowed, replace the placeholder with the private Atlas URL in Render and confirm the probe reports connected. Visitors can explore built-in examples. Account, checkout and generation endpoints are disabled. Before opening accounts, set up Google and Resend below, change EMAIL_BACKEND to resend and PUBLIC_PREVIEW to false in the Blueprint, and run the account checks.
 
 ## Prepare the accounts
 

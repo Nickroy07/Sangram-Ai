@@ -62,6 +62,9 @@ async def health_check() -> HealthLiveResponse:
 )
 async def health_ready() -> HealthReadyResponse:
     """Readiness probe ensuring database connection pool is operational."""
+    settings = get_settings()
+    if settings.PUBLIC_PREVIEW and settings.DATABASE_URL == "pending-atlas-allowlist":
+        return HealthReadyResponse(status="ok", database="disabled", details="Read-only preview")
     is_healthy, duration_ms, error_msg = await check_database_health()
 
     if not is_healthy:

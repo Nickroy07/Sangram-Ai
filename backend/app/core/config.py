@@ -140,6 +140,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         """Ensures that dangerous development defaults are strictly rejected in production."""
+        if self.DATABASE_URL == "pending-atlas-allowlist" and not self.PUBLIC_PREVIEW:
+            raise ValueError("Only the read-only preview can run without storage.")
         if self.PUBLIC_PREVIEW:
             if (self.EMAIL_BACKEND != "paused" or self.SMS_BACKEND != "disabled"
                     or self.PUBLIC_FREE_BATTLES_ENABLED or self.INTERNAL_FREE_TRIAL_ENABLED):
@@ -198,7 +200,7 @@ class Settings(BaseSettings):
                     and not url.fragment and not url.query and ":" not in url.netloc.rsplit("@", 1)[-1]
                 ):
                     raise ValueError("Use the Atlas SRV URL with credentials and no query parameters.")
-            elif not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
+            elif self.DATABASE_URL != "pending-atlas-allowlist" and not self.DATABASE_URL.startswith("postgresql+asyncpg://"):
                 raise ValueError("DATABASE_URL requires PostgreSQL with asyncpg or a MongoDB Atlas SRV URL.")
             if not self.EMAIL_FROM.strip() or (self.EMAIL_BACKEND == "smtp" and not self.SMTP_HOST.strip()):
                 raise ValueError("Set SMTP_HOST and EMAIL_FROM before production.")

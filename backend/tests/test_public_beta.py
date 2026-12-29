@@ -33,9 +33,10 @@ def test_launch_blueprint(monkeypatch):
     assert settings.FREE_ONLY and not settings.PUBLIC_FREE_BATTLES_ENABLED
     assert settings.SMS_BACKEND == "disabled" and settings.EMAIL_BACKEND == "paused"
     assert settings.PUBLIC_PREVIEW
+    assert Settings(_env_file=None, DATABASE_URL="pending-atlas-allowlist").PUBLIC_PREVIEW
     monkeypatch.setenv("PUBLIC_PREVIEW", "false")
     monkeypatch.setenv("EMAIL_BACKEND", "resend")
-    for bad in ({"GOOGLE_CLIENT_ID": "invalid"}, {"RESEND_API_KEY": ""},
+    for bad in ({"DATABASE_URL": "pending-atlas-allowlist"}, {"GOOGLE_CLIENT_ID": "invalid"}, {"RESEND_API_KEY": ""},
                 {"PUBLIC_FREE_BATTLES_ENABLED": True}):
         with pytest.raises(ValueError):
             Settings(_env_file=None, **bad)
@@ -159,9 +160,12 @@ async def test_preview_only_serves_read_only_public_routes(monkeypatch, tmp_path
     settings = get_settings()
     monkeypatch.setattr(settings, "PUBLIC_PREVIEW", True)
     monkeypatch.setattr(settings, "EMAIL_BACKEND", "paused")
+    monkeypatch.setattr(settings, "DATABASE_URL", "pending-atlas-allowlist")
     (tmp_path / "index.html").write_text("preview")
     app = create_site(str(tmp_path))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://example.org") as client:
+        ready = await client.get("/health/ready")
+        assert ready.status_code == 200 and ready.json()["database"] == "disabled"
         config = (await client.get("/api/auth/config")).json()
         assert config["email_delivery"] == "paused" and not config["google_enabled"] and not config["sms_enabled"]
         for path in ("/api/models", "/api/billing/plans", "/health/live"):
