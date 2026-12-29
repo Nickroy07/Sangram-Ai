@@ -6,7 +6,7 @@ body {
   font: 1rem/1.5 var(--font-display);
   color-scheme: dark;
 }
-main { width: min(49rem, 94%); margin: auto; padding: clamp(1rem, 5vw, 3rem) 0; }
+main { container-type: inline-size; overflow-wrap: anywhere; width: min(49rem, 94%); margin: auto; padding: clamp(1rem, 5vw, 3rem) 0; }
 header { margin: 0 .25rem 1.4rem; }
 h1 { font-size: clamp(1.65rem, 5vw, 2.75rem); line-height: 1.1; letter-spacing: -.045em; margin: .6rem 0; }
 p { margin: 0; color: var(--studio-muted); }
@@ -36,6 +36,15 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .studio-demo-controls { gap: .2rem; justify-content: space-between; padding-inline: .6rem; }
   .studio-demo-controls button { padding-inline: .32rem; font-size: .8rem; }
   .studio-case-options button { flex: 1 0 auto; max-width: 100%; }
+}
+/* At large text sizes, reserve narrow rows for the disclosure and answer. */
+@container (max-width: 18rem) {
+  .studio-window-dots, .studio-demo-title, .studio-decision-result svg { display: none; }
+  .studio-demo-bar, .studio-demo-body, .studio-decision-result, .studio-perspective {
+    padding-inline: .45rem;
+  }
+  .studio-demo-bar { padding-block: .35rem; }
+  .studio-case-options { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .studio-demo * { animation: none !important; transition: none !important; }

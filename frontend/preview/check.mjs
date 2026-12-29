@@ -63,7 +63,14 @@ try {
   const button = name => page.getByRole('button', { name, exact: true })
   const result = page.getByRole('status').locator('strong')
   const liveControls = page.locator('a,form,input,textarea,iframe,[contenteditable]')
-  for (const width of [320, 390, 768, 1280]) {
+  // A clipped card can lose text without increasing the document width.
+  const checkReflow = async () => {
+    const overflow = await page.locator('main, main *').evaluateAll(nodes => nodes
+      .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
+      .map(el => el.getAttribute('class') || el.tagName))
+    assert.deepEqual(overflow, [], 'Horizontal overflow inside the preview: ' + overflow.join(', '))
+  }
+  for (const [width, scale] of [[320, 1], [320, 2], [390, 1], [768, 1], [1280, 1]]) {
     const start = requests.length
     await page.setViewportSize({ width, height: width === 320 ? 568 : 800 })
     await page.emulateMedia({ reducedMotion: width < 768 ? 'reduce' : 'no-preference' })
@@ -77,11 +84,22 @@ try {
       assert(directives.includes(name + " 'none'"), name + ' must stay blocked')
     }
     assert.equal(await page.locator('link[rel~="preconnect"], link[rel~="dns-prefetch"]').count(), 0)
+    if (scale > 1) {
+      await page.evaluate(factor => {
+        const root = document.documentElement
+        root.style.fontSize = parseFloat(getComputedStyle(root).fontSize) * factor + 'px'
+      }, scale)
+      await checkReflow()
+    }
     assert.equal(await button('Engineering').getAttribute('aria-pressed'), 'true')
     assert.equal(await button('One team').getAttribute('aria-pressed'), 'true')
     assert.equal(await result.innerText(), 'Start with a modular monolith.')
     await page.keyboard.press('Tab')
     assert(await button('Engineering').evaluate(el => el.matches(':focus-visible')))
+    // The sticky notice must leave room for keyboard focus after text resizing.
+    const bar = await page.locator('.studio-demo-bar').boundingBox()
+    const first = await button('Engineering').boundingBox()
+    assert(bar.y >= 0 && bar.y + bar.height <= first.y && first.y + first.height <= page.viewportSize().height)
     await button('One team').focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Space')
@@ -91,10 +109,12 @@ try {
     for (const category of ['Product', 'Research', 'Engineering']) {
       await button(category).click()
       const options = page.getByRole('group', { name: 'Change the assumption' }).getByRole('button')
+      await checkReflow()
       const initial = await result.innerText()
       if (width < 768) await options.last().tap()
       else await options.last().click()
       assert.notEqual(await result.innerText(), initial)
+      await checkReflow()
       assert.equal(await liveControls.count(), 0)
       if (width < 768) await options.first().tap()
       else await options.first().click()
@@ -118,7 +138,7 @@ try {
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, ''])
     assert.deepEqual(requests.slice(start).sort(), assets.map(file => origin + file).sort())
     assert.deepEqual(errors, [])
-    console.log(width, 'px passed • only HTML, CSS and JS • zero axe violations')
+    console.log(width, 'px', scale * 100 + '% text passed • only HTML, CSS and JS • zero axe violations')
   }
 } finally {
   await browser.close()
