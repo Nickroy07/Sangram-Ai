@@ -268,7 +268,7 @@ async def test_cost_at_worker_boundary(isolated, db_factory, monkeypatch, bad_co
         await asyncio.wait_for(arrived.wait(), timeout=5)
         cost = bad_cost if payload["model"] == ROUTES["gemma"] else "0"
         usage = "{}" if cost == "missing" else '{"cost":' + cost + '}'
-        body = '{"choices":[{"message":{"content":"A fictional answer."}}],"usage":' + usage + '}'
+        body = '{"choices":[{"finish_reason":"stop","message":{"content":"A fictional answer."}}],"usage":' + usage + '}'
         return httpx.Response(200, content=body.encode())
 
     monkeypatch.setattr(battle_service, "charge_dispatch", charge)
@@ -294,3 +294,19 @@ async def test_cost_at_worker_boundary(isolated, db_factory, monkeypatch, bad_co
         assert len((await db.scalars(select(BattleMessage.id))).all()) == (8 if valid else 0)
         assert [kind for _, kind in await receipts(db)] == ["request"] * expected
     print(f"cost_case={bad_cost} status={result.status} intercepted={expected} synthesis={synthesis}")
+
+
+@pytest.mark.parametrize("choice", [
+    {}, {"finish_reason": None}, {"finish_reason": "length"}, {"finish_reason": "content_filter"},
+    {"finish_reason": "error"}, {"finish_reason": "tool_calls"}, {"finish_reason": "unknown"},
+    {"finish_reason": "stop", "error": {"message": "private diagnostic"}},
+    {"finish_reason": "stop", "message": {"content": "partial", "refusal": "declined"}},
+    {"finish_reason": "stop", "message": {"content": "partial", "tool_calls": [{}]}},
+    {"finish_reason": "stop", "message": {"content": "  "}},
+])
+def test_reject_incomplete_answer(choice):
+    data = {"choices": [{"message": {"content": "partial"}, **choice}]}
+    with pytest.raises(AppException) as exc:
+        model_gateway.completed_answer(data)
+    assert exc.value.status_code == 502 and not exc.value.retryable
+    assert "partial" not in str(exc.value) and "private diagnostic" not in str(exc.value)

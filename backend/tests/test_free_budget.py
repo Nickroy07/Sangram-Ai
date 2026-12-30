@@ -81,7 +81,7 @@ async def test_zero_price_request(monkeypatch):
     charge = AsyncMock()
     monkeypatch.setattr("app.services.battle_service.charge_dispatch", charge)
     response = MagicMock()
-    response.json.return_value = {"choices": [{"message": {"content": "ok"}}], "usage": {"cost": 0}}
+    response.json.return_value = {"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}], "usage": {"cost": 0}}
     post = AsyncMock(return_value=response)
     monkeypatch.setattr("httpx.AsyncClient.post", post)
     assert await gateway.complete("gemma", "system", "prompt") == "ok"

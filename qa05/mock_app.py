@@ -80,7 +80,7 @@ async def intercept(self, request):
     await asyncio.sleep(0.55)
     answer = ("Mock verdict: start with a small garden and review water use."
               if turn == 8 else f"Mock round {1 + turn // 2}, response {1 + turn % 2}. Test one garden plot first.")
-    return httpx.Response(200, json={"choices": [{"message": {"content": answer}}], "usage": {"cost": 0}})
+    return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": answer}}], "usage": {"cost": 0}})
 
 
 async def main():

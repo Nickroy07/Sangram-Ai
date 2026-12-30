@@ -3,6 +3,7 @@ import asyncio
 import json
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -11,7 +12,8 @@ from app.services import battle_service, battle_stream_service, free_budget
 from app.services.model_gateway import FREE_MODELS
 
 
-async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch):
+@pytest.mark.parametrize("synthesis_finish", ["stop", "length"])
+async def test_verified_free_battle(client, client_b, outbox, db_factory, monkeypatch, synthesis_finish):
     monkeypatch.setattr(get_settings(), "FREE_ONLY", True)
     monkeypatch.setattr(get_settings(), "ENVIRONMENT", "test")
     monkeypatch.setattr(get_settings(), "INTERNAL_FREE_TRIAL_ENABLED", True)
@@ -38,7 +40,9 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
         assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
         calls.append(body)
         answer = verdict if len(calls) == 9 else f"argument-{len(calls)}"
-        return httpx.Response(200, json={"choices": [{"message": {"content": answer}}], "usage": {"cost": 0}})
+        choice = {"finish_reason": synthesis_finish if len(calls) == 9 else "stop",
+                  "message": {"content": answer}}
+        return httpx.Response(200, json={"choices": [choice], "usage": {"cost": 0}})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", provider)
 
@@ -75,7 +79,6 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
     await asyncio.wait_for(finished.wait(), timeout=10)
     path = "/api/battles/" + created.json()["battleId"]
     result = (await client.get(path)).json()
-    assert result["status"] == "completed" and result["finalAnswer"] == verdict
     assert len(calls) == 9
     prompts = [call["messages"][-1]["content"] for call in calls]
     assert prompts[0] == prompts[1] and "argument-" not in prompts[0]
@@ -93,16 +96,27 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
     assert {m["challenges"] for m in result["messages"][2:4]} == {"argument-1", "argument-2"}
     assert len(result["messages"]) == 8 and len(result["roundSummaries"]) == 4
     events = await asyncio.wait_for(client.get(created.json()["streamUrl"]), timeout=5)
-    assert events.text.count("event: battle.final\n") == 1 and verdict in events.text
-    assert (await client.get("/api/battles")).json()["items"][0]["summary"] == verdict
+    history = (await client.get("/api/battles")).json()["items"][0]
     saved = await client.post("/api/saved", json={
         "battleId": created.json()["battleId"], "question": "stale text",
         "finalAnswer": "stale text", "fighters": [],
     })
-    assert saved.is_success, saved.text
-    record = (await client.get("/api/saved")).json()["items"][0]
-    assert record["question"] == payload["question"] and record["finalAnswer"] == verdict
-    assert record["fighters"] == [payload["modelA"], payload["modelB"]]
+    if synthesis_finish == "length":
+        # Even plausible text can be cut off. Never publish or save it as a verdict.
+        assert result["status"] == history["status"] == "failed"
+        assert verdict not in result["finalAnswer"] and verdict not in history["summary"]
+        assert "event: battle.error\n" in events.text and "event: battle.final\n" not in events.text
+        assert verdict not in events.text
+        assert saved.status_code == 422
+        assert not (await client.get("/api/saved")).json()["items"]
+    else:
+        assert result["status"] == "completed" and result["finalAnswer"] == verdict
+        assert events.text.count("event: battle.final\n") == 1 and verdict in events.text
+        assert history["summary"] == verdict
+        assert saved.is_success, saved.text
+        record = (await client.get("/api/saved")).json()["items"][0]
+        assert record["question"] == payload["question"] and record["finalAnswer"] == verdict
+        assert record["fighters"] == [payload["modelA"], payload["modelB"]]
 
     other = {**account, "email": "other@example.org"}
     assert (await client_b.post("/api/auth/register", json=other)).status_code == 201

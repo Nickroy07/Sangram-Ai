@@ -47,6 +47,28 @@ def require_zero_reported_cost(data: dict) -> None:
     )
 
 
+def completed_answer(data: dict) -> str:
+    """Accept only one normally finished text completion, even on HTTP 200."""
+    choices = data.get("choices")
+    if isinstance(choices, list) and len(choices) == 1 and isinstance(choices[0], dict):
+        choice = choices[0]
+        message = choice.get("message")
+        if (choice.get("finish_reason") == "stop" and data.get("error") is None
+                and choice.get("error") is None and isinstance(message, dict)
+                and not message.get("refusal") and not message.get("tool_calls")):
+            content = message.get("content")
+            if isinstance(content, str) and content.strip():
+                return content.strip()
+
+    # Never include partial provider output or error details in a client response.
+    raise AppException(
+        code=AppErrorCode.API_FAILURE,
+        message="The provider did not return a complete answer.",
+        status_code=502,
+        retryable=False,
+    )
+
+
 MODEL_MAP = {
     "chatgpt": ("openai", "gpt-4o-mini"),
     "gemini": ("google", "gemini-3.5-flash"),
@@ -300,7 +322,7 @@ class ModelGatewayService:
                     except (ValueError, InvalidOperation):
                         data = {}
                     require_zero_reported_cost(data)
-                    text = data["choices"][0]["message"]["content"]
+                    return completed_answer(data)
                 elif provider == "anthropic":
                     response = await client.post(
                         "https://api.anthropic.com/v1/messages",
