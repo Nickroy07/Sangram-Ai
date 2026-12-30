@@ -11,6 +11,7 @@ import httpx
 from app.core.config import get_settings
 from app.core.errors import AppErrorCode, AppException, ForbiddenError, ValidationError
 from app.schemas.model import ModelProfile
+from app.services import groq_preview
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,8 @@ class ModelGatewayService:
             raise ValidationError("Selected model is unavailable for the free beta.")
 
     def provider_for(self, model_id: str) -> tuple[str, str, str]:
+        if self.settings.GROQ_PREVIEW_MODE != "off":
+            return groq_preview.route(self.settings, model_id)
         # Both create/retry and BudgetedGateway call this before recording usage.
         if self.settings.FREE_ONLY and model_id not in _PINNED_ROUTES:
             raise ValidationError("Selected model is not configured for the free beta.")
@@ -100,6 +103,11 @@ class ModelGatewayService:
 
     async def get_active_models(self) -> List[ModelProfile]:
         from app.api.v1.models import MODELS_CATALOG
+
+        if self.settings.GROQ_PREVIEW_MODE == "live":
+            return [m.model_copy(update={"is_available": groq_preview.permitted(self.settings)})
+                    for m in MODELS_CATALOG if m.id in groq_preview.PAIR
+                    and m.apiModel == groq_preview.PAIR[m.id] and m.provider == "Groq"]
 
         result = []
         for model in MODELS_CATALOG:
@@ -262,6 +270,9 @@ class ModelGatewayService:
         )
 
     async def complete(self, model_id: str, system_prompt: str, user_message: str, history: str = "") -> str:
+        if self.settings.GROQ_PREVIEW_MODE != "off":
+            prompt = f"{history}\n\n{user_message}" if history else user_message
+            return await groq_preview.complete(self.settings, model_id, system_prompt, prompt)
         provider, api_model, key = self.provider_for(model_id)
         self._check_route(model_id, provider, api_model)
         prompt = f"{history}\n\n{user_message}" if history else user_message

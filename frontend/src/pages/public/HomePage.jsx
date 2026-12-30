@@ -88,17 +88,18 @@ export const HomePage = () => {
         <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
-            <p className="studio-kicker"><span /> {preview ? 'Public preview' : 'The multi-model workspace'}</p>
+            <p className="studio-kicker"><span /> {authConfig.free_battles ? 'Free AI battles' : preview ? 'Public preview' : 'The multi-model workspace'}</p>
             <h1>Good answers<br />welcome <em>pushback.</em></h1>
             <p className="studio-hero-sub">Ask two AI models the same question. See where they disagree, which assumption tips the decision, and what changes when that assumption changes.</p>
             <div className="studio-actions">
-              {preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
+              {authConfig.free_battles ? <Link to="/app/arena/new" className="studio-primary">Start a free battle <StudioIcon name="arrow" /></Link> :
+              preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
                 <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
               {preview && authConfig.google_enabled
                 ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
                 : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
-            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
+            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.free_battles ? 'GPT-OSS 120B vs 20B · 4 rounds · 1 free battle per account and 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
           </div>
           <ArenaStudio Action={preview ? undefined : ArenaLink} />
         </div>

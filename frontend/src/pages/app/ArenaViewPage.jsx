@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { battlesApi, savedApi, subscribeBattle } from '../../services/api'
 import { useToast } from '../../context/ToastContext'
+import { useAuth } from '../../context/AuthContext'
 import { Button } from '../../components/common/Button'
 import { StudioIcon } from '../../components/ArenaStudio'
 
@@ -11,6 +12,7 @@ export const ArenaViewPage = () => {
 }
 
 function BattleReplay({ id }) {
+  const { authConfig } = useAuth()
   const [attempt, setAttempt] = useState(0)
   const { showToast } = useToast()
   const [battle, setBattle] = useState(null)
@@ -151,7 +153,8 @@ function BattleReplay({ id }) {
           <div className="verdict-text-box"><p>{battle.finalAnswer || 'No recommendation was returned.'}</p></div>
           {battle.agreement?.score != null && <p className="text-muted">Agreement score: {battle.agreement.score}{battle.agreement.note ? ` · ${battle.agreement.note}` : ''}</p>}
           <div className="verdict-actions-row">
-            <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>
+            {authConfig.free_battles ? <Link to="/app/history" className="studio-secondary">View history</Link> :
+              <Button variant="primary" className="w-full" onClick={saveToLibrary} loading={saving} disabled={saved || running || !battle.finalAnswer}>{saved ? 'Saved' : 'Save answer'}</Button>}
             <Button variant="outline" className="w-full mt-2" onClick={copyAnswer} disabled={!battle.finalAnswer}>Copy recommendation</Button>
           </div>
         </div>

@@ -26,7 +26,10 @@ function Composer({ preferences, search }) {
   const inFlight = useRef(false)
   const lastRequest = useRef(null)
   const {length, contextLength, valid} = draftLimits(question, context)
-  const canStart = choices.ready && valid && !busy
+  const [consent, setConsent] = useState(false)
+  const groq = choices.models[0]?.provider === 'Groq'
+  const tooLong = groq && new TextEncoder().encode(question.trim() + context).length > 1600
+  const canStart = choices.ready && valid && !busy && !tooLong && (!groq || consent)
   const badQuestion = length > 1000 || (question.length > 0 && length < 10)
   const badContext = contextLength > 4000
 
@@ -40,6 +43,7 @@ function Composer({ preferences, search }) {
       const [modelA, modelB] = choices.order
       const [archetypeA, archetypeB] = choices.perspectives
       const payload = { question: question.trim(), context, modelA, modelB, archetypeA, archetypeB }
+      if (groq && consent) payload.consent = 'groq-v1'
       // An interrupted response may already have started a battle on the server.
       const signature = JSON.stringify(payload)
       if (lastRequest.current?.signature !== signature) {
@@ -49,7 +53,7 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
-      setFailure(err.status === 429 ? 'quota' : 'connection')
+      setFailure(err.status === 429 ? err.message : 'Could not start this battle. Check your connection or sign in again.')
       inFlight.current = false
       setBusy(false)
     }
@@ -106,10 +110,15 @@ function Composer({ preferences, search }) {
             onClick={() => { setQuestion(question); promptRef.current?.focus() }}>{label}</button>)}
         </div>}
         <ModelChoices choices={choices}/>
+        {tooLong && <p className="aw-invalid" role="alert">Shorten your question and context to 1,600 bytes combined.</p>}
+        {groq && <label className="aw-consent">
+          <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+          <span>I agree to send my question, context and debate replies to Groq and save them in my Sangram history.
+          Groq may retain content for safety and reliability. Leave out private information.</span>
+        </label>}
         {failure && <div role="alert" className="aw-warning">
-          <strong>{failure === 'quota' ? 'Free beta limit reached' : 'Could not start this battle'}</strong>
-          <p>{failure === 'quota' ? 'Try again when a slot opens. Your draft is still here.' :
-            'Check your connection and retry. Your draft is still here.'}</p>
+          <strong>{failure}</strong>
+          <p>Your draft is still here.</p>
         </div>}
         <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
@@ -121,7 +130,8 @@ function Composer({ preferences, search }) {
     </form>
     <footer>
       <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Failed attempts count.</p>
-      <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>
+      {groq ? <p>AI can make mistakes. Check important claims. <a href="/privacy">Privacy</a></p> :
+        choices.ready && <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>}
     </footer>
   </section>
 }

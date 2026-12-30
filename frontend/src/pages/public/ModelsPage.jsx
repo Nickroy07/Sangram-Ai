@@ -15,7 +15,7 @@ export const ModelsPage = () => {
   }, []);
   const available = models.filter(m => m.is_available);
   const ready = selectedModels.length === 2 && selectedModels.every(id => available.some(m => m.id === id));
-  const freeBeta = models.some(m => m.provider === 'OpenRouter' && m.apiModel?.endsWith(':free'));
+  const freeBeta = models.some(m => m.provider === 'Groq' || (m.provider === 'OpenRouter' && m.apiModel?.endsWith(':free')));
 
   const toggleSelect = (id) => {
     if (!available.some(m => m.id === id)) return;

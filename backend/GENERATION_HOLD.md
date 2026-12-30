@@ -1,4 +1,7 @@
-# Task 03 · Provider clearance decision
+# Task 03 · OpenRouter clearance decision
+
+The [Groq Free preview](../FREE_BETA.md) has a separate project, credentials and explicit
+release switch. This hold continues to apply to the OpenRouter routes below.
 
 **HOLD.** Public generation remains unavailable. Only Nikhil can decide whether to revisit this after independent verification. The optional production switch is off. See [the deployment guide](../deploy/FREE_LAUNCH.md) for the current release checks. The review below records the previous test-only policy.
 

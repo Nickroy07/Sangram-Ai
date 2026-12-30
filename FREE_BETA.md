@@ -1,4 +1,27 @@
-# Sangram free beta — January 1 target
+# Sangram free beta
+
+## Google preview on Groq Free
+
+Use a separate Groq Free project with only `openai/gpt-oss-120b` and `openai/gpt-oss-20b` allowed.
+Keep the organization on Free without a payment method. Disable the integration **before**
+any billing change. These models are also sold on paid plans. Response rate headers can
+detect drift after a call and cannot establish a plan or prevent a first paid call.
+
+The Render dashboard holds the private `GROQ_PREVIEW_KEY` and `GROQ_PREVIEW_MODE`.
+With mode `off` (default), no preview battle routes exist. With mode `check`, each process
+startup runs a fixed four-round garden debate plus one synthesis without user input.
+Check `battle_check` in the public auth config, then promptly change the mode to `live`
+on success or `off` on failure. Never leave check mode on an idle service.
+Live mode runs no startup inference. It requires Google preview, verified accounts,
+explicit consent, exact origins, and a one-worker deployment. The site allows one
+active debate, one per account and four sitewide in a rolling 24 hours.
+Failed runs consume slots. No automatic model or provider fallback is supported.
+For rollback, set mode to `off`, save and deploy, then verify `free_battles` is false.
+
+Keep `PUBLIC_FREE_BATTLES_ENABLED` and `INTERNAL_FREE_TRIAL_ENABLED` false. The following
+historical notes refer only to the separate, disabled OpenRouter pathway.
+
+## OpenRouter review archive
 
 **Status: HOLD until all staging gates pass.** No paid routing, purchased credits, automatic top-ups, or BYOK. A public model listing is not evidence of a completed $0 battle.
 

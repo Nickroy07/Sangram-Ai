@@ -29,7 +29,7 @@ class BattleStreamService(IBattleStreamService):
                 ))).scalar_one_or_none()
                 if not row:
                     raise NotFoundError("Battle was not found.")
-                if user_id and row.user_id and row.user_id != user_id:
+                if user_id and row.user_id != user_id:
                     raise ForbiddenError("You do not have access to this battle.")
 
                 # Extract pure Python dictionaries inside the active session
@@ -100,4 +100,4 @@ class BattleStreamService(IBattleStreamService):
                 return
             if status not in {"pending", "running"}:
                 return
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(1.5 if getattr(db.get_bind().dialect, "sangram_atlas", False) else 0.35)

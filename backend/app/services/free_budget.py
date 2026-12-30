@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, func, select, text
 
 from app.core.errors import ForbiddenError, RateLimitError
+from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.proposals.entities import Battle, FreeBudgetEvent as Event, User
 
@@ -39,6 +40,12 @@ async def reserve_battle(db, user_id, now):
         raise RateLimitError("Free beta allows one battle per account every 24 hours.")
     if len(users) >= 4:
         raise RateLimitError("All four free beta slots are in use. Try again later.")
+    if get_settings().GROQ_PREVIEW_MODE == "live":
+        busy = await db.scalar(select(Battle.id).where(Battle.status.in_(("pending", "running"))).limit(1))
+        recent = await db.scalar(select(Event.id).where(
+            Event.kind == "request", Event.at > now - timedelta(minutes=1)).limit(1))
+        if busy or recent:
+            raise RateLimitError("The arena is busy. Please wait a minute and try again.")
     db.add(Event(kind="battle", user_id=user_id, at=now))
     await db.flush()
 

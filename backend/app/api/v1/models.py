@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from app.core.errors import NotFoundError
 from app.schemas.model import ArchetypeProfile, ModelAccent, ModelProfile
 from app.services.model_gateway import FREE_MODELS, ModelGatewayService
+from app.services.groq_preview import PAIR
 
 router = APIRouter(tags=["AI Model Catalog"])
 
@@ -115,6 +116,14 @@ for alias, title, api_id, index in (
         desc=("Free beta model via OpenRouter. Availability varies with capacity."
               if alias in FREE_MODELS else "Retired beta model; historical records only."),
         is_available=False,
+    ))
+
+for index, (alias, model_id) in enumerate(PAIR.items()):
+    MODELS_CATALOG.append(ModelProfile(
+        id=alias, name="GPT-OSS 120B" if alias == "oss120" else "GPT-OSS 20B",
+        provider="Groq", modelLabel=model_id, apiModel=model_id,
+        accent=MODELS_CATALOG[index].accent, is_available=False,
+        desc="OpenAI open-weight model served on Groq Free. Capacity is limited.",
     ))
 
 ARCHETYPES_CATALOG: List[ArchetypeProfile] = [

@@ -6,6 +6,12 @@ const free = {
 
 export function freePair(catalog) {
   if (!Array.isArray(catalog)) return []
+  if (catalog.some(m => m?.provider === 'Groq')) {
+    const pair = [['oss120', 'openai/gpt-oss-120b'], ['oss20', 'openai/gpt-oss-20b']]
+      .map(([id, apiModel]) => catalog.find(m => m?.id === id && m.provider === 'Groq' &&
+        m.apiModel === apiModel && m.is_available === true))
+    return catalog.length === 2 && pair.every(Boolean) ? pair : []
+  }
   const pair = []
   for (const [id, apiModel] of Object.entries(free)) {
     const matches = catalog.filter(m => m?.id === id)

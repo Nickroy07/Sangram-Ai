@@ -5,6 +5,15 @@
   font-family:Inter, "Segoe UI", Arial, sans-serif; color-scheme:dark;
 }
 .aw-shell.dashboard-shell { display:grid; grid-template-columns:240px minmax(0,1fr); align-items:start }
+.aw-shell.dashboard-shell.free-arena { display:block; height:auto; overflow:visible }
+.free-arena > nav { display:flex; align-items:center; flex-wrap:wrap; gap:clamp(12px,3vw,34px); padding:20px 5%; border-bottom:1px solid var(--aw-line); font-size:14px }
+.free-arena > nav a:first-child { color:var(--aw-mint); margin-right:auto; font-weight:700 }
+.free-arena > nav a:hover, .aw-workspace footer a { color:var(--aw-mint); text-decoration:underline }
+.free-arena > main { width:min(1140px,94%); margin:auto; padding:clamp(28px,6vh,80px) 0 64px; overflow-wrap:anywhere }
+.aw-consent { display:flex; align-items:start; gap:12px; color:#ced2d9; text-align:left; font-size:13px; line-height:1.55; cursor:pointer; margin:16px 0 }
+.aw-consent input { flex:0 0 18px; width:18px; height:18px; margin:2px 0 0; accent-color:var(--aw-mint) }
+.aw-consent span { min-width:0 }
+@media(max-width:540px){.free-arena > nav { font-size:12px; padding:18px 3%; gap:10px }}
 .aw-shell :is(.aw-side,.aw-top,.aw-workspace), .aw-setup { line-height:1.45; font-size:14px }
 :is(.aw-side,.aw-top,.aw-workspace,.aw-setup) :is(button,select,input[type=radio]) { cursor:pointer; font:inherit }
 :is(.aw-side,.aw-top,.aw-workspace,.aw-setup) button:disabled { cursor:not-allowed; opacity:.56 }

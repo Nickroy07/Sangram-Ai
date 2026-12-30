@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GoogleSignInButton } from './components/common/GoogleSignInButton';
 import { ToastProvider } from './context/ToastContext';
@@ -66,8 +66,10 @@ function AccountStatus() {
     if (user) return <section className="auth-box">
       <h1 className="auth-title">Welcome, {user.name}</h1>
       <p className="auth-sub">Signed in with Google as {user.email}</p>
-      <p className="auth-sub">Try a sample debate while live battles are paused.</p>
+      <p className="auth-sub">{authConfig.free_battles ? 'Start a free debate or return to your battle history.' : 'Try a sample debate while live battles are paused.'}</p>
       <div style={{ display: 'grid', gap: 16 }}>
+        {authConfig.free_battles && <Link to="/app/arena/new" className="studio-primary">Start a free battle</Link>}
+        {authConfig.free_battles && <Link to="/app/history" className="studio-secondary">Battle history</Link>}
         <Link to="/home" className="studio-primary" style={{ color: '#181329' }}>Explore the examples</Link>
         <button type="button" className="studio-secondary" disabled={busy} onClick={async () => {
           setBusy(true);
@@ -94,6 +96,24 @@ function AccountStatus() {
   </section>
 }
 
+function FreeArena() {
+  const { user } = useAuth();
+  if (!user) return <AuthLayoutForBattle />;
+  return <div className="aw-shell dashboard-shell free-arena">
+    <nav aria-label="Free arena">
+      <Link to="/home">Sangram AI</Link><Link to="/app/arena/new">New battle</Link>
+      <Link to="/app/history">History</Link><Link to="/account">My account</Link>
+    </nav>
+    <main><Outlet /></main>
+  </div>
+}
+
+function AuthLayoutForBattle() {
+  return <div className="auth-layout"><main className="auth-main">
+    <div className="auth-container"><AccountStatus /></div>
+  </main></div>
+}
+
 function AppRoutes() {
   const { authConfig, loading } = useAuth();
   if (!authConfig.email_delivery && loading) return <main role="status" className="studio-entry">Loading Sangram AI…</main>;
@@ -113,6 +133,13 @@ function AppRoutes() {
         <Route path="/cookie-policy" element={<CookiePolicyPage />} />
         <Route path="/cookies" element={<CookiePolicyPage />} />
       </Route>
+      {authConfig.free_battles && <Route path="/app" element={<FreeArena />}>
+        <Route index element={<ArenaNewPage />} />
+        <Route path="arena" element={<ArenaNewPage />} />
+        <Route path="arena/new" element={<ArenaNewPage />} />
+        <Route path="arena/:id" element={<ArenaViewPage />} />
+        <Route path="history" element={<HistoryPage />} />
+      </Route>}
       <Route element={<AuthLayout />}>
         <Route path="*" element={<AccountStatus />} />
       </Route>

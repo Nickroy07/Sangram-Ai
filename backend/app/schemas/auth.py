@@ -168,6 +168,8 @@ class AuthConfigResponse(BaseSchema):
 
 class PreviewAuthConfigResponse(AuthConfigResponse):
     check_session: bool = False
+    free_battles: bool = False
+    battle_check: Optional[str] = None
 
 
 class MobileSendRequest(BaseSchema):

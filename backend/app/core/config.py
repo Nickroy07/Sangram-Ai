@@ -114,6 +114,8 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash"
     GROQ_API_KEY: str = ""
+    GROQ_PREVIEW_MODE: Literal["off", "check", "live"] = "off"
+    GROQ_PREVIEW_KEY: SecretStr = SecretStr("")
     MISTRAL_API_KEY: str = ""
     XAI_API_KEY: str = ""
     DB_POOL_SIZE: int = 10
@@ -153,10 +155,16 @@ class Settings(BaseSettings):
                 or self.COOKIE_DOMAIN or self.COOKIE_SAMESITE == "none"
             ):
                 raise ValueError("Preview accounts require the single approved domain and host-only cookies.")
+        if self.GROQ_PREVIEW_MODE != "off":
+            if not (self.ENVIRONMENT == "production" and self.PREVIEW_GOOGLE_ACCOUNTS
+                    and self.FREE_ONLY and not self.PUBLIC_FREE_BATTLES_ENABLED
+                    and not self.INTERNAL_FREE_TRIAL_ENABLED and not self.OPENROUTER_API_KEY
+                    and self.GROQ_PREVIEW_KEY.get_secret_value().startswith("gsk_")):
+                raise ValueError("Groq preview requires the dedicated free project and Google preview.")
         if self.PUBLIC_PREVIEW:
             if (self.EMAIL_BACKEND != "paused" or self.SMS_BACKEND != "disabled"
                     or self.PUBLIC_FREE_BATTLES_ENABLED or self.INTERNAL_FREE_TRIAL_ENABLED):
-                raise ValueError("Public preview requires paused email, disabled SMS and no generation.")
+                raise ValueError("Preview requires paused email, disabled SMS and no OpenRouter or trials.")
         elif self.EMAIL_BACKEND == "paused":
             raise ValueError("Paused email is only available during public preview.")
         if self.ENVIRONMENT == "production":

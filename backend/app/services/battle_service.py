@@ -233,7 +233,7 @@ class BattleService(IBattleService):
         ))).scalar_one_or_none()
         if not row:
             raise NotFoundError("Battle was not found.")
-        if user_id and row.user_id and row.user_id != user_id:
+        if user_id and row.user_id != user_id:
             raise ForbiddenError("You do not have access to this battle.")
         from app.api.v1.models import MODELS_CATALOG, ARCHETYPES_CATALOG
         models = {item.id: item for item in MODELS_CATALOG}

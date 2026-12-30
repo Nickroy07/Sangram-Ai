@@ -46,15 +46,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         f"[env={settings.ENVIRONMENT}, debug={settings.DEBUG}]"
     )
 
-    # Note: External AI model providers, payment gateways, and email services
-    # receive no user requests at startup. The optional monitor only reads public metadata.
-
     monitor = None
+    if settings.GROQ_PREVIEW_MODE == "check":
+        # Operator-only rollout check. Live instances never send startup completions.
+        from app.services.groq_preview import check_pair
+        monitor = asyncio.create_task(check_pair(settings), name="groq-release-check")
     if settings.ENVIRONMENT == "production" and settings.PUBLIC_FREE_BATTLES_ENABLED:
         from app.services.free_catalog_check import monitor_pair
         monitor = asyncio.create_task(monitor_pair(), name="free-model-health")
     recovery = None
-    if not settings.PUBLIC_PREVIEW and settings.DATABASE_URL.startswith(
+    if (not settings.PUBLIC_PREVIEW or settings.GROQ_PREVIEW_MODE == "live") and settings.DATABASE_URL.startswith(
         ("postgresql+asyncpg://", "mongodb+srv://", "mongodb://")
     ):
         recovery = asyncio.create_task(recovery_loop(), name="battle-recovery")
@@ -235,10 +236,13 @@ def create_app() -> FastAPI:
 
         @app.get(f"{settings.API_V1_PREFIX}/auth/config")
         async def preview_config(request: Request) -> PreviewAuthConfigResponse:
+            from app.services import groq_preview
             enabled = google_access and f"https://{request.headers.get('host')}" == settings.FRONTEND_URL
             return PreviewAuthConfigResponse(
                 email_delivery="paused",
                 google_enabled=enabled,
+                free_battles=enabled and settings.GROQ_PREVIEW_MODE == "live",
+                battle_check=groq_preview.check_status if settings.GROQ_PREVIEW_MODE == "check" else None,
                 check_session=enabled and bool(
                     request.cookies.get(settings.ACCESS_COOKIE_NAME) or request.cookies.get(settings.REFRESH_COOKIE_NAME)
                 ),
@@ -248,6 +252,9 @@ def create_app() -> FastAPI:
         if google_access:
             from app.api.v1.preview_accounts import router as account_router
             app.include_router(account_router, prefix=settings.API_V1_PREFIX)
+            if settings.GROQ_PREVIEW_MODE == "live":
+                from app.api.v1.preview_battles import router as preview_battles
+                app.include_router(preview_battles, prefix=settings.API_V1_PREFIX)
 
         app.get(f"{settings.API_V1_PREFIX}/billing/plans")(get_plans)
         app.include_router(model_router, prefix=settings.API_V1_PREFIX)
