@@ -115,7 +115,7 @@ export const ArenaViewPage = () => {
           </div>
         </div>
       </section>}
-    <details key={running ? 'progress' : 'review'} open={running} className="mt-6">
+    <details defaultOpen={running} className="mt-6">
       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
     <div className="studio-round-toolbar">
       <nav className="stage-nav-pillbox" aria-label="Debate rounds">
@@ -134,6 +134,7 @@ export const ArenaViewPage = () => {
     </div>
       <section className="debate-stream-column" aria-labelledby="studio-round-title">
         <div className="column-title-bar"><h2 id="studio-round-title" className="column-title">Round {round} · {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'}</h2></div>
+        <p className="studio-sr-only" role="status">Round {round}: {visibleMessages.length} {visibleMessages.length === 1 ? 'response' : 'responses'} available.</p>
         <div className="debate-rounds-stack">
           {!visibleMessages.length && <p className="studio-catalog-note">{running ? (round > liveRound ? 'This round hasn’t started yet.' : 'No responses yet for this round.') : 'No responses were recorded for this round.'}</p>}
           {visibleMessages.map((message) => <article key={message.id} className="debate-round-box">

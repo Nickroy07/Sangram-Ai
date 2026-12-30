@@ -16,11 +16,7 @@ export const AppModelsPage = () => {
             The foundational architectures available for deployment into your dialectic arena.
           </p>
         </div>
-        <Link to="/app/arena">
-          <Button variant="primary" icon="⚔">
-            Launch New Arena Battle
-          </Button>
-        </Link>
+        <Link to="/app/arena" className="btn btn-primary btn-md"><span className="btn-icon-left" aria-hidden="true">⚔</span><span className="btn-text">Launch New Arena Battle</span></Link>
       </div>
 
       <div className="models-clean-grid mt-6">
@@ -52,11 +48,7 @@ export const AppModelsPage = () => {
             </div>
 
             <div className="model-card-action mt-4">
-              <Link to="/app/arena" className="w-full block">
-                <Button variant="outline" size="sm" className="w-full">
-                  Deploy in Arena →
-                </Button>
-              </Link>
+              <Link to="/app/arena" className="w-full block btn btn-outline btn-sm w-full"><span className="btn-text">Deploy in Arena →</span></Link>
             </div>
           </div>
         ))}

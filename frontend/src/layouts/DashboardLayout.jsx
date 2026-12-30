@@ -17,6 +17,15 @@ export const DashboardLayout = () => {
       if (event.key === 'Escape') {
         setSidebarOpen(false);
         document.getElementById('dashboard-menu-toggle')?.focus();
+      } else if (event.key === 'Tab') {
+        const menu = document.getElementById('workspace-nav');
+        const focusable = [...(menu?.querySelectorAll('a[href], button:not([disabled])') || [])]
+          .filter((element) => element.getClientRects().length > 0);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }
     };
     window.addEventListener('keydown', closeOnEscape);
@@ -80,7 +89,7 @@ export const DashboardLayout = () => {
       )}
 
       {/* Modern Compact Sidebar */}
-      <aside id="workspace-nav" className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+      <aside id="workspace-nav" aria-label="Workspace navigation" className={`dashboard-sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
         <div className="sidebar-inner">
           {/* Header Brand */}
           <div className="sidebar-brand">

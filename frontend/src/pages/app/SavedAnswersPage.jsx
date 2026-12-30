@@ -50,7 +50,9 @@ export const SavedAnswersPage = () => {
       </div>
 
       <div className="search-bar-wrap mt-6">
+        <label htmlFor="saved-search" className="sr-only">Search saved answers</label>
         <input
+          id="saved-search"
           type="text"
           className="clean-input"
           placeholder="Filter saved ADR records by keyword or topic..."
@@ -60,7 +62,7 @@ export const SavedAnswersPage = () => {
       </div>
 
       <div className="saved-clean-list mt-6">
-        {loading ? <p className="text-muted">Loading saved answers…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
+        {loading ? <p className="text-muted" role="status">Loading saved answers…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
           <div className="empty-panel text-center py-8">
             <p className="text-muted">No saved answers yet. In any arena debate, click 'Save as ADR Record'.</p>
           </div>
@@ -77,7 +79,7 @@ export const SavedAnswersPage = () => {
                   className="remove-cross-btn"
                   onClick={() => handleRemove(item.id)}
                   title="Remove from saved"
-                  aria-label="Remove from saved"
+                  aria-label={`Remove saved answer: ${item.question}`}
                 >
                   ✕
                 </button>
@@ -95,11 +97,7 @@ export const SavedAnswersPage = () => {
                   <Button variant="outline" size="sm" onClick={() => handleCopy(item.finalAnswer)}>
                     📋 Copy Text
                   </Button>
-                  <Link to={`/app/arena/${item.battleId}`}>
-                    <Button variant="secondary" size="sm">
-                      View Debate →
-                    </Button>
-                  </Link>
+                  <Link to={`/app/arena/${item.battleId}`} className="btn btn-secondary btn-sm">View Debate →</Link>
                 </div>
               </div>
             </div>

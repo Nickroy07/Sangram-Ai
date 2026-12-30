@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
 
 export const AboutPage = () => {
   return (
@@ -51,16 +52,8 @@ export const AboutPage = () => {
             <h3 className="essay-action-heading">Join the Dialectic Exploration</h3>
             <p className="essay-action-sub">Experience how different minds produce stronger answers.</p>
             <div className="mt-4 flex justify-center gap-4">
-              <Link to="/app/arena/new">
-                <Button variant="primary" size="lg" icon="⚔">
-                  Enter the Arena
-                </Button>
-              </Link>
-              <Link to="/home">
-                <Button variant="outline" size="lg">
-                  Explore Home
-                </Button>
-              </Link>
+              <Link to="/app/arena/new" className="btn btn-primary btn-lg"><span className="btn-icon-left" aria-hidden="true"><StudioIcon name="arena" size={16} /></span><span className="btn-text">Enter the Arena</span></Link>
+              <Link to="/home" className="btn btn-outline btn-lg"><span className="btn-text">Explore Home</span></Link>
             </div>
           </div>
         </div>

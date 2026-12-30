@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
 import { Input, Textarea } from '../../components/common/Input';
 import { supportApi } from '../../services/api';
 
@@ -61,7 +62,7 @@ export const ContactPage = () => {
 
             <div className="info-contact-points">
               <div className="point-item">
-                <span className="point-icon">✉</span>
+                <span className="point-icon"><StudioIcon name="mail" size={18} /></span>
                 <div>
                   <span className="point-label">Email Support</span>
                   <span className="point-value">team@sangram.ai</span>
@@ -69,7 +70,7 @@ export const ContactPage = () => {
               </div>
 
               <div className="point-item">
-                <span className="point-icon">🏢</span>
+                <span className="point-icon"><StudioIcon name="building" size={18} /></span>
                 <div>
                   <span className="point-label">Office</span>
                   <span className="point-value">Bangalore / San Francisco</span>
@@ -77,7 +78,7 @@ export const ContactPage = () => {
               </div>
 
               <div className="point-item">
-                <span className="point-icon">⚡</span>
+                <span className="point-icon"><StudioIcon name="bolt" size={18} /></span>
                 <div>
                   <span className="point-label">Response Time</span>
                   <span className="point-value">Typically within 24 business hours</span>
@@ -139,8 +140,9 @@ export const ContactPage = () => {
                 />
 
                 <div className="form-field">
-                  <label className="form-label">Subject</label>
+                  <label className="form-label" htmlFor="contact-subject">Subject</label>
                   <select
+                    id="contact-subject"
                     className="input-control"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}

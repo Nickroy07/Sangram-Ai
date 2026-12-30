@@ -15,16 +15,8 @@ export const CheckoutCancelledPage = () => {
           </p>
 
           <div className="status-actions mt-8 flex flex-col gap-3">
-            <Link to="/pricing" className="w-full">
-              <Button variant="primary" size="lg" className="w-full">
-                Return to Pricing Plans
-              </Button>
-            </Link>
-            <Link to="/app" className="w-full">
-              <Button variant="outline" className="w-full">
-                Back to Dashboard
-              </Button>
-            </Link>
+            <Link to="/pricing" className="w-full btn btn-primary btn-lg w-full"><span className="btn-text">Return to Pricing Plans</span></Link>
+            <Link to="/app" className="w-full btn btn-outline btn-md w-full"><span className="btn-text">Back to Dashboard</span></Link>
           </div>
         </Card>
       </div>

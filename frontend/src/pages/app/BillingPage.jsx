@@ -15,7 +15,7 @@ export const BillingPage = () => {
     }).catch((err) => setError(err.message))
   }, [])
   return <div className="billing-page-view">
-    <div className="page-header-row"><div><h1 className="page-title">Billing & Subscriptions</h1><p className="page-sub">Review your account plan and payment history.</p></div><Link to="/pricing"><Button variant="primary">View plans</Button></Link></div>
+    <div className="page-header-row"><div><h1 className="page-title">Billing & Subscriptions</h1><p className="page-sub">Review your account plan and payment history.</p></div><Link to="/pricing" className="btn btn-primary btn-md"><span className="btn-text">View plans</span></Link></div>
     <div className="current-plan-box mt-6"><div className="plan-header-row"><div><span className="clean-tag-active">ACCOUNT PLAN</span><h2 className="plan-title-lg mt-2">{subscription?.planId || user?.tier || 'Free'}</h2><p className="plan-sub-text">{subscription ? `Status: ${subscription.status} · Renews ${new Date(subscription.currentPeriodEnd).toLocaleDateString()}` : 'No paid subscription is active on this account.'}</p></div></div></div>
     {error && <p className="auth-alert error-alert mt-6" role="alert">{error}</p>}
     <div className="clean-card-box mt-6"><div className="box-title-row"><h3 className="box-title">Invoice history</h3><span className="text-muted text-xs">{invoices.length} records</span></div>

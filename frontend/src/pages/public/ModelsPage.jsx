@@ -3,22 +3,28 @@ import { Link } from 'react-router-dom';
 import { catalogApi } from '../../services/api';
 import { models as modelStyles } from '../../data/models';
 import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
 
 export const ModelsPage = () => {
-  const [models, setModels] = useState([]);
-  const [loadError, setLoadError] = useState('');
-  useEffect(() => { catalogApi.models().then(setModels).catch((error) => setLoadError(error.message)); }, []);
+  const [models, setModels] = useState(modelStyles.map((model) => ({ ...model, is_available: false })));
+  const [catalogMode, setCatalogMode] = useState('preview');
+  useEffect(() => {
+    let active = true;
+    catalogApi.models().then((items) => {
+      if (!active || !Array.isArray(items) || items.length === 0) return;
+      setModels(items);
+      setCatalogMode('live');
+    }).catch(() => { if (active) setCatalogMode('preview'); });
+    return () => { active = false; };
+  }, []);
   const [selectedModels, setSelectedModels] = useState(['chatgpt', 'claude']);
   const [activeFilter, setActiveFilter] = useState('all');
 
   const toggleSelect = (id) => {
-    if (selectedModels.includes(id)) {
-      if (selectedModels.length > 2) {
-        setSelectedModels(selectedModels.filter(m => m !== id));
-      }
-    } else {
-      setSelectedModels([...selectedModels, id]);
-    }
+    setSelectedModels((current) => {
+      if (current.includes(id)) return current.length > 1 ? current.filter((modelId) => modelId !== id) : current;
+      return current.length < 2 ? [...current, id] : [current[0], id];
+    });
   };
 
   const modelSpecs = {
@@ -78,15 +84,11 @@ export const ModelsPage = () => {
               }).join(' vs ')}
             </span>
           </div>
-          <Link to={`/app/arena/new?m1=${selectedModels[0] || 'chatgpt'}&m2=${selectedModels[1] || 'claude'}`}>
-            <Button variant="primary" size="sm" icon="⚔">
-              Enter Arena with this Matchup →
-            </Button>
-          </Link>
+          <Link to={`/app/arena/new?m1=${selectedModels[0] || 'chatgpt'}&m2=${selectedModels[1] || 'claude'}`} className="btn btn-primary btn-sm"><span className="btn-icon-left" aria-hidden="true"><StudioIcon name="arena" size={16} /></span><span className="btn-text">Enter Arena with this Matchup →</span></Link>
         </div>
 
         {/* Models Grid */}
-        {loadError && <p className="auth-alert error-alert" role="alert">{loadError}</p>}
+        {catalogMode === 'preview' && <p className="auth-alert" role="status">Preview catalog · Live provider availability appears when the Sangram AI backend is connected.</p>}
         <div className="models-full-grid">
           {models.map((m) => {
             const isSelected = selectedModels.includes(m.id);
@@ -137,7 +139,7 @@ export const ModelsPage = () => {
                   </div>
                   <div className="meta-item">
                     <span className="meta-key">Availability:</span>
-                    <span className="meta-status">{m.is_available ? 'Available' : 'Provider key required'}</span>
+                    <span className="meta-status">{catalogMode === 'preview' ? 'Preview profile · not connected' : (m.is_available ? 'Available' : 'Provider key required')}</span>
                   </div>
                 </div>
               </div>

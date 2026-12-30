@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { faqs } from '../../data/faqs';
+import { plans as previewPlans } from '../../data/mockPlans';
 import { billingApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
 
@@ -12,14 +13,22 @@ const billingFrequencies = [
 export const PricingPage = () => {
   const [interval, setInterval] = useState('monthly');
   const [activeFaq, setActiveFaq] = useState(0);
-  const [plans, setPlans] = useState([]);
-  const [error, setError] = useState('');
-  useEffect(() => { billingApi.plans().then((items) => setPlans(items.map((item) => ({
-    ...item, popular: false, tagline: item.description,
-    price: { monthly: item.pricing.monthlyCents / 100, yearly: item.pricing.yearlyCents / 1200 },
-    period: '/ month', cta: item.id === 'free' ? 'Create account' : 'Payments unavailable',
-    features: item.features.map((text) => ({ text, included: true }))
-  })))).catch((err) => setError(err.message)); }, []);
+  const [plans, setPlans] = useState(previewPlans);
+  const [catalogMode, setCatalogMode] = useState('preview');
+  useEffect(() => {
+    let active = true;
+    billingApi.plans().then((items) => {
+      if (!active || !Array.isArray(items) || items.length === 0) return;
+      setPlans(items.map((item) => ({
+        ...item, popular: false, tagline: item.description,
+        price: { monthly: item.pricing.monthlyCents / 100, yearly: item.pricing.yearlyCents / 1200 },
+        period: '/ month', cta: item.id === 'free' ? 'Create account' : 'Payments unavailable',
+        features: item.features.map((text) => ({ text, included: true }))
+      })));
+      setCatalogMode('live');
+    }).catch(() => { if (active) setCatalogMode('preview'); });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="pricing-page-view">
@@ -51,10 +60,9 @@ export const PricingPage = () => {
       </div>
 
       <div className="section-container py-12">
-        <p className="auth-alert error-alert" role="status">Paid plans are catalog entries only. Checkout, subscriptions, and plan entitlements are not enabled yet.</p>
+        <p className="auth-alert" role="status">{catalogMode === 'preview' ? 'Preview pricing · Connect the billing backend to load live plan configuration.' : 'Paid plans are catalog entries only. Checkout, subscriptions, and plan entitlements are not enabled yet.'}</p>
         {/* Pricing Cards Grid (4 Plans: Free, Pro, Power, Team) */}
         <div className="pricing-cards-full-grid">
-          {error && <p className="auth-alert error-alert" role="alert">{error}</p>}
           {plans.map((p) => {
             const price = interval === 'yearly' ? p.price.yearly : p.price.monthly;
             const checkoutUrl = '/auth/signup';
@@ -83,7 +91,7 @@ export const PricingPage = () => {
                 </div>
 
                 <div className="card-cta-wrapper">
-                  {p.id === 'free' ? <Link to={checkoutUrl} className="w-full block"><Button variant="outline" size="lg" className="w-full">{p.cta}</Button></Link> : <Button variant="outline" size="lg" className="w-full" disabled>{p.cta}</Button>}
+                  {p.id === 'free' ? <Link to={checkoutUrl} className="w-full block btn btn-outline btn-lg w-full"><span className="btn-text">{p.cta}</span></Link> : <Button variant="outline" size="lg" className="w-full" disabled>{p.cta}</Button>}
                 </div>
 
                 <div className="card-features-block">

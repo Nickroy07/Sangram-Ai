@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, createSearchParams } from 'react-router-dom';
 import { faqs } from '../../data/faqs';
 import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
-import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
+import { ArenaStudio, StudioIcon, debateExamples } from '../../components/ArenaStudio';
 import { StudioHeroMotion } from '../../components/StudioHeroMotion';
 
 export const HomePage = () => {
@@ -35,19 +35,19 @@ export const HomePage = () => {
       num: '01',
       title: 'Multiple Perspectives',
       desc: 'Compare what each model recommends and see where their reasoning diverges.',
-      icon: '✦'
+      icon: 'spark'
     },
     {
       num: '02',
       title: 'Structured Cross-Examination',
       desc: 'Model critiques can surface assumptions and missing context before you act.',
-      icon: '⚔'
+      icon: 'arena'
     },
     {
       num: '03',
       title: 'One Consolidated Answer',
       desc: 'Read a single synthesis that brings the strongest points and trade-offs together.',
-      icon: '⚡'
+      icon: 'bolt'
     }
   ];
 
@@ -80,12 +80,21 @@ export const HomePage = () => {
         <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
-            <p className="studio-kicker"><span /> The multi-model workspace</p>
-            <h1>Good answers<br />welcome <em>pushback.</em></h1>
-            <p className="studio-hero-sub">Ask two AI models the same question. See where they disagree, which assumption tips the decision, and what changes when that assumption changes.</p>
+            <p className="studio-kicker"><span /> Your arena for better decisions</p>
+            <h1>Let two AI models<br /><em>challenge the answer.</em></h1>
+            <p className="studio-hero-sub">Ask one question. Model A makes a case, Model B pushes back, and you get a synthesis that shows the trade-offs.</p>
             <div className="studio-actions">
-              <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>
-              <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>
+              <Link to="/app/arena/new" className="studio-primary">Start your first debate <StudioIcon name="arrow" /></Link>
+              <a href="#how-it-works" className="studio-secondary">See how it works <StudioIcon name="chevron" size={16} /></a>
+            </div>
+            <div className="studio-hero-starters" aria-label="Start with an example question">
+              <span>Start with an example</span>
+              <div>{debateExamples.slice(0, 2).map((example) => <Link key={example.label} to={`/app/arena/new?${createSearchParams({ q: example.question, context: example.cases[0].context })}`}>
+                {example.label} <StudioIcon name="arrow" size={14} />
+              </Link>)}</div>
+            </div>
+            <div className="studio-hero-guide" aria-label="How a debate works">
+              <span><b>01</b> Ask a question</span><span><b>02</b> Check the matchup</span><span><b>03</b> Review the synthesis</span>
             </div>
           </div>
           <ArenaStudio />
@@ -108,7 +117,7 @@ export const HomePage = () => {
               <div key={b.num} className="benefit-card">
                 <div className="benefit-top">
                   <span className="benefit-num">{b.num}</span>
-                  <span className="benefit-icon">{b.icon}</span>
+                  <span className="benefit-icon"><StudioIcon name={b.icon} size={20} /></span>
                 </div>
                 <h3 className="benefit-title">{b.title}</h3>
                 <p className="benefit-desc">{b.desc}</p>
@@ -199,7 +208,7 @@ export const HomePage = () => {
                     </li>
                   ))}
                 </ul>
-                {plan.id === 'free' ? <Link to={plan.ctaLink} className="plan-cta-wrapper"><Button variant="outline" className="w-full">{plan.cta}</Button></Link> : <Button variant="outline" className="w-full" disabled>Payments unavailable</Button>}
+                {plan.id === 'free' ? <Link to={plan.ctaLink} className="plan-cta-wrapper btn btn-outline btn-md w-full"><span className="btn-text">{plan.cta}</span></Link> : <Button variant="outline" className="w-full" disabled>Payments unavailable</Button>}
               </div>
             ))}
           </div>
@@ -256,16 +265,8 @@ export const HomePage = () => {
               Bring different perspectives together and reach a stronger conclusion. Launch your first dialectic session in seconds.
             </p>
             <div className="cta-btn-group">
-              <Link to="/app/arena">
-                <Button variant="primary" size="lg" icon="⚔">
-                  Enter the Arena Now
-                </Button>
-              </Link>
-              <Link to="/auth/signup">
-                <Button variant="outline" size="lg">
-                  Create Free Account
-                </Button>
-              </Link>
+              <Link to="/app/arena" className="btn btn-primary btn-lg"><span className="btn-icon-left" aria-hidden="true"><StudioIcon name="arena" size={16} /></span><span className="btn-text">Enter the Arena Now</span></Link>
+              <Link to="/auth/signup" className="btn btn-outline btn-lg"><span className="btn-text">Create Free Account</span></Link>
             </div>
             <span className="cta-sub-note">No credit card required · Free tier available</span>
           </div>

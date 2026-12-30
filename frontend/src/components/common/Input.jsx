@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export const Input = ({
   label,
@@ -10,7 +10,10 @@ export const Input = ({
   type = 'text',
   ...props
 }) => {
-  const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  const descriptionId = `${inputId}-description`;
+  const describedBy = [props['aria-describedby'], (error || helperText) && descriptionId].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={`form-field ${error ? 'has-error' : ''} ${className}`}>
@@ -22,10 +25,12 @@ export const Input = ({
           type={type}
           className={`input-control ${icon ? 'has-icon' : ''}`}
           {...props}
+          aria-invalid={Boolean(error) || props['aria-invalid'] || undefined}
+          aria-describedby={describedBy}
         />
       </div>
-      {error && <span className="form-error">{error}</span>}
-      {!error && helperText && <span className="form-helper">{helperText}</span>}
+      {error && <span id={descriptionId} className="form-error">{error}</span>}
+      {!error && helperText && <span id={descriptionId} className="form-helper">{helperText}</span>}
     </div>
   );
 };
@@ -39,7 +44,10 @@ export const Textarea = ({
   rows = 4,
   ...props
 }) => {
-  const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  const descriptionId = `${inputId}-description`;
+  const describedBy = [props['aria-describedby'], (error || helperText) && descriptionId].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={`form-field ${error ? 'has-error' : ''} ${className}`}>
@@ -49,9 +57,11 @@ export const Textarea = ({
         rows={rows}
         className="textarea-control"
         {...props}
+        aria-invalid={Boolean(error) || props['aria-invalid'] || undefined}
+        aria-describedby={describedBy}
       />
-      {error && <span className="form-error">{error}</span>}
-      {!error && helperText && <span className="form-helper">{helperText}</span>}
+      {error && <span id={descriptionId} className="form-error">{error}</span>}
+      {!error && helperText && <span id={descriptionId} className="form-helper">{helperText}</span>}
     </div>
   );
 };

@@ -17,16 +17,8 @@ export const NotFoundPage = () => {
         </p>
 
         <div className="error-actions mt-8 flex justify-center gap-4">
-          <Link to="/home">
-            <Button variant="outline">
-              ← Return Home
-            </Button>
-          </Link>
-          <Link to="/app">
-            <Button variant="primary" icon="📊">
-              Go to Dashboard
-            </Button>
-          </Link>
+          <Link to="/home" className="btn btn-outline btn-md"><span className="btn-text">← Return Home</span></Link>
+          <Link to="/app" className="btn btn-primary btn-md"><span className="btn-icon-left" aria-hidden="true">📊</span><span className="btn-text">Go to Dashboard</span></Link>
         </div>
       </div>
     </div>

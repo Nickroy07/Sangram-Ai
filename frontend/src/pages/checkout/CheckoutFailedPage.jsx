@@ -15,16 +15,8 @@ export const CheckoutFailedPage = () => {
           </p>
 
           <div className="status-actions mt-8 flex flex-col gap-3">
-            <Link to="/pricing" className="w-full">
-              <Button variant="primary" size="lg" className="w-full">
-                View Plans
-              </Button>
-            </Link>
-            <Link to="/contact" className="w-full">
-              <Button variant="outline" className="w-full">
-                Contact Support
-              </Button>
-            </Link>
+            <Link to="/pricing" className="w-full btn btn-primary btn-lg w-full"><span className="btn-text">View Plans</span></Link>
+            <Link to="/contact" className="w-full btn btn-outline btn-md w-full"><span className="btn-text">Contact Support</span></Link>
           </div>
         </Card>
       </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
 
 export const HowItWorksPage = () => {
   const workflowStages = [
@@ -66,11 +67,7 @@ export const HowItWorksPage = () => {
           <h3>Experience the Battle in Real Time</h3>
           <p>Start a battle with the AI providers enabled for your account.</p>
           <div className="mt-4">
-            <Link to="/app/arena/new">
-              <Button variant="primary" size="lg" icon="⚔">
-                Launch Arena Session
-              </Button>
-            </Link>
+            <Link to="/app/arena/new" className="btn btn-primary btn-lg"><span className="btn-icon-left" aria-hidden="true"><StudioIcon name="arena" size={16} /></span><span className="btn-text">Launch Arena Session</span></Link>
           </div>
         </div>
       </div>

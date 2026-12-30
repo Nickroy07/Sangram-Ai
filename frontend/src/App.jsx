@@ -94,7 +94,8 @@ export default function App() {
 
             {/* SaaS Dashboard Shell (Wrapped in DashboardLayout) */}
             <Route path="/app" element={<DashboardLayout />}>
-              <Route index element={<DashboardHome />} />
+              <Route index element={<Navigate to="/app/arena" replace />} />
+              <Route path="dashboard" element={<DashboardHome />} />
               <Route path="war-room" element={<WarRoomPage />} />
               <Route path="arena" element={<ArenaNewPage />} />
               <Route path="arena/new" element={<ArenaNewPage />} />

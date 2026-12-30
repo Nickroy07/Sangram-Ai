@@ -55,9 +55,7 @@ export const FaqPage = () => {
           <h4>Have a question not addressed here?</h4>
           <p>Our engineering support team is happy to assist.</p>
           <div className="mt-4">
-            <Link to="/contact">
-              <Button variant="outline">Contact Support →</Button>
-            </Link>
+            <Link to="/contact" className="btn btn-outline btn-md"><span className="btn-text">Contact Support →</span></Link>
           </div>
         </div>
       </div>

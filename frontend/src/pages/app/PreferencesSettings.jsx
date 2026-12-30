@@ -53,10 +53,11 @@ export const PreferencesSettings = () => {
         <div className="pref-sections-stack mt-6">
           {/* Theme selection */}
           <div className="pref-group">
-            <label className="pref-label">Color Theme</label>
-            <div className="theme-options-row">
+            <span className="pref-label">Color Theme</span>
+            <div className="theme-options-row" role="group" aria-label="Color theme">
               <button
                 type="button"
+                aria-pressed={theme === 'obsidian'}
                 className={`theme-chip-btn ${theme === 'obsidian' ? 'active' : ''}`}
                 onClick={() => setTheme('obsidian')}
               >
@@ -64,7 +65,8 @@ export const PreferencesSettings = () => {
               </button>
               <button
                 type="button"
-                className={`theme-chip-btn ${theme === 'deep-navy' ? 'active' : ''}`}
+                aria-pressed={theme === 'navy'}
+                className={`theme-chip-btn ${theme === 'navy' ? 'active' : ''}`}
                 onClick={() => setTheme('navy')}
               >
                 <span>Deep Navy Atmosphere</span>
@@ -74,10 +76,11 @@ export const PreferencesSettings = () => {
 
           {/* Motion preferences */}
           <div className="pref-group mt-6">
-            <label className="pref-label">Motion & Animation</label>
-            <div className="theme-options-row">
+            <span className="pref-label">Motion & Animation</span>
+            <div className="theme-options-row" role="group" aria-label="Motion and animation">
               <button
                 type="button"
+                aria-pressed={motion === 'full'}
                 className={`theme-chip-btn ${motion === 'full' ? 'active' : ''}`}
                 onClick={() => setMotion('full')}
               >
@@ -85,6 +88,7 @@ export const PreferencesSettings = () => {
               </button>
               <button
                 type="button"
+                aria-pressed={motion === 'reduced'}
                 className={`theme-chip-btn ${motion === 'reduced' ? 'active' : ''}`}
                 onClick={() => setMotion('reduced')}
               >
@@ -105,6 +109,7 @@ export const PreferencesSettings = () => {
               </div>
               <input
                 type="checkbox"
+                aria-label="Render active topology graph"
                 checked={showTopology}
                 onChange={(e) => setShowTopology(e.target.checked)}
                 className="checkbox-toggle"
@@ -120,6 +125,7 @@ export const PreferencesSettings = () => {
               </div>
               <input
                 type="checkbox"
+                aria-label="Auto-save completed debates to history"
                 checked={autoSave}
                 onChange={(e) => setAutoSave(e.target.checked)}
                 className="checkbox-toggle"

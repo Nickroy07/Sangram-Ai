@@ -21,17 +21,17 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="toast-container" aria-live="polite">
+      <div className="toast-container">
         {toasts.map(toast => (
-          <div key={toast.id} className={`toast-item toast-${toast.type} animate-slide-in`}>
-            <span className="toast-icon">
+          <div key={toast.id} className={`toast-item toast-${toast.type} animate-slide-in`} role={toast.type === 'error' ? 'alert' : 'status'}>
+            <span className="toast-icon" aria-hidden="true">
               {toast.type === 'success' && '✓'}
               {toast.type === 'error' && '✕'}
               {toast.type === 'warn' && '⚠'}
               {toast.type === 'info' && 'ℹ'}
             </span>
             <span className="toast-msg">{toast.message}</span>
-            <button className="toast-close" onClick={() => removeToast(toast.id)}>×</button>
+            <button type="button" className="toast-close" onClick={() => removeToast(toast.id)} aria-label="Dismiss notification">×</button>
           </div>
         ))}
       </div>

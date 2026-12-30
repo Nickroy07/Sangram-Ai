@@ -54,9 +54,13 @@ export const LoginRootPage = () => {
       </header>
       <main className="studio-entry-main">
         <section className="studio-entry-intro">
-          <p className="studio-kicker"><span /> The multi-model workspace</p>
-          <h1>Different minds.<br /><em>One arena.</em></h1>
-          <p className="studio-hero-sub">Compare two models, follow the disagreement, and read one synthesis.</p>
+          <p className="studio-kicker"><span /> Welcome to the Arena</p>
+          <h1>One question.<br /><em>Two points of view.</em></h1>
+          <p className="studio-hero-sub">Bring two AI models into one debate. See the challenge, understand the trade-offs, and take away a clearer answer.</p>
+          <div className="studio-entry-first-action">
+            <Link to="/auth/signup" className="studio-primary">Create your free account <StudioIcon name="arrow" size={16} /></Link>
+            <span>New here? Start with your first debate.</span>
+          </div>
           <ArenaStudio interactive={false} />
         </section>
         <section className="root-form-stage">

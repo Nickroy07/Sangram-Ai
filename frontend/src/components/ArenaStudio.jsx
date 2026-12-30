@@ -16,6 +16,14 @@ const paths = {
   send: <path d="M12 19V5m-6 6 6-6 6 6"/>,
   chevron: <path d="m7 10 5 5 5-5"/>,
   spark: <path d="M12 2c0 6-4 10-10 10 6 0 10 4 10 10 0-6 4-10 10-10-6 0-10-4-10-10Z"/>,
+  shield: <><path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></>,
+  layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
+  brain: <><path d="M9 4a3 3 0 0 0-5 2 3.5 3.5 0 0 0 0 6 3.5 3.5 0 0 0 2 6 3 3 0 0 0 5 2V4Z"/><path d="M15 4a3 3 0 0 1 5 2 3.5 3.5 0 0 1 0 6 3.5 3.5 0 0 1-2 6 3 3 0 0 1-5 2V4Z"/><path d="M9 8h2m-2 8h2m2-8h2m-2 8h2"/></>,
+  network: <><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="1.5"/><circle cx="19" cy="6" r="1.5"/><circle cx="5" cy="18" r="1.5"/><circle cx="19" cy="18" r="1.5"/><path d="m7 7.5 3.2 3m6.8-3-3.2 3m-6.8 7 3.2-3m6.8 3-3.2-3"/></>,
+  file: <><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 13h6m-6 4h6"/></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></>,
+  building: <><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2m2 0h2M9 11h2m2 0h2M9 15h2m2 0h2M10 21v-3h4v3"/></>,
+  bolt: <path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>
 }
 
 export function StudioIcon({ name, size = 18 }) {
@@ -119,8 +127,8 @@ export function ArenaStudio({ interactive = true }) {
     <section className={`studio-demo studio-decision ${interactive ? 'studio-decision-interactive' : ''}`} aria-label="Illustrative debate">
       <div className="studio-demo-bar">
         <span className="studio-window-dots" aria-hidden="true"><i /><i /><i /></span>
-        <span className="studio-demo-title">Decision Lab</span>
-        <span className="studio-demo-label">Example</span>
+        <span className="studio-demo-title">Model A vs Model B</span>
+        <span className="studio-demo-label"><i aria-hidden="true" /> Interactive preview</span>
       </div>
       {interactive && <div className="studio-demo-controls" role="group" aria-label="Choose a sample debate">
         {debateExamples.map((item, i) => <button key={item.label} type="button" aria-pressed={i === index} onClick={() => {
@@ -128,6 +136,8 @@ export function ArenaStudio({ interactive = true }) {
         }}>{item.label}</button>)}
       </div>}
       <div className="studio-demo-body">
+        <p className="studio-preview-intro">See how the answer changes when the situation changes.</p>
+        <span className="studio-preview-question-label">THE QUESTION</span>
         <p className="studio-demo-question">{example.question}</p>
         {interactive && <div className="studio-case-controls" role="group" aria-label="Change the assumption">
           <span className="studio-case-label">Change the assumption</span>
@@ -138,11 +148,11 @@ export function ArenaStudio({ interactive = true }) {
         <div className="studio-demo-scene" data-testid="studio-example" data-priority={scenario.priority}>
           <div className="studio-perspectives">
             <div className="studio-perspective studio-perspective-a">
-              <span><i />Model A / Initial view</span>
+              <span><i />Model A · Opening argument</span>
               <p>{example.a}</p>
             </div>
             <div className="studio-perspective studio-perspective-b">
-              <span><i />Model B / Counterpoint</span>
+              <span><i />Model B · Challenge</span>
               <p>{example.b}</p>
             </div>
           </div>

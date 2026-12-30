@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { battlesApi } from '../../services/api';
-import { Button } from '../../components/common/Button';
 
 export const HistoryPage = () => {
   const [battles, setBattles] = useState([]);
@@ -42,15 +41,15 @@ export const HistoryPage = () => {
           <h1 className="page-title">Battle History & Logs</h1>
           <p className="page-sub">Review past multi-model dialectic sessions and synthesis records.</p>
         </div>
-        <Link to="/app/arena">
-          <Button variant="primary" icon="⚔">New Battle</Button>
-        </Link>
+        <Link to="/app/arena" className="btn btn-primary btn-md">New Battle</Link>
       </div>
 
       {/* Filter and Search Bar */}
       <div className="filter-search-bar mt-6">
         <div className="search-box-wrap">
+          <label htmlFor="history-search" className="sr-only">Search battle history</label>
           <input
+            id="history-search"
             type="text"
             className="clean-input"
             placeholder="Search battles by dilemma topic, model, or keyword..."
@@ -63,6 +62,7 @@ export const HistoryPage = () => {
             <button
               key={id}
               type="button"
+              aria-pressed={selectedStatus === id}
               className={`tag-pill-btn ${selectedStatus === id ? 'active' : ''}`}
               onClick={() => setSelectedStatus(id)}
             >
@@ -74,7 +74,7 @@ export const HistoryPage = () => {
 
       {/* Clean History List */}
       <div className="history-clean-list mt-6">
-        {loading ? <p className="text-muted">Loading your battle history…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
+        {loading ? <p className="text-muted" role="status">Loading your battle history…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
           <div className="empty-panel text-center py-8">
             <p className="text-muted">No battle logs match your search.</p>
           </div>
@@ -103,11 +103,7 @@ export const HistoryPage = () => {
               </div>
 
               <div className="history-row-actions">
-                <Link to={`/app/arena/${b.id}`}>
-                  <Button variant="outline" size="sm">
-                    Open Battle →
-                  </Button>
-                </Link>
+                <Link to={`/app/arena/${b.id}`} className="btn btn-outline btn-sm">Open Battle →</Link>
               </div>
             </div>
           ))

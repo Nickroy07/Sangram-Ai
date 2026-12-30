@@ -60,8 +60,9 @@ export const ProfileSettings = () => {
 
           <div className="form-grid-two mt-6">
             <div className="input-group">
-              <label className="field-label">Full Name</label>
+              <label className="field-label" htmlFor="profile-name">Full Name</label>
               <input
+                id="profile-name"
                 type="text"
                 className="clean-input mt-1"
                 value={name}
@@ -71,8 +72,9 @@ export const ProfileSettings = () => {
             </div>
 
             <div className="input-group">
-              <label className="field-label">Work Email</label>
+              <label className="field-label" htmlFor="profile-email">Work Email</label>
               <input
+                id="profile-email"
                 type="email"
                 className="clean-input mt-1"
                 value={email}
@@ -82,8 +84,9 @@ export const ProfileSettings = () => {
             </div>
 
             <div className="input-group">
-              <label className="field-label">Role / Focus</label>
+              <label className="field-label" htmlFor="profile-role">Role / Focus</label>
               <input
+                id="profile-role"
                 type="text"
                 className="clean-input mt-1"
                 value={role}

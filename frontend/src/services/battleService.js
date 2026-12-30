@@ -76,7 +76,7 @@ const SCRIPTS = {
       {
         round: 3, speaker: 'B', challenges: 'A\'s falsifiable pre-mortem',
         text: 'And I will meet that halfway. The environments point lands — nothing kills beginner momentum like a pip resolution error before a single print statement runs. My revised claim: JavaScript is the better first language only when the learner\'s goal is visible, interactive, or web-adjacent; for the undecided learner, a short, deliberate Python phase — four to six weeks, fundamentals only, no framework churn — is a reasonable on-ramp. The true failure mode is neither language; it is a beginner picking one for prestige and abandoning it at the first wall.',
-        challenges: "B's \"a date attached to each risk\" discipline", contention: null, converging: true
+        contention: null, converging: true
       },
       {
         round: 4, speaker: 'A',
@@ -366,7 +366,7 @@ const GENERIC = {
     {
       round: 2, speaker: 'A', challenges: "B's \"feedback is the only evidence\" stance",
       text: 'The feedback-first argument mistakes velocity for direction. Yes, contact with reality teaches what models cannot — but undirected contact teaches little twice: teams that optimize the nearest metric famously ship the local win and inherit the global tax, and "we will learn when the feedback arrives" is how sunk costs get rebranded as exploration. My position does not require speculation that outruns evidence: a short list of failure modes worth avoiding, cheaply checked now, is second-order thinking with the same empirical virtue you claim — and it is usually the difference between a result that compounds and one that has to be explained later.',
-      challenges: "B's \"examples before design\" opening", contention: null, converging: false
+      contention: null, converging: false
     },
     {
       round: 2, speaker: 'B',
@@ -386,7 +386,7 @@ const GENERIC = {
     {
       round: 4, speaker: 'A', challenges: "B's \"depth without tests is preference\" charge",
       text: 'Closing position: choose the option whose downside is legible, budgeted and reviewable — state the criteria, run the pre-mortem, set the kill-criteria — then take the smallest step that produces real feedback fast enough to matter while the cost of being wrong is still small. Structure first, speed inside the structure: that is the version of my opening that your challenge improved.',
-      challenges: "B's auditability challenge", contention: null, converging: false
+      contention: null, converging: false
     },
     {
       round: 4, speaker: 'B', challenges: "A's budget-before-motion rule",

@@ -1,16 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { StudioIcon } from '../components/ArenaStudio';
 import { Logo } from '../components/common/Logo';
 
 export const PublicLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const location = useLocation();
 
   useEffect(() => {
     setMobileMenuOpen(false);
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    mobileMenuRef.current?.querySelector('a')?.focus();
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') { setMobileMenuOpen(false); menuButtonRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileMenuOpen]);
 
   return (
     <div className="public-layout">
@@ -34,10 +46,13 @@ export const PublicLayout = () => {
             <Link to="/auth/login" className="login-link">Log In</Link>
             <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>
             <button
+              ref={menuButtonRef}
+              type="button"
               className="mobile-toggle-btn"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
+              aria-controls={mobileMenuOpen ? 'public-mobile-navigation' : undefined}
             >
               <span className={`burger-bar ${mobileMenuOpen ? 'open' : ''}`}></span>
               <span className={`burger-bar ${mobileMenuOpen ? 'open' : ''}`}></span>
@@ -48,8 +63,8 @@ export const PublicLayout = () => {
 
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="mobile-nav-panel animate-fade-in">
-            <nav className="mobile-nav-links">
+          <div id="public-mobile-navigation" ref={mobileMenuRef} className="mobile-nav-panel animate-fade-in">
+            <nav className="mobile-nav-links" aria-label="Mobile navigation">
               <Link to="/home" className="mobile-link">Home</Link>
               <Link to="/features" className="mobile-link">Features</Link>
               <Link to="/how-it-works" className="mobile-link">How It Works</Link>
