@@ -3,6 +3,7 @@ import asyncio
 import json
 import time
 import uuid
+from urllib.parse import urlunsplit
 
 import httpx
 import pytest
@@ -49,7 +50,10 @@ def calls(monkeypatch):
 
 
 def test_explicit_configuration():
-    args = dict(CONFIG, DATABASE_URL="mongodb+srv://example:fixture@example.mongodb.net/", SECRET_KEY="x"*48)
+    # Validate the Atlas URL format without storing credentials or connecting.
+    authority = f"test:{uuid.uuid4().hex}@example.mongodb.net"
+    atlas_url = urlunsplit(("mongodb+srv", authority, "/", "", ""))
+    args = dict(CONFIG, DATABASE_URL=atlas_url, SECRET_KEY="x" * 48)
     assert Settings(_env_file=None, **args).GROQ_PREVIEW_MODE == "live"
     for change in ({"PREVIEW_GOOGLE_ACCOUNTS": False}, {"GROQ_PREVIEW_KEY": ""},
                    {"FREE_ONLY": False}, {"OPENROUTER_API_KEY": "fixture"}, {"INTERNAL_FREE_TRIAL_ENABLED": True}):
