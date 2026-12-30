@@ -30,14 +30,18 @@ class WebAssets(StaticFiles):
         ):
             raise HTTPException(404)
         try:
-            response = await super().get_response(path, scope)
+            return await super().get_response(path, scope)
         except HTTPException as exc:
             if exc.status_code != 404 or Path(path).suffix or (parts and parts[0] in {"assets", "media"}):
                 raise
-            response = await super().get_response("index.html", scope)
-        if response.headers.get("content-type", "").startswith("text/html"):
+            return await super().get_response("index.html", scope)
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        # A 304 omits Content-Type but updates the cached document's security headers.
+        if Path(full_path).suffix.lower() == ".html":
             policy = WEB_CSP
-            if path == "neural-landing.html":
+            if Path(full_path).name == "neural-landing.html":
                 policy = policy.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
             response.headers["Content-Security-Policy"] = policy
             response.headers["Cache-Control"] = "no-cache"

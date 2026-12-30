@@ -15,6 +15,20 @@ ORIGIN = "https://sangramai.tech"
 CLIENT = "test-preview.apps.googleusercontent.com"
 
 
+@pytest.mark.parametrize("path", ["/", "/auth/signup", "/auth/login"])
+async def test_cached_account_pages_keep_security_headers(tmp_path, path):
+    (tmp_path / "index.html").write_text("preview")
+    app = create_site(str(tmp_path))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        first = await client.get(path)
+        cached = await client.get(path, headers={"If-None-Match": first.headers["etag"]})
+        assert first.status_code == 200 and cached.status_code == 304
+        assert "https://accounts.google.com/gsi/client" in first.headers["content-security-policy"]
+        assert first.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        for key in ("content-security-policy", "referrer-policy", "cross-origin-opener-policy", "cache-control"):
+            assert cached.headers[key] == first.headers[key]
+
+
 async def test_google_signup_and_returning_session(monkeypatch, tmp_path, db_factory):
     settings = get_settings()
     for k, value in {
