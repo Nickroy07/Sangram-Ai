@@ -34,7 +34,14 @@
 .sg-about section { border-top:1px solid var(--studio-line); padding:30px 0 }
 .sg-about section p + p { margin-top:1em }
 .sg-about .sg-eyebrow { margin-bottom:22px }
-.sg-models { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.sg-models { grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)) }
+.sg-models .sg-card { display:flex; flex-direction:column }
+.sg-models .sg-card:has([aria-pressed=true]) { border-color:#686592 }
+.sg-models .sg-card p { flex:1 }
+.sg-slots { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.sg-slots button { min-height:44px; font:600 14px/1.4 Inter,sans-serif; color:#d1d5e5; background:#212331; border:1px solid #484b60; border-radius:10px; cursor:pointer }
+.sg-slots button:disabled { opacity:.5; cursor:default }
+.sg-slots button:focus-visible,.sg-slots button:enabled:hover { outline:2px solid #bbb6ff; outline-offset:2px }
 .sg-model-top,.sg-match { justify-content:space-between }
 .sg-model-top { margin-bottom:28px }
 .sg-status { color:var(--studio-muted); display:inline-flex; align-items:center; gap:8px; font-size:14px }

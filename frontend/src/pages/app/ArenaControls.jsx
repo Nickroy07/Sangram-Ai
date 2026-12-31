@@ -29,13 +29,13 @@ export function useArenaChoices(preferences, search) {
     return () => { active = false }
   }, [attempt, preferences, search])
 
-  const ready = !catalog.loading && catalog.models.length === 2 && order.length === 2 &&
+  const ready = !catalog.loading && catalog.models.length >= 2 && order.length === 2 &&
     order[0] !== order[1] && order.every(id => catalog.models.some(m => m.id === id)) &&
     perspectives.length === 2 && perspectives.every(id => catalog.lenses.some(l => l.id === id))
 
   return {
     ...catalog, order, perspectives, ready,
-    choose: (slot, id) => setOrder(previous => chooseModel(previous, slot, id)),
+    choose: (slot, id) => setOrder(previous => chooseModel(previous, slot, id, catalog.models)),
     setLens: (slot, id) => setPerspectives(old => old.map((value, i) => i === slot ? id : value)),
     retry: () => {
       setCatalog({ loading: true, models: [], lenses: [] })
@@ -51,7 +51,7 @@ export function ModelChoices({ choices, withLenses = true }) {
     Live debates are paused pending provider approval. You can still review your history and saved answers.
   </p>
   if (!ready) return <div className="aw-status" role="status">
-    {error ? 'Could not load the catalog.' : 'Live battles are unavailable. Both free models and their perspectives must be available to start.'}
+    {error ? 'Could not load the catalog.' : 'Live battles need two available models and their perspectives.'}
     <button type="button" onClick={retry}>Retry catalog</button>
   </div>
   return <div className="aw-models">

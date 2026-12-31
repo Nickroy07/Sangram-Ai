@@ -30,6 +30,7 @@ def calls(monkeypatch):
     for key, value in CONFIG.items():
         monkeypatch.setattr(get_settings(), key, value)
     monkeypatch.setattr(groq, "_held", False)
+    monkeypatch.setattr(groq, "_unavailable", set())
     monkeypatch.setattr(groq, "check_status", "pending")
     sent = []
 
@@ -37,7 +38,11 @@ def calls(monkeypatch):
         assert str(request.url) == "https://api.groq.com/openai/v1/chat/completions"
         assert request.headers["authorization"] == "Bearer gsk_fixture"
         body = json.loads(request.content)
-        assert body["model"] in groq.PAIR.values()
+        assert body["model"] in groq.MODELS.values()
+        if body["model"] == "qwen/qwen3.8-27b":
+            assert body["reasoning_effort"] == "none" and "include_reasoning" not in body
+        else:
+            assert body["reasoning_effort"] == "low" and body["include_reasoning"] is False
         assert not {"tools", "service_tier", "user"}.intersection(body)
         assert "@gmail.com" not in str(body)
         sent.append(body)
@@ -70,6 +75,7 @@ async def test_check_mode_never_opens_routes(calls):
             ModelGatewayService().provider_for("oss20")
         await groq.check_pair(settings)
         assert len(calls) == 9 and groq.check_status == "passed"
+        assert {call["model"] for call in calls} == set(groq.MODELS.values())
         assert not (await client.get("/api/auth/config")).json()["free_battles"]
 
 
@@ -87,7 +93,23 @@ async def test_drift_stops_dispatch(calls, monkeypatch):
     assert len(calls) == 1
 
 
-async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch):
+async def test_restricted_model_does_not_reroute(calls, monkeypatch):
+    async def blocked(self, request):
+        calls.append(json.loads(request.content)["model"])
+        return httpx.Response(403)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", blocked)
+    gateway = ModelGatewayService()
+    with pytest.raises(ServiceUnavailableError):
+        await gateway.complete("qwen27", "test", "example")
+    with pytest.raises(ForbiddenError):
+        gateway.provider_for("qwen27")
+    assert calls == ["qwen/qwen3.8-27b"]
+    assert [m.id for m in await gateway.get_active_models() if m.is_available] == ["oss120", "oss20"]
+
+
+@pytest.mark.parametrize("first,second", [("oss120", "oss20"), ("oss20", "qwen27"), ("qwen27", "oss120")])
+async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch, first, second):
     async def db():
         async with db_factory() as session:
             yield session
@@ -103,11 +125,13 @@ async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch)
     app = create_app()
     app.dependency_overrides[get_db_session] = db
     path = "/api/battles"
-    body = dict(question="Should we grow herbs or tomatoes?", modelA="oss120", modelB="oss20",
+    body = dict(question="Should we grow herbs or tomatoes?", modelA=first, modelB=second,
                 archetypeA="logician", archetypeB="visionary", clientBattleId=str(uuid.uuid4()))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=SITE) as c:
         assert (await c.get("/api/auth/config")).json()["free_battles"]
-        assert len([m for m in (await c.get("/api/models")).json() if m["is_available"]]) == 2
+        catalog = await c.get("/api/models")
+        assert "gsk_" not in catalog.text
+        assert {m["id"]: m["apiModel"] for m in catalog.json() if m["is_available"]} == groq.MODELS
         assert (await c.post(path, json=body)).status_code == 403
         c.headers["Origin"] = SITE
         assert (await c.get(path)).status_code == 401
@@ -123,6 +147,9 @@ async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch)
         url = path + "/" + created.json()["battleId"]
         result = (await c.get(url)).json()
         assert result["status"] == "completed" and len(result["messages"]) == 8 and len(calls) == 9
+        assert [call["model"] for call in calls].count(groq.MODELS[first]) == 5
+        assert [call["model"] for call in calls].count(groq.MODELS[second]) == 4
+        assert calls[-1]["model"] == groq.MODELS[first]
         assert "battle.final" in (await c.get(url + "/events")).text
         assert (await c.post(path, json=body)).json()["battleId"] == result["id"]
         assert (await c.post(path, json=body | {"clientBattleId": str(uuid.uuid4())})).status_code == 429

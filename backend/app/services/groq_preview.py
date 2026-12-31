@@ -8,7 +8,12 @@ import httpx
 from app.core.errors import ForbiddenError, ServiceUnavailableError
 from app.services.battle_engine import STAGES, build_synthesis_prompt, build_turn_prompt
 
-PAIR = MappingProxyType({"oss120": "openai/gpt-oss-120b", "oss20": "openai/gpt-oss-20b"})
+MODELS = MappingProxyType({
+    "oss120": "openai/gpt-oss-120b",
+    "oss20": "openai/gpt-oss-20b",
+    "qwen27": "qwen/qwen3.8-27b",
+})
+_unavailable: set[str] = set()
 _held = False
 check_status = "pending"
 logger = logging.getLogger("sangram_ai.groq")
@@ -22,10 +27,14 @@ def permitted(settings, mode="live"):
             and settings.GROQ_PREVIEW_KEY.get_secret_value().startswith("gsk_"))
 
 
+def available(settings, model_id, mode="live"):
+    return model_id in MODELS and model_id not in _unavailable and permitted(settings, mode)
+
+
 def route(settings, model_id, mode="live"):
-    if not permitted(settings, mode) or model_id not in PAIR:
+    if not available(settings, model_id, mode):
         raise ForbiddenError("This model is not available for free battles.")
-    return "groq", PAIR[model_id], settings.GROQ_PREVIEW_KEY.get_secret_value()
+    return "groq", MODELS[model_id], settings.GROQ_PREVIEW_KEY.get_secret_value()
 
 
 async def _send(settings, model_id, system, prompt, *, mode):
@@ -33,15 +42,20 @@ async def _send(settings, model_id, system, prompt, *, mode):
     _, model, key = route(settings, model_id, mode)
     system += (" Reply in the language of the original question. Keep each turn under 75 words, "
                "or under 150 words for the final synthesis. Use plain text.")
+    # Qwen instruct mode returns final text without spending the turn budget on thinking.
+    options = ({"reasoning_effort": "none"} if model_id == "qwen27"
+               else {"reasoning_effort": "low", "include_reasoning": False})
     async with httpx.AsyncClient(timeout=40, trust_env=False, follow_redirects=False) as client:
         response = await client.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": "Bearer " + key},
-            json={"model": model, "max_completion_tokens": 900, "reasoning_effort": "low",
-                  "include_reasoning": False, "messages": [
+            json={"model": model, "max_completion_tokens": 900, **options, "messages": [
                       {"role": "system", "content": system}, {"role": "user", "content": prompt}]},
         )
-    if response.status_code in (401, 402, 403, 404):
+    if response.status_code in (403, 404):
+        # A retired or restricted model should not disable unrelated matchups.
+        _unavailable.add(model_id)
+    if response.status_code in (401, 402):
         _held = True
     if response.status_code != 200:
         logger.warning("Groq beta stopped at HTTP %d", response.status_code)
@@ -80,10 +94,10 @@ async def check_pair(settings):
             prompt = "\n".join(transcript + [build_turn_prompt(topic, None, stage)])
             turns = await asyncio.gather(*(
                 _send(settings, alias, f"You are speaker {speaker}. Argue for {crop}.", prompt, mode="check")
-                for alias, speaker, crop in zip(PAIR, "AB", ("herbs", "tomatoes"), strict=True)
+                for alias, speaker, crop in zip(("oss120", "qwen27"), "AB", ("herbs", "tomatoes"), strict=True)
             ))
             transcript.extend(f"Round {stage.round} {s}: {t}" for s, t in zip("AB", turns, strict=True))
-        await _send(settings, "oss120", "Write a neutral final synthesis.",
+        await _send(settings, "oss20", "Write a neutral final synthesis.",
                     build_synthesis_prompt(topic, None, transcript), mode="check")
         check_status = "passed"
         logger.info("Groq beta passed four rounds and synthesis")

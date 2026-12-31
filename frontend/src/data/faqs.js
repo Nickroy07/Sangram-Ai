@@ -6,7 +6,7 @@ export const faqs = [
   },
   {
     q: 'Which AI models are available in the Arena?',
-    a: 'The free arena pairs GPT-OSS 120B with GPT-OSS 20B through Groq. Check Models for current availability.'
+    a: 'Choose any two available models from GPT-OSS 120B, GPT-OSS 20B and Qwen3.8 27B through Groq Free. Speaker A writes the final recommendation.'
   },
   {
     q: 'What is a cognitive archetype?',

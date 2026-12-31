@@ -105,9 +105,9 @@ class ModelGatewayService:
         from app.api.v1.models import MODELS_CATALOG
 
         if self.settings.GROQ_PREVIEW_MODE == "live":
-            return [m.model_copy(update={"is_available": groq_preview.permitted(self.settings)})
-                    for m in MODELS_CATALOG if m.id in groq_preview.PAIR
-                    and m.apiModel == groq_preview.PAIR[m.id] and m.provider == "Groq"]
+            return [m.model_copy(update={"is_available": groq_preview.available(self.settings, m.id)})
+                    for m in MODELS_CATALOG if m.id in groq_preview.MODELS
+                    and m.apiModel == groq_preview.MODELS[m.id] and m.provider == "Groq"]
 
         result = []
         for model in MODELS_CATALOG:

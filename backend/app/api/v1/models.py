@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from app.core.errors import NotFoundError
 from app.schemas.model import ArchetypeProfile, ModelAccent, ModelProfile
 from app.services.model_gateway import FREE_MODELS, ModelGatewayService
-from app.services.groq_preview import PAIR
+from app.services.groq_preview import MODELS as GROQ_MODELS
 
 router = APIRouter(tags=["AI Model Catalog"])
 
@@ -118,12 +118,18 @@ for alias, title, api_id, index in (
         is_available=False,
     ))
 
-for index, (alias, model_id) in enumerate(PAIR.items()):
+_groq_profiles = {
+    "oss120": ("GPT-OSS 120B", "OpenAI’s larger model. Try it for decisions with several constraints and competing priorities."),
+    "oss20": ("GPT-OSS 20B", "OpenAI’s compact model. Try it for a concise second opinion on a focused question."),
+    "qwen27": ("Qwen3.8 27B", "Alibaba’s multilingual model. Try it for coding questions or debates in Hindi and English."),
+}
+for index, (alias, model_id) in enumerate(GROQ_MODELS.items()):
+    title, description = _groq_profiles[alias]
     MODELS_CATALOG.append(ModelProfile(
-        id=alias, name="GPT-OSS 120B" if alias == "oss120" else "GPT-OSS 20B",
+        id=alias, name=title,
         provider="Groq", modelLabel=model_id, apiModel=model_id,
         accent=MODELS_CATALOG[index].accent, is_available=False,
-        desc="OpenAI open-weight model served on Groq Free. Capacity is limited.",
+        desc=description,
     ))
 
 ARCHETYPES_CATALOG: List[ArchetypeProfile] = [

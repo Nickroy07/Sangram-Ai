@@ -100,7 +100,7 @@ export const HomePage = () => {
                 ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
                 : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
-            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.free_battles ? 'GPT-OSS 120B vs 20B · 4 rounds · 1 free battle per account and 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
+            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.free_battles ? 'Pick two models · 4 rounds · 1 free battle per account and 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
           </div>
           <ArenaStudio Action={preview ? undefined : ArenaLink} />
         </div>
@@ -161,7 +161,7 @@ export const HomePage = () => {
             <span className="section-tag">MODEL CATALOG</span>
             <h2 className="section-title">Choose the models for your question</h2>
             <p className="section-desc">
-              Availability depends on the providers configured in the workspace.
+              Choose two available models. The first speaker also writes the final answer.
             </p>
           </div>
 
@@ -177,7 +177,7 @@ export const HomePage = () => {
                 <div className="m-version">{m.modelLabel}</div>
                 <p className="m-desc">{m.desc}</p>
                 <div className="m-footer">
-                  <span className="m-status-text">{m.is_available ? 'Available' : 'Provider key required'}</span>
+                  <span className="m-status-text">{m.is_available ? 'Available' : 'Unavailable'}</span>
                   <Link to={m.is_available ? ("/app/arena/new?m1=" + m.id) : "/models"} className="m-select-btn">{m.is_available ? "Configure" : "Details"}</Link>
                 </div>
               </div>

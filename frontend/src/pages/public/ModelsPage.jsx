@@ -3,6 +3,7 @@ import { Link, createSearchParams } from 'react-router-dom'
 import { catalogApi } from '../../services/api'
 import { Guide } from '../../components/Guide'
 import { StudioIcon } from '../../components/ArenaStudio'
+import { chooseModel, freePair, initialOrder } from '../app/arenaPolicy'
 
 export const ModelsPage = () => {
   const [models, setModels] = useState(null)
@@ -16,12 +17,11 @@ export const ModelsPage = () => {
     }).catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [attempt])
-  const available = models?.filter(m => m.is_available) || []
+  const available = models?.some(m => m.provider === 'Groq') ? freePair(models) : models?.filter(m => m.is_available) || []
   const [pair, setPair] = useState([])
-  const order = pair.length === 2 && pair.every(id => available.some(m => m.id === id))
-    ? pair : available.slice(0, 2).map(m => m.id)
+  const order = initialOrder(available, pair)
   return <Guide tag="Live catalog" title="Models" arena={false}
-    intro="Choose who goes first. Both models write an independent opening, then the first model also prepares the final recommendation.">
+    intro="Choose two models for a free battle. Both write an independent opening. After four rounds, speaker A writes the final recommendation.">
     {error ? <div role="alert">The catalog could not load. <button className="studio-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
       : !models ? <p role="status">Loading models…</p> : <>
         <div className="sg-grid sg-models">
@@ -33,10 +33,13 @@ export const ModelsPage = () => {
               </div>
               <h2>{model.name}</h2><p>{model.desc}</p>
               <code>{model.apiModel || model.modelLabel}</code>
-              <button type="button" className="studio-secondary" aria-pressed={pos === 0} disabled={!model.is_available || pos === 0}
-                onClick={() => setPair([model.id, ...order.filter(id => id !== model.id)].slice(0, 2))}>
-                {pos === 0 ? 'First speaker & editor' : pos === 1 ? 'Make first speaker' : 'Select model'}
-              </button>
+              <div className="sg-slots">
+                {['A', 'B'].map((slot, i) => <button type="button" key={slot} aria-pressed={pos === i}
+                  aria-label={model.name + ' as speaker ' + slot} disabled={!model.is_available || order.length !== 2}
+                  onClick={() => setPair(chooseModel(order, i, model.id, available))}>
+                  {pos === i && <span aria-hidden="true">✓ </span>}Speaker {slot}
+                </button>)}
+              </div>
             </section>
           })}
         </div>
