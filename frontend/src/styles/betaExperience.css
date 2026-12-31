@@ -66,3 +66,44 @@
   .free-arena .stage-nav-pillbox { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100% }
   .free-arena .stage-step-btn { padding:5px; font-size:13px }
 }
+
+/* Keep the motion clear of the copy. The interactive lab has its own reading width. */
+.sg-landing {
+  display:grid; align-items:center; min-height:calc(100vh - 68px); min-height:calc(100svh - 68px);
+  padding:clamp(48px,7svh,104px) 0;
+}
+.sg-landing .studio-hero-inner { display:block }
+.sg-landing .studio-hero-copy { max-width:min(49%,39rem) }
+.sg-landing .studio-hero-sub { max-width:44ch; text-wrap:pretty; color:#c6c6d8 }
+.sg-landing .studio-hero-motion { inset:0 0 0 26%; mask-image:linear-gradient(90deg,transparent,#000 44%) }
+.sg-launch { gap:8px 22px; margin-top:28px }
+.sg-launch .studio-primary { min-height:48px; padding-inline:20px; gap:16px }
+.sg-launch .sg-watch { display:inline-flex; align-items:center; min-height:44px; gap:6px; color:#dad9ec; font-size:15px; font-weight:500 }
+.sg-launch .sg-watch:hover { color:white; text-decoration:underline; text-underline-offset:5px }
+.sg-launch-note,.sg-lab-note { font-size:13px; line-height:1.6; color:var(--studio-muted); margin-top:14px }
+.sg-lab {
+  width:min(1180px,calc(100% - 96px)); margin-inline:auto; padding:clamp(56px,8vw,112px) 0;
+  display:grid; grid-template-columns:minmax(0,0.82fr) minmax(0,1.4fr); align-items:center;
+  gap:clamp(32px,6vw,88px); text-align:left; border-bottom:1px solid var(--studio-line);
+}
+.sg-lab-copy h2 { font:600 clamp(34px,3.5vw,54px)/1.08 var(--font-display); letter-spacing:-.045em; margin:16px 0; text-wrap:balance }
+.sg-lab-copy h2 + p { line-height:1.75; font-size:17px; color:#c6c6d8; max-width:49ch }
+.sg-lab .studio-demo { width:100% }
+@media(max-width:960px) {
+  .sg-lab { width:min(680px,calc(100% - 40px)); grid-template-columns:minmax(0,1fr); gap:28px }
+  .sg-landing .studio-hero-copy { max-width:58% }
+  .sg-landing .studio-hero-motion { left:32% }
+}
+@media(max-width:740px) {
+  .sg-landing { align-items:start; padding:clamp(40px,8svh,78px) 0 clamp(140px,30svh,280px) }
+  .sg-landing .studio-hero-inner { width:calc(100% - 40px) }
+  .sg-landing .studio-hero-copy { max-width:100% }
+  .sg-landing h1 { font-size:clamp(38px,11vw,62px); line-height:1.04 }
+  .sg-landing .studio-hero-motion { inset:36% 0 0; opacity:1; mask-image:linear-gradient(transparent 0%,#0003 33%,#000 70%) }
+  .sg-landing .studio-hero-motion-video,.sg-landing .studio-hero-motion-poster img { object-position:65% center }
+  .sg-launch { gap:4px 14px; margin-top:20px }
+  .sg-launch .studio-primary { padding-inline:14px; gap:8px }
+  .sg-launch .sg-watch { font-size:14px }
+  .sg-launch-note { max-width:40ch; margin-top:8px; color:#cecede }
+  .sg-lab { padding-block:48px }
+}

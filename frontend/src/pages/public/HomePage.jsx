@@ -85,25 +85,34 @@ export const HomePage = () => {
 
   return (
     <div className="home-page-view">
-      <section className="studio-hero studio-hero-cinematic" id="top">
+      <section className="studio-hero studio-hero-cinematic sg-landing" id="top">
         <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
             <p className="studio-kicker"><span /> {authConfig.free_battles ? 'Free AI battles' : preview ? 'Public preview' : 'The multi-model workspace'}</p>
             <h1>Good answers<br />welcome <em>pushback.</em></h1>
-            <p className="studio-hero-sub">Ask two models the same question. Watch them challenge each other, then read the recommendation and the trade-offs behind it.</p>
-            <div className="studio-actions">
+            <p className="studio-hero-sub">Two AI models debate your question over four rounds. See where they disagree and get one recommendation.</p>
+            <div className="studio-actions sg-launch">
               {authConfig.free_battles ? <Link to="/app/arena/new" className="studio-primary">Start a free battle <StudioIcon name="arrow" /></Link> :
               preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
                 <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
-              {authConfig.free_battles ? <a href="#examples" className="studio-secondary">Explore an example <StudioIcon name="chevron" size={16}/></a> : preview && authConfig.google_enabled
+              {authConfig.free_battles ? <a href="#examples" className="sg-watch">See an example <StudioIcon name="chevron" size={16}/></a> : preview && authConfig.google_enabled
                 ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
                 : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
-            {preview && <p style={{marginTop:16, fontSize:14, color:'#b8c6db'}}>{authConfig.free_battles ? 'Pick two models · 4 rounds · 1 free battle per account and 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
+            {(preview || authConfig.free_battles) && <p className="sg-launch-note">{authConfig.free_battles ? 'Free beta · 1 battle per account, 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
           </div>
-          <ArenaStudio Action={preview ? undefined : ArenaLink} />
         </div>
+      </section>
+
+      <section className="sg-lab" aria-labelledby="sg-lab-title">
+        <div className="sg-lab-copy">
+          <span className="sg-eyebrow">Interactive example</span>
+          <h2 id="sg-lab-title">What changes the answer?</h2>
+          <p>Pick a question, then change one assumption. Watch how the same two arguments lead to a different recommendation.</p>
+          <p className="sg-lab-note">Try it without an account or a free battle.</p>
+        </div>
+        <ArenaStudio Action={preview ? undefined : ArenaLink} />
       </section>
 
       <div className="sg-home-chart"><ResearchComparison /></div>
