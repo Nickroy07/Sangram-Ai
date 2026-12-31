@@ -4,7 +4,8 @@ import { battlesApi } from '../../services/api'
 
 const messages = {
   account: 'You’ve used your free battle for this 24-hour window.',
-  site: 'All four sitewide battles have been used.',
+  site: 'All four free battles across Sangram have been used.',
+  requests: 'There aren’t enough model requests left for all four rounds and the recommendation.',
   busy: 'Another battle is using the free models.'
 }
 
@@ -56,8 +57,12 @@ export function useBattleCapacity(enabled) {
     return () => clearTimeout(timer)
   }, [enabled, limit, refresh])
 
-  function denied(details) {
-    const next = limitFrom(details)
+  function denied(details, message) {
+    // Older preview servers send only the public error text during rollout.
+    const legacy = /^All four free beta slots/.test(message) ? 'site'
+      : /^Free beta allows one battle/.test(message) ? 'account'
+      : /^The arena is busy/.test(message) ? 'busy' : null
+    const next = limitFrom(details) || limitFrom({ reason: legacy })
     if (!enabled || !next) return false
     generation.current++
     setChecking(false)
@@ -75,12 +80,12 @@ export function CapacityNotice({ capacity }) {
     {checking ? 'Checking free slots…' : 'Availability will be checked when you submit.'}
   </p> : null
   const time = limit.time && new Date(limit.time)
-  return <aside className="sg-capacity" aria-label="Free battle availability">
+  return <aside tabIndex={-1} className="sg-capacity" aria-label="Free battle availability">
     <div role="status">
       <strong>{messages[limit.reason]}</strong>
       <p>{time && <>Check again around <time dateTime={time.toISOString()}>{time.toLocaleString(undefined, {
         month:'short', day:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit', timeZoneName:'short'
-      })}</time>. </>}Your draft stays here while this page is open.</p>
+      })}</time>. </>}You can keep editing here. Nothing will be sent automatically.</p>
     </div>
     <div className="sg-capacity-actions">
       <button type="button" disabled={checking} onClick={refresh}>{checking ? 'Checking…' : 'Check availability'}</button>

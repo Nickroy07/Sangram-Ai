@@ -12,6 +12,8 @@ from app.proposals.entities import Battle, FreeBudgetEvent as Event, User
 # A round (including admission) or synthesis has a 90s deadline. Give a
 # worker another 90s for scheduling and checkpoint I/O before fencing it.
 LEASE = timedelta(seconds=180)
+DAILY_REQUESTS = 36
+CALLS_PER_BATTLE = 9
 
 
 def live_checkpoint(db):
@@ -54,6 +56,13 @@ async def battle_capacity(db, user_id, now=None):
     if len(rows) >= 4:
         return blocked("site", rows[-4].at + window)
     if get_settings().GROQ_PREVIEW_MODE == "live":
+        # A slot can reopen before the last dispatch of yesterday's run
+        # expires. Do not spend it on a run that cannot fit all nine calls.
+        requests = (await db.scalars(select(Event.at).where(
+            Event.kind == "request", Event.at > now - window
+        ).order_by(Event.at))).all()
+        if len(requests) > DAILY_REQUESTS - CALLS_PER_BATTLE:
+            return blocked("requests", requests[-(DAILY_REQUESTS - CALLS_PER_BATTLE + 1)] + window)
         busy = await db.scalar(select(Battle.id).where(Battle.status.in_(("pending", "running"))).limit(1))
         recent = await db.scalar(select(func.max(Event.at)).where(
             Event.kind == "request", Event.at > now - timedelta(minutes=1)))
@@ -70,6 +79,8 @@ async def reserve_battle(db, user_id, now):
         raise RateLimitError("Free beta allows one battle per account every 24 hours.", details=limit)
     if limit["reason"] == "site":
         raise RateLimitError("All four free beta slots are in use. Try again later.", details=limit)
+    if limit["reason"] == "requests":
+        raise RateLimitError("The daily model request budget cannot fit another full debate.", details=limit)
     if limit["reason"] == "busy":
         raise RateLimitError("The arena is busy. Please wait a minute and try again.", details=limit)
     db.add(Event(kind="battle", user_id=user_id, at=now))
@@ -79,7 +90,7 @@ async def reserve_battle(db, user_id, now):
 async def count_dispatch(db):
     now = await lock_budget(db)
     calls = select(func.count()).select_from(Event).where(Event.kind == "request")
-    if await db.scalar(calls) >= 36:
+    if await db.scalar(calls) >= DAILY_REQUESTS:
         raise RateLimitError("Free request allowance reached. Try again later.")
     if await db.scalar(calls.where(Event.at > now - timedelta(minutes=1))) >= 18:
         raise RateLimitError("Free models are busy. Please wait a minute.")

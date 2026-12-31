@@ -127,3 +127,21 @@ async def test_capacity_rolls_forward_without_reserving(db_factory):
         assert await battle_capacity(db, "4", now + timedelta(hours=1)) == {
             "reason": None, "retryAt": None}
         assert await battle_capacity(db, "4", now) == full
+
+@pytest.mark.asyncio
+async def test_no_slot_lost_while_waiting_for_dispatch_budget(db_factory, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "GROQ_PREVIEW_MODE", "live")
+    async with db_factory() as db:
+        now = await lock_budget(db)
+        db.add(User(id="new", email="new@example.org", password_hash="unused", is_verified=True))
+        for i in range(36):
+            db.add(FreeBudgetEvent(kind="request", at=now - timedelta(hours=23) + timedelta(seconds=i)))
+        await db.flush()
+        ready = now + timedelta(hours=1, seconds=8)
+        with pytest.raises(RateLimitError) as denied:
+            await reserve_battle(db, "new", now)
+        assert denied.value.details == {"reason": "requests", "retryAt": ready.isoformat()}
+        assert (await battle_capacity(db, "new", ready - timedelta(seconds=1)))["reason"] == "requests"
+        await reserve_battle(db, "new", ready)
+        assert (await battle_capacity(db, "new", ready))["reason"] == "account"

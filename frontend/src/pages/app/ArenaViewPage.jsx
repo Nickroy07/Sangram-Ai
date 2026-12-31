@@ -63,8 +63,25 @@ function BattleReplay({ id }) {
         let finalReceived = false
         const started = new Set()
         const finished = new Set()
+        let recovering = false
+        function recover(error) {
+          if (!active || recovering) return
+          recovering = true
+          closeStream()
+          // A missing final frame or transport disconnect can follow a successful commit.
+          // Fetch the stored result once. Never start a second battle here.
+          battlesApi.get(id).then(result => {
+            if (!active) return
+            if (result.status !== 'completed' || !result.finalAnswer?.trim()) {
+              fail(result.status === 'failed' ? { message: result.finalAnswer } : error)
+              return
+            }
+            setBattle(result)
+            stop()
+          }).catch(fail)
+        }
         closeStream = subscribeBattle(id, (type, data) => {
-          if (!active) return
+          if (!active || recovering) return
           if (type === 'battle.stage') {
             stage = data
             setLiveRound(data.round)
@@ -102,24 +119,14 @@ function BattleReplay({ id }) {
           if (type === 'battle.error') { fail(data); return }
           if (type === 'battle.done') {
             if (!finalReceived) {
-              // Some connections lose the final frame. Read the saved result once.
-              closeStream()
-              battlesApi.get(id).then(result => {
-                if (!active) return
-                if (result.status !== 'completed' || !result.finalAnswer?.trim()) {
-                  fail({ message: 'The recommendation hasn’t arrived. Reload this battle to check again.' })
-                  return
-                }
-                setBattle(result)
-                stop()
-              }).catch(fail)
+              recover({ message: 'The recommendation hasn’t arrived. Reload this battle to check again.' })
               return
             }
             setBattle((value) => ({ ...value, status: 'completed' }))
             stop()
           }
-        }, fail)
-        if (!active) closeStream()
+        }, recover)
+        if (!active || recovering) closeStream()
       } catch (err) { fail(err) }
     }
     load()

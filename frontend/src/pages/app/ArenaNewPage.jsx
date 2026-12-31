@@ -62,7 +62,9 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
-      if (err.status !== 429 || !capacity.denied(err.details)) {
+      if (err.status === 429 && capacity.denied(err.details, err.message)) {
+        requestAnimationFrame(() => document.querySelector('.sg-capacity')?.focus())
+      } else {
         const message = {
           401: 'Your session expired. Sign in again to start a battle.',
           403: 'This matchup is unavailable. Check access and model availability.',
@@ -98,6 +100,7 @@ function Composer({ preferences, search }) {
     <form onSubmit={start} onKeyDown={shortcut} aria-busy={busy} noValidate>
       <fieldset disabled={busy} className="aw-composer">
         <legend className="aw-sr">New battle</legend>
+        <CapacityNotice capacity={capacity}/>
         <div className="aw-question">
           <div className="sg-field-head">
             <label htmlFor="prompt-input">Question</label>
@@ -139,22 +142,21 @@ function Composer({ preferences, search }) {
         </div>}
         <ModelChoices choices={choices}/>
         {tooLong && <p className="aw-invalid" role="alert">Shorten your question and context to 1,600 bytes combined.</p>}
-        {groq && <label className="aw-consent">
+        {groq && !capacity.limit && <label className="aw-consent">
           <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
           <span>I agree to send my question, context and debate replies to Groq and save them in my Sangram history.
           Groq may retain content for safety and reliability. Leave out private information.</span>
         </label>}
-        <CapacityNotice capacity={capacity}/>
         {issue && !capacity.limit && <div role="alert" className="aw-warning">
           <strong>{issue}</strong>
           <p>Your draft is still here.</p>
         </div>}
-        <div className="aw-actions">
+        {!capacity.limit && <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
           <button type="submit" className="aw-primary" disabled={!canStart}>
-            {busy ? 'Starting…' : capacity.limit ? 'Waiting for a slot' : issue ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
+            {busy ? 'Starting…' : issue ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
           </button>
-        </div>
+        </div>}
       </fieldset>
     </form>
     <footer>
