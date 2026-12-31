@@ -68,7 +68,7 @@ function AccountStatus() {
       <p className="auth-sub">Signed in with Google as {user.email}</p>
       <p className="auth-sub">{authConfig.free_battles ? 'Start a free debate or return to your battle history.' : 'Try a sample debate while live battles are paused.'}</p>
       <div style={{ display: 'grid', gap: 16 }}>
-        {authConfig.free_battles && <Link to="/app/arena/new" className="studio-primary">Start a free battle</Link>}
+        {authConfig.free_battles && <Link to="/app/arena/new" className="studio-primary" style={{ color: '#181329' }}>Start a free battle</Link>}
         {authConfig.free_battles && <Link to="/app/history" className="studio-secondary">Battle history</Link>}
         <Link to="/home" className="studio-primary" style={{ color: '#181329' }}>Explore the examples</Link>
         <button type="button" className="studio-secondary" disabled={busy} onClick={async () => {

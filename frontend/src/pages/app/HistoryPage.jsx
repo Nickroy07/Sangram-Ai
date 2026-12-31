@@ -1,7 +1,51 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { battlesApi } from '../../services/api';
-import { Button } from '../../components/common/Button';
+import { StudioIcon } from '../../components/ArenaStudio';
+import styles from './HistoryPage.module.css';
+
+const statuses = {
+  All: 'All battles',
+  pending: 'Pending',
+  running: 'Running',
+  completed: 'Completed',
+  failed: 'Failed'
+};
+
+const modelNames = { oss120: 'GPT-OSS 120B', oss20: 'GPT-OSS 20B', qwen27: 'Qwen3.8 27B' };
+
+function preview(text) {
+  return text
+    .replace(/^\s*(?:#{1,6}|>|[-+*])\s+/gm, '')
+    .replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/(\*{1,3}|_{1,3}|~~|`+)(.+?)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function BattleCard({ battle }) {
+  const { id, title, status, date, summary, consensusScore, models } = battle;
+  return (
+    <li>
+      <Link className={styles.card} to={'/app/arena/' + encodeURIComponent(id)}
+        aria-label={`Open battle: ${title || 'Untitled battle'}`}>
+        <div className={styles.details}>
+          <div className={styles.meta}>
+            <span className={styles.status} data-status={status}>{statuses[status] || status}</span>
+            <time dateTime={date}>{new Date(date).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time>
+            {consensusScore != null && <span>{consensusScore}% consensus</span>}
+          </div>
+          <h2>{title || 'Untitled battle'}</h2>
+          {summary && <p>{preview(summary)}</p>}
+        </div>
+        <div className={styles.models}>
+          {models?.map(model => modelNames[model] || model).join(' vs ') || battle.topic}
+        </div>
+        <span className={styles.open}>Open battle <StudioIcon name="arrow" size={16} /></span>
+      </Link>
+    </li>
+  );
+}
 
 export const HistoryPage = () => {
   const [battles, setBattles] = useState([]);
@@ -21,98 +65,62 @@ export const HistoryPage = () => {
     fetchHistory();
   }, []);
 
-  const statuses = [
-    { id: 'All', label: 'All battles' },
-    { id: 'pending', label: 'Pending' },
-    { id: 'running', label: 'Running' },
-    { id: 'completed', label: 'Completed' },
-    { id: 'failed', label: 'Failed' }
-  ];
-
+  const query = search.trim().toLowerCase();
   const filtered = battles.filter(b => {
-    const matchesSearch = `${b.title || ''} ${b.summary || ''} ${(b.models || []).join(' ')}`.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = selectedStatus === 'All' || b.status === selectedStatus;
-    return matchesSearch && matchesStatus;
+    if (selectedStatus !== 'All' && b.status !== selectedStatus) return false;
+    const models = b.models || [];
+    return !query || [b.title, b.topic, b.summary, ...models, ...models.map(id => modelNames[id])]
+      .join(' ').toLowerCase().includes(query);
   });
 
   return (
-    <div className="history-page-view">
-      <div className="page-header-row">
+    <div className={styles.history}>
+      <div className={styles.header}>
         <div>
-          <h1 className="page-title">Battle History & Logs</h1>
-          <p className="page-sub">Review past multi-model dialectic sessions and synthesis records.</p>
+          <h1>Battle history</h1>
+          <p>Revisit your questions, arguments and final answers.</p>
         </div>
-        <Link to="/app/arena">
-          <Button variant="primary" icon="⚔">New Battle</Button>
+        <Link to="/app/arena/new" className={styles.create}>
+          <StudioIcon name="plus" /> New battle
         </Link>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="filter-search-bar mt-6">
-        <div className="search-box-wrap">
+      <div className={styles.toolbar}>
+        <label className={styles.search}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none">
+            <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
+          </svg>
           <input
-            type="text"
-            className="clean-input"
-            placeholder="Search battles by dilemma topic, model, or keyword..."
+            type="search"
+            aria-label="Search battle history"
+            placeholder="Search by topic, model or keyword"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={e => setSearch(e.target.value)}
           />
-        </div>
-        <div className="tag-filter-pills">
-          {statuses.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              className={`tag-pill-btn ${selectedStatus === id ? 'active' : ''}`}
-              onClick={() => setSelectedStatus(id)}
-            >
+        </label>
+        <div className={styles.filters} role="group" aria-label="Filter by status">
+          {Object.entries(statuses).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={selectedStatus === id} onClick={() => setSelectedStatus(id)}>
               {label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Clean History List */}
-      <div className="history-clean-list mt-6">
-        {loading ? <p className="text-muted">Loading your battle history…</p> : error ? <p className="auth-alert error-alert" role="alert">{error}</p> : filtered.length === 0 ? (
-          <div className="empty-panel text-center py-8">
-            <p className="text-muted">No battle logs match your search.</p>
-          </div>
+      {loading ? <p className={styles.message} role="status">Loading your battle history…</p>
+        : error ? <p className={styles.message} role="alert">{error}</p>
+        : filtered.length ? (
+          <ul className={styles.list}>
+            {filtered.map(battle => <BattleCard key={battle.id} battle={battle} />)}
+          </ul>
         ) : (
-          filtered.map((b) => (
-            <div key={b.id} className="history-row-item">
-              <div className="history-row-main">
-                <div className="history-meta-bar">
-                  <span className="clean-topic-badge">{b.topic || 'General'}</span>
-                  <span className="clean-date-text">
-                    {new Date(b.date).toLocaleDateString(undefined, {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric'
-                    })}
-                  </span>
-                  {b.consensusScore && (
-                    <span className="consensus-pill">★ {b.consensusScore}% Consensus</span>
-                  )}
-                </div>
-
-                <h3 className="history-item-title">
-                  <Link to={`/app/arena/${b.id}`}>{b.title}</Link>
-                </h3>
-                <p className="history-item-summary">{b.summary}</p>
-              </div>
-
-              <div className="history-row-actions">
-                <Link to={`/app/arena/${b.id}`}>
-                  <Button variant="outline" size="sm">
-                    Open Battle →
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          ))
+          <div className={styles.message} role="status">
+            {battles.length ? <>
+              <p>No battles match these filters.</p>
+              <button type="button" onClick={() => { setSearch(''); setSelectedStatus('All'); }}>Clear filters</button>
+            </> : <p>Your first battle will appear here.</p>}
+          </div>
         )}
-      </div>
     </div>
   );
 };
