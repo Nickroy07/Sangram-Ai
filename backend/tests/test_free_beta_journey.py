@@ -104,6 +104,8 @@ async def test_verified_free_battle(client, client_b, outbox, db_factory, monkey
     if synthesis_finish == "length":
         # Even plausible text can be cut off. Never publish or save it as a verdict.
         assert result["status"] == history["status"] == "failed"
+        assert result["finalAnswer"] == history["summary"]
+        assert "slot remains used" in result["finalAnswer"]
         assert verdict not in result["finalAnswer"] and verdict not in history["summary"]
         assert "event: battle.error\n" in events.text and "event: battle.final\n" not in events.text
         assert verdict not in events.text

@@ -11,6 +11,7 @@ from app.core.errors import ForbiddenError, NotFoundError
 from app.db.session import get_session_factory
 from app.interfaces.battles import IBattleStreamService
 from app.proposals.entities import Battle
+from app.services.battle_outcome import public_answer
 
 
 class BattleStreamService(IBattleStreamService):
@@ -56,8 +57,7 @@ class BattleStreamService(IBattleStreamService):
                     for s in sorted(row.round_summaries, key=lambda item: item.round)
                 ]
                 status = row.status
-                final = row.final_answer
-                error_note = row.final_answer if status == "failed" else None
+                final = public_answer(status, row.final_answer)
                 agreement = {
                     "score": row.agreement_score, "note": row.agreement_note,
                     "method": row.agreement_method,
@@ -88,13 +88,14 @@ class BattleStreamService(IBattleStreamService):
                 sent_summaries += 1
 
             if status == "failed":
-                yield "battle.error", json.dumps({"code": "API_FAILURE", "message": error_note or "Battle failed.", "retryable": True})
+                # Reconnecting can recover a broken stream, never a terminal battle.
+                yield "battle.error", json.dumps({"code": "API_FAILURE", "message": final, "retryable": False})
                 yield "battle.done", json.dumps({"battleId": battle_id})
                 return
             if status == "completed" and not sent_final:
                 yield "battle.synthesis.start", json.dumps({"status": "synthesizing"})
                 yield "battle.final", json.dumps({
-                    "finalAnswer": final or "", "insights": {"a": final_turns.get("A", ""), "b": final_turns.get("B", "")}, "agreement": agreement,
+                    "finalAnswer": final, "insights": {"a": final_turns.get("A", ""), "b": final_turns.get("B", "")}, "agreement": agreement,
                 })
                 yield "battle.done", json.dumps({"battleId": battle_id})
                 return

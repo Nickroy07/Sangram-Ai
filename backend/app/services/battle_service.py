@@ -18,12 +18,12 @@ from app.schemas.battle import (
     BattleInsights, BattleMessage, BattleSummaryCard,
 )
 from app.services.battle_engine import STAGES, build_synthesis_prompt, build_turn_prompt, first_sentence, summarize_round
+from app.services.battle_outcome import CANCELLED, FAILED, INTERRUPTED, public_answer
 from app.services.free_budget import LEASE, charge_dispatch, live_checkpoint, lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
 SWEEP_SECONDS = 30
-INTERRUPTED = "The debate was interrupted. It was not retried. The free beta slot remains used."
 logger = logging.getLogger("sangram_ai.battles")
 _workers = set()
 
@@ -216,7 +216,7 @@ class BattleService(IBattleService):
                 current = await self._lock_run(db, battle_id, "running")
                 if current:
                     current.status = "failed"
-                    current.final_answer = "The debate could not finish. Please try again later."
+                    current.final_answer = FAILED
                     await db.commit()
 
     async def get_battle(self, battle_id: str, user_id: Optional[str] = None) -> Battle:
@@ -240,7 +240,7 @@ class BattleService(IBattleService):
             ))
         ordered = sorted(row.messages, key=lambda m: (m.round, 0 if m.speaker == "A" else 1))
         summaries = sorted(row.round_summaries, key=lambda s: s.round)
-        final_answer = row.final_answer or ""
+        final_answer = public_answer(row.status, row.final_answer)
         return Battle(
             id=row.id, status=row.status, question=row.question, fighters=fighters,
             messages=[BattleMessage(
@@ -262,7 +262,8 @@ class BattleService(IBattleService):
         rows = (await self.db.execute(query.offset((page - 1) * page_size).limit(page_size))).scalars().all()
         return [BattleSummaryCard(
             id=row.id, title=row.question, date=row.created_at.isoformat(), models=[row.model_a, row.model_b],
-            status=row.status, summary=row.final_answer or ("Battle in progress" if row.status == "running" else ""),
+            status=row.status,
+            summary="Battle in progress" if row.status == "running" else public_answer(row.status, row.final_answer),
             consensusScore=row.agreement_score,
         ) for row in rows], total
 
@@ -285,7 +286,7 @@ class BattleService(IBattleService):
         if row.status in {"pending", "running"}:
             # Keep the terminal status understood by history and SSE clients.
             row.status = "failed"
-            row.final_answer = "Battle cancelled. The free beta slot remains used."
+            row.final_answer = CANCELLED
         await self.db.commit()
         return True
 
