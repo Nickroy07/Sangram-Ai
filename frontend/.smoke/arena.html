@@ -34,7 +34,7 @@ let posts = [], catalogs = 0, saves = 0
 window.fetch = async (url, opts={}) => {
   const path = new URL(url,location.href).pathname.slice(4)
   const ok = (body,status=200) => Response.json(body,{status})
-  if (path === '/auth/config') return ok({google_enabled:false,sms_enabled:false})
+  if (path === '/auth/config') return ok({email_delivery:'console',google_enabled:false,sms_enabled:false})
   if (path === '/users/me/profile') return signedIn ? ok(profile()) : ok({},401)
   if (path === '/auth/refresh') return ok({},401)
   if (path === '/auth/login') { signedIn=true; return ok({}) }

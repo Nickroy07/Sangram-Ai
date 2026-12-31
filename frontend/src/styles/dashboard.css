@@ -1430,6 +1430,23 @@
   border-radius: 8px;
   padding: 2.5rem 1rem;
 }
+.dashboard-home-view .dashboard-split-grid { margin-top: 1.5rem; overflow-wrap: anywhere; }
+.dashboard-home-view .dash-column { min-width: 0; }
+.recent-loading { display: grid; gap: .85rem; }
+.recent-skeleton-row { display: grid; gap: .55rem; padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--bg-card); }
+.recent-skeleton-row .ui-skeleton { max-width: 100%; background: linear-gradient(100deg, rgba(105,153,177,.12) 20%, rgba(151,198,216,.24) 45%, rgba(105,153,177,.12) 70%); background-size: 220% 100%; animation: recent-skeleton-shimmer 1.5s ease-in-out infinite; }
+@keyframes recent-skeleton-shimmer { to { background-position-x: -220%; } }
+@media (prefers-reduced-motion: reduce) { .recent-skeleton-row .ui-skeleton { animation: none; } }
+.recent-empty { display: grid; justify-items: start; gap: .55rem; text-align: left; padding: 1.5rem; border-radius: .85rem; }
+.recent-empty-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .65rem; background: rgba(0,220,202,.12); color: var(--accent-primary); }
+.recent-empty h4 { margin: 0; color: var(--text-primary); font-size: 1rem; }
+.recent-empty p { max-width: 28rem; margin: 0 0 .4rem; color: var(--text-secondary); font-size: .84rem; line-height: 1.55; }
+.recent-error { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: .7rem; background: var(--bg-card); }
+.recent-error strong { color: var(--text-primary); }
+.recent-error p { margin: .35rem 0 .75rem; color: var(--text-secondary); font-size: .84rem; }
+.recent-error button { min-height: 36px; padding: .4rem .7rem; border: 1px solid var(--border-strong); border-radius: .5rem; color: var(--accent-primary); cursor: pointer; }
+.recent-error button:hover { background: rgba(0,220,202,.1); }
+.recent-error button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 
 /* 11. Responsive Breakpoints */
 @media (max-width: 1024px) {

@@ -97,7 +97,17 @@ async function run() {
       $(b).value === 'gemma' && $('#debate-lens-a').value === 'skeptic','lost draft')
     return
   }
-  if (scenario === 'arena' || scenario === 'new') return
+  if (scenario === 'new') {
+    const pair = [$(a).value, $(b).value]
+    await click('.aw-examples [aria-expanded="false"]')
+    await click('.aw-categories button:last-child')
+    const question = $('.aw-suggestions button span').textContent
+    await click('.aw-suggestions button')
+    assert($(q).value === question && document.activeElement === $(q), 'suggestion did not fill and focus question')
+    assert(!posts.length && $(a).value === pair[0] && $(b).value === pair[1], 'suggestion submitted or changed models')
+    return
+  }
+  if (scenario === 'arena') return
   if (scenario === 'resize') {
     await set(q,sample)
     await set(a,'nemotron_lightning')

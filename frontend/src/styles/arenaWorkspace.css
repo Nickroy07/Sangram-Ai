@@ -42,9 +42,6 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
 .aw-side nav a.aw-current { background:#1b302e; color:var(--aw-mint); font-weight:600 }
 .aw-side :is(a,button):hover { color:white; background:#282b30 }
 .aw-public { display:block; padding:10px 12px; color:var(--aw-muted) }
-.aw-examples { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px }
-.aw-examples button { border:1px solid var(--aw-line); border-radius:20px; padding:6px 12px; color:var(--aw-mint) }
-.aw-examples button:hover { background:#282b30 }
 .aw-recent { margin-top:22px; border-top:1px solid #292c30; padding:22px 10px 12px; color:var(--aw-muted) }
 .aw-recent h2 { margin:0 0 10px; text-transform:uppercase; letter-spacing:1.4px; font-weight:600; font-size:11px; color:#929aa6 }
 .aw-recent a { display:block; padding:9px 0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -62,8 +59,8 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
 .aw-main { min-width:0; padding:clamp(16px,3vw,40px) }
 .aw-main:has(>.aw-workspace) { min-height:calc(100dvh - 62px); display:grid; place-items:center; padding:32px 24px }
 .aw-workspace { width:min(100%,780px); min-width:0; margin:auto; text-align:center; color:var(--aw-muted) }
-.aw-workspace header { margin-bottom:28px }
-.aw-wave { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 14px }
+.aw-workspace header { margin-bottom:18px }
+.aw-wave { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 6px }
 .aw-wave img { order:1; mask-image:radial-gradient(circle, #000 54%, transparent 73%) }
 .aw-wave svg { width:108px; stroke:#55dfce; stroke-width:.85 }
 .aw-wave svg+svg { order:2; transform:scaleX(-1); stroke:#b89dfc }
@@ -145,8 +142,7 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
   .aw-top { padding:0 12px 0 6px; gap:9px; height:56px }
   .aw-top .aw-demo { font-size:11px; padding:3px 6px }
   .aw-top .aw-beta { display:none }
-  .aw-workspace header { margin-bottom:20px }
-  .aw-wave { margin-bottom:9px; gap:5px }
+  .aw-wave { gap:5px }
   .aw-wave img { width:44px; height:44px }
   .aw-wave svg { width:76px }
   .aw-workspace header p { font-size:14px }
@@ -176,6 +172,83 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
   .aw-lens select { font-size:12px; padding-left:4px }
   .aw-models .aw-model .aw-select:first-child, .aw-models .aw-model .aw-lens { margin-right:0 }
   .aw-models { gap:36px }
+}
+
+/* Keep the Aurora palette local to the new battle composer. */
+.dashboard-shell.free-arena:has(> main > .aw-workspace) {
+  background:radial-gradient(ellipse at 15% 15%,#11293e,transparent 48%),
+    radial-gradient(ellipse at 85% 55%,#191d38,transparent 55%),#081425;
+}
+.free-arena:has(> main > .aw-workspace) > main { padding:clamp(18px,3vh,36px) 0 32px }
+.free-arena:has(> main > .aw-workspace) > nav { border-color:#273c53 }
+.aw-workspace {
+  --aw-mint:#48dec8; --aw-text:#f4f8ff; --aw-muted:#b8cadb;
+  --aw-line:#38536b; --aw-panel:#10243a; --aw-violet:#c4b3ff;
+}
+.aw-workspace .aw-composer {
+  background:radial-gradient(ellipse at 100% 0,#262842,transparent 58%),linear-gradient(120deg,#10243a,#0c192b);
+  border-color:var(--aw-line); box-shadow:0 18px 44px #0003;
+}
+.aw-workspace .aw-question {
+  padding:12px 15px; border:1px solid var(--aw-line); border-radius:15px; background:#081425;
+}
+.aw-workspace .aw-question:focus-within { border-color:#6096ae }
+.aw-workspace .aw-row .aw-add,.aw-workspace .sg-attach { background:#132b40; color:#bfeef4; border-color:#304b63 }
+.aw-workspace .aw-row .aw-add:hover,.aw-workspace .sg-attach:hover { background:#21435d }
+.aw-workspace #context-input { background:#10243a; border-color:var(--aw-line) }
+.aw-workspace .aw-question textarea::placeholder { color:#9db4c9 }
+.aw-workspace .sg-file-help { color:var(--aw-muted); font-variant-numeric:tabular-nums }
+.aw-workspace .aw-invalid { color:#ffb2a2 }
+.aw-examples,.aw-categories { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.aw-examples strong { margin-right:auto; font-size:14px }
+.aw-workspace :is(.aw-examples,.aw-categories) button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:36px; padding:6px 13px; font-size:13px; font-weight:500;
+  color:#d5e6f5; background:#11283e; border:1px solid var(--aw-line); border-radius:20px;
+}
+.aw-workspace .aw-examples button[aria-expanded] { color:var(--aw-mint); border-color:#31726f; background:#123437 }
+.aw-workspace .aw-prompts button:hover { border-color:var(--aw-mint); color:white }
+#aw-ideas { margin-top:10px }
+.aw-workspace .aw-categories button[aria-pressed=true] { color:#081425; background:var(--aw-mint); border-color:transparent }
+.aw-suggestions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 4px }
+.aw-workspace .aw-suggestions button {
+  padding:12px 14px; text-align:left; font-size:13px; line-height:1.5; color:var(--aw-muted);
+  background:#0b1c30; border:1px solid var(--aw-line); border-radius:12px;
+}
+.aw-suggestions strong { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--aw-text); margin-bottom:5px }
+.aw-suggestions svg { flex:none; color:var(--aw-mint) }
+.aw-workspace .aw-model {
+  --side-color:#69def5;
+  padding:12px 14px 8px; border-color:#315f76; background:linear-gradient(115deg,#133349,#10243a);
+}
+.aw-workspace .aw-model:last-of-type {
+  --side-color:var(--aw-violet); border-color:#554c80; background:linear-gradient(115deg,#282744,#1d2039);
+}
+.aw-model-heading { display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:var(--aw-muted); font-size:12px }
+.aw-model-heading strong { color:var(--side-color); font-size:13px }
+.aw-model-heading strong::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin-right:7px; vertical-align:1px }
+.aw-workspace .aw-select select { padding-left:0; font-size:16px; min-height:38px }
+.aw-workspace .aw-select option { background:#10243a }
+.aw-workspace .aw-model .aw-select { margin-right:0 }
+.aw-workspace .aw-lens { border-top:1px solid #bddafa30; padding-top:7px }
+.aw-lens-label { font-size:12px; color:var(--aw-muted) }
+.aw-workspace .aw-lens select { font-size:14px; min-height:34px; color:var(--aw-text) }
+.aw-workspace .aw-lens svg { top:auto; bottom:10px; transform:none }
+.aw-workspace .aw-swap { color:#d5edf9; border-color:var(--aw-line); background:#17334b }
+.aw-workspace .aw-swap:hover { color:var(--aw-mint); border-color:currentColor }
+.aw-workspace .aw-consent { color:#c6d5e5 }
+.aw-workspace .aw-key kbd { border-color:var(--aw-line) }
+.aw-workspace .aw-actions .aw-primary:disabled { opacity:1; background:#30445a; color:#b8cadb }
+@media(max-width:610px) {
+  .aw-workspace .aw-question { padding:10px }
+  .aw-workspace .aw-models { gap:24px }
+  .aw-workspace .aw-models .aw-swap { grid-area:auto; right:calc(50% - 20px); width:40px; height:40px }
+  .aw-workspace .aw-model { padding:12px 12px 10px }
+  .aw-workspace .aw-lens select { min-height:38px }
+  .aw-workspace .aw-lens svg { bottom:12px }
+  .aw-suggestions { grid-template-columns:minmax(0,1fr) }
+  .aw-examples,.aw-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .aw-workspace :is(.aw-examples,.aw-categories) button { padding-inline:4px; min-height:40px }
 }
 .sg-field-head { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px; margin:0 0 10px; text-align:left; color:#e1e3e7; font-size:14px; font-weight:600 }
 .sg-import { display:contents }
