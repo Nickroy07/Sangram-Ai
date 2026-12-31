@@ -20,6 +20,7 @@ export const AboutPage = () => <Guide tag="About" title="About Sangram AI"
       <h2>Nikhil Mahale</h2>
       <p>Founder &amp; CEO<br/>Pune, India</p>
       <a className="sg-link" href="/nikhil-mahale.html">View profile <StudioIcon name="arrow" size={16}/></a>
+      <a className="sg-link sg-social" href="https://www.linkedin.com/in/nikhil-chandrakant-mahale-189168307/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
     </aside>
   </div>
 </Guide>

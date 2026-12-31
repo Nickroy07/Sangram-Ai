@@ -35,8 +35,12 @@ export const PublicLayout = () => {
 
   useEffect(() => {
     setMobileMenuOpen(false);
-    window.scrollTo(0, 0);
-  }, [location.pathname]);
+    if (location.hash === '#examples' || location.hash === '#how-it-works') {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'start'})
+    } else {
+      window.scrollTo(0, 0)
+    }
+  }, [location.pathname, location.hash]);
 
   return (
     <div className="public-layout">

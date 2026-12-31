@@ -49,6 +49,10 @@ function BattleReplay({ id }) {
           return
         }
         if (initial.status === 'completed') {
+          if (!initial.finalAnswer?.trim()) {
+            fail({ message: 'No recommendation was recorded. Reload this battle to check again.' })
+            return
+          }
           setBattle(initial)
           return
         }
@@ -56,10 +60,28 @@ function BattleReplay({ id }) {
         // A new subscription replays the persisted messages from the beginning.
         setBattle({ ...initial, messages: [], roundSummaries: [] })
         let stage = { round: 1, stageKey: '' }
+        let finalReceived = false
         const started = new Set()
         const finished = new Set()
+        let recovering = false
+        function recover(error) {
+          if (!active || recovering) return
+          recovering = true
+          closeStream()
+          // A missing final frame or transport disconnect can follow a successful commit.
+          // Fetch the stored result once. Never start a second battle here.
+          battlesApi.get(id).then(result => {
+            if (!active) return
+            if (result.status !== 'completed' || !result.finalAnswer?.trim()) {
+              fail(result.status === 'failed' ? { message: result.finalAnswer } : error)
+              return
+            }
+            setBattle(result)
+            stop()
+          }).catch(fail)
+        }
         closeStream = subscribeBattle(id, (type, data) => {
-          if (!active) return
+          if (!active || recovering) return
           if (type === 'battle.stage') {
             stage = data
             setLiveRound(data.round)
@@ -91,14 +113,20 @@ function BattleReplay({ id }) {
             return
           }
           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
-          if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
+          if (type === 'battle.final') {
+            finalReceived = Boolean(data.finalAnswer?.trim())
+            setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
           if (type === 'battle.error') { fail(data); return }
           if (type === 'battle.done') {
+            if (!finalReceived) {
+              recover({ message: 'The recommendation hasn’t arrived. Reload this battle to check again.' })
+              return
+            }
             setBattle((value) => ({ ...value, status: 'completed' }))
             stop()
           }
-        }, fail)
-        if (!active) closeStream()
+        }, recover)
+        if (!active || recovering) closeStream()
       } catch (err) { fail(err) }
     }
     load()

@@ -135,11 +135,16 @@ async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch,
         assert (await c.post(path, json=body)).status_code == 403
         c.headers["Origin"] = SITE
         assert (await c.get(path)).status_code == 401
+        assert (await c.get(path + "/capacity")).status_code == 401
         login = "/api/auth/google"
         assert (await c.post(login, json={"credential": "example-test-one"})).status_code == 200
         assert (await c.post(path, json=body)).status_code == 422
         body["consent"] = "groq-v1"
         assert (await c.post(path, json=body | {"modelB": "gemma"})).status_code == 403
+        assert not calls
+        status = await c.get(path + "/capacity")
+        assert status.json() == {"reason": None, "retryAt": None}
+        assert "no-store" in status.headers["cache-control"]
         assert not calls
         created = await c.post(path, json=body)
         assert created.status_code == 201
@@ -152,7 +157,11 @@ async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch,
         assert calls[-1]["model"] == groq.MODELS[first]
         assert "battle.final" in (await c.get(url + "/events")).text
         assert (await c.post(path, json=body)).json()["battleId"] == result["id"]
-        assert (await c.post(path, json=body | {"clientBattleId": str(uuid.uuid4())})).status_code == 429
+        denied = await c.post(path, json=body | {"clientBattleId": str(uuid.uuid4())})
+        assert denied.status_code == 429
+        hint = (await c.get(path + "/capacity")).json()
+        assert hint["reason"] == "account" and hint["retryAt"]
+        assert denied.json()["details"] == hint
         assert (await c.post("/api/billing/checkout", json={})).status_code == 404
         c.cookies.clear()
         assert (await c.post(login, json={"credential": "example-test-two"})).status_code == 200

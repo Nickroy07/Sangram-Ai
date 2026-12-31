@@ -5,7 +5,7 @@ from sqlalchemy import update
 
 from app.core.errors import ForbiddenError, RateLimitError, ValidationError
 from app.proposals.entities import FreeBudgetEvent, User
-from app.services.free_budget import count_dispatch, lock_budget, reserve_battle
+from app.services.free_budget import battle_capacity, count_dispatch, lock_budget, reserve_battle
 from app.services.model_gateway import ModelGatewayService
 
 
@@ -105,3 +105,43 @@ def test_free_provider_response_fails_closed_on_unproven_cost(usage):
 def test_free_provider_response_accepts_only_reported_zero(cost):
     from app.services.model_gateway import require_zero_reported_cost
     require_zero_reported_cost({"usage": {"cost": cost}})
+
+
+@pytest.mark.asyncio
+async def test_capacity_rolls_forward_without_reserving(db_factory):
+    async with db_factory() as db:
+        db.add_all([User(id=str(i), email=f"{i}@example.org", password_hash="unused",
+                         is_verified=True) for i in range(5)])
+        await db.flush()
+        now = await lock_budget(db)
+        for i in range(4):
+            db.add(FreeBudgetEvent(kind="battle", user_id=str(i), at=now - timedelta(hours=23 - i)))
+        await db.flush()
+        full = {"reason": "site", "retryAt": (now + timedelta(hours=1)).isoformat()}
+        assert await battle_capacity(db, "4", now) == full
+        assert await battle_capacity(db, "3", now) == {
+            "reason": "account", "retryAt": (now + timedelta(hours=4)).isoformat()}
+        with pytest.raises(RateLimitError) as denied:
+            await reserve_battle(db, "4", now)
+        assert denied.value.details == full
+        assert await battle_capacity(db, "4", now + timedelta(hours=1)) == {
+            "reason": None, "retryAt": None}
+        assert await battle_capacity(db, "4", now) == full
+
+@pytest.mark.asyncio
+async def test_no_slot_lost_while_waiting_for_dispatch_budget(db_factory, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "GROQ_PREVIEW_MODE", "live")
+    async with db_factory() as db:
+        now = await lock_budget(db)
+        db.add(User(id="new", email="new@example.org", password_hash="unused", is_verified=True))
+        for i in range(36):
+            db.add(FreeBudgetEvent(kind="request", at=now - timedelta(hours=23) + timedelta(seconds=i)))
+        await db.flush()
+        ready = now + timedelta(hours=1, seconds=8)
+        with pytest.raises(RateLimitError) as denied:
+            await reserve_battle(db, "new", now)
+        assert denied.value.details == {"reason": "requests", "retryAt": ready.isoformat()}
+        assert (await battle_capacity(db, "new", ready - timedelta(seconds=1)))["reason"] == "requests"
+        await reserve_battle(db, "new", ready)
+        assert (await battle_capacity(db, "new", ready))["reason"] == "account"
