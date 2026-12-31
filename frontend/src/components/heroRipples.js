@@ -1,42 +1,52 @@
-// The original loop stays visible underneath. A transparent WebGL layer refracts
-// the passing wave crests. The independent spring particles also work without GL.
+// The original video is the surface. Sample a side profile along X so each
+// glitter particle and the moving texture rise and fall on the same crests.
+export function waveProfile(x, y, wave) {
+  const depth = (y-wave.y)/wave.height
+  const u = (x-wave.x)/wave.width
+  if (Math.abs(u) >= 1 || Math.abs(depth) >= 1) return 0
+  const taper = (1-u*u)**2 * (1-depth*depth)**2
+  const phase = u*8.2 + depth*1.7
+  const swell = .37 + .48*Math.cos(phase + .63*Math.sin(wave.time*2.1))
+  const roll = .26*Math.cos(phase*1.42 - wave.time*3.2)
+             + .12*Math.sin(phase*2.35 + depth*2.3 - wave.time*4.7)
+  return wave.amplitude * taper * (swell+roll)
+}
+
 const vertex = `
-attribute vec2 position;
-void main() { gl_Position = vec4(position, 0., 1.); }`
-const fragment = `
-precision highp float;
-uniform sampler2D movie;
-uniform vec2 size, pixels;
-uniform vec4 crop, pulses[5];
-uniform vec3 pointer;
+attribute vec2 source;
+attribute float lift;
+uniform vec2 size;
+uniform vec4 crop;
+uniform float height;
+uniform vec2 span;
+varying mediump vec2 uv;
+varying mediump float crest;
+varying mediump float offsetX;
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, pixels.y - gl_FragCoord.y) * size / pixels;
-  vec2 v = p - pointer.xy;
-  float push = pointer.z * exp(-dot(v, v) / 9400.);
-  vec2 shift = v * push * .57;
-  float light = 0.;
-  float opacity = push * 1.6;
-  for (int i=0; i<5; i++) {
-    vec4 wave = pulses[i];
-    if (wave.w < .001) continue;
-    vec2 delta = p - wave.xy;
-    float r = length(delta);
-    float d = r - wave.z;
-    if (abs(d) > 105.) continue;
-    float envelope = wave.w * exp(-d*d/2400.) * smoothstep(0., 26., r);
-    float phase = d * .095;
-    shift += delta / max(r, 1.) * (sin(phase) * 16. * envelope);
-    light += envelope * (.26 + .74 * cos(phase));
-    opacity += envelope * 2.4;
-  }
-  if (opacity < .002) discard;
-  vec2 uv = (p - shift) / size * crop.xy + crop.zw;
+  uv = source / size * crop.xy + crop.zw;
+  offsetX = (source.x - span.x) / span.y;
+  crest = lift/height;
+  vec2 screen = (source - vec2(0.,lift)) / size;
+  gl_Position = vec4(screen.x*2.-1., 1.-screen.y*2., 0., 1.);
+}`
+const fragment = `
+precision mediump float;
+uniform sampler2D movie;
+varying mediump vec2 uv;
+varying mediump float crest;
+varying mediump float offsetX;
+void main() {
   vec3 col = texture2D(movie, uv).rgb;
-  col += vec3(.14,.085,.26) * light + col.bgr * .45 * light;
-  gl_FragColor = vec4(col, min(opacity, 1.));
+  // Brighten the existing violet and blue highlights, leaving the shadows dark.
+  float sparkle = smoothstep(.13, .6, col.b);
+  col *= 1. + max(0.,crest) * sparkle * vec3(.46,.34,.57);
+  // Blend the nearly stationary edges into the native video compositor.
+  gl_FragColor = vec4(col, 1. - smoothstep(.87, 1., abs(offsetX)));
 }`
 
-function makeLens(canvas, video) {
+// A strip of the original loop is deformed vertically. Unmoved edges meet the
+// untouched video; every vertex keeps its horizontal position.
+function makeSurface(canvas, video) {
   const gl = canvas.getContext('webgl', { alpha:true, premultipliedAlpha:false,
     antialias:false, depth:false, powerPreference:'low-power' })
   if (!gl) return null
@@ -56,21 +66,34 @@ function makeLens(canvas, video) {
   gl.useProgram(program)
   const buffer = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
-  const position = gl.getAttribLocation(program,'position')
-  gl.enableVertexAttribArray(position)
-  gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0)
+  const cols = 96, rows = 24
+  const vertices = new Float32Array((cols+1)*(rows+1)*3)
+  const indices = new Uint16Array(cols*rows*6)
+  let k=0
+  for (let j=0;j<rows;j++) {
+    for (let i=0;i<cols;i++) {
+      const a=j*(cols+1)+i, b=a+cols+1
+      indices.set([a,b,a+1,a+1,b,b+1],k)
+      k+=6
+    }
+  }
+  const triangles = gl.createBuffer()
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,triangles)
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
+  for (const [name, count, offset] of [['source',2,0],['lift',1,8]]) {
+    const attr = gl.getAttribLocation(program,name)
+    gl.enableVertexAttribArray(attr)
+    gl.vertexAttribPointer(attr,count,gl.FLOAT,false,12,offset)
+  }
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,texture)
   for (const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   const loc = name => gl.getUniformLocation(program,name)
-  const size = loc('size'), pixels = loc('pixels'), crop = loc('crop')
-  const waves = loc('pulses[0]'), cursor = loc('pointer')
-  const data = new Float32Array(20)
+  const size = loc('size'), crop = loc('crop'), height = loc('height'), span = loc('span')
   let lastFrame = -1
   return {
-    draw(w,h,events,mouse,align) {
+    draw(w,h,wave,align) {
       if (gl.isContextLost() || video.readyState < 2 || !video.videoWidth) return false
       gl.viewport(0,0,canvas.width,canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT)
@@ -83,15 +106,26 @@ function makeLens(canvas, video) {
       const x = w/(video.videoWidth*scale), y = h/(video.videoHeight*scale)
       gl.uniform4f(crop,x,y,(1-x)*align,(1-y)*.5)
       gl.uniform2f(size,w,h)
-      gl.uniform2f(pixels,canvas.width,canvas.height)
-      gl.uniform3f(cursor,mouse.x,mouse.y,mouse.power)
-      data.fill(0)
-      events.forEach((e,i) => data.set([e.x,e.y,e.radius,e.strength],i*4))
-      gl.uniform4fv(waves,data)
-      gl.drawArrays(gl.TRIANGLES,0,3)
+      gl.uniform2f(span,wave.x,wave.width)
+      gl.uniform1f(height,wave.maxLift)
+      let n=0
+      for (let j=0;j<=rows;j++) {
+        const py=h*j/rows
+        // Anchor the top and bottom boundaries, even on a very short screen.
+        const edge=Math.min(1,py/(h*.21),(h-py)/(h*.21))
+        for (let i=0;i<=cols;i++) {
+          const px=wave.x+wave.width*(2*i/cols-1)
+          vertices[n++]=px
+          vertices[n++]=py
+          vertices[n++]=waveProfile(px,py,wave)*edge
+        }
+      }
+      gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW)
+      gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0)
       return true
     },
     dispose() {
+      gl.deleteBuffer(triangles)
       gl.deleteBuffer(buffer)
       gl.deleteTexture(texture)
       gl.deleteProgram(program)
@@ -107,9 +141,10 @@ export function attachRipples(layer) {
   if (!hero || !video || !stars || !water) return
   const ctx = stars.getContext('2d')
   if (!ctx) return
-  const mouse = { x:-500, y:-500, power:0, inside:false }
-  let w,h,align,points,frame=0,previous=0,visible=true,lens,attempted=false
-  let pulses=[]
+  const mouse = { x:0, y:0, inside:false }
+  const wave = { x:0, y:0, time:0, amplitude:0, power:0 }
+  let w,h,align,points,frame=0,previous=0,visible=true,surface,attempted=false
+  let fallback
   const glows = ['#9684ff','#6baaff','#e38cfa'].map(color => {
     const sprite = document.createElement('canvas')
     sprite.width = sprite.height = 64
@@ -138,72 +173,93 @@ export function attachRipples(layer) {
     }
     ctx.setTransform(stars.width/w,0,0,stars.height/h,0,0)
     ctx.globalCompositeOperation = 'lighter'
-    pulses = []
+    wave.width = Math.min(365,Math.max(155,w*.25))
+    wave.height = h*.54
+    wave.maxLift = Math.min(94,h*.108,w*.096)
+    wave.power = 0
+    wave.x = mouse.x
+    wave.y = h*.42
+    fallback = null
     points = Array.from({length:Math.round(Math.min(540,w*h/2300))},(_,i) => ({
       x:Math.random()*w, y:Math.random()*h, z:.2+Math.random()*.8,
       phase:Math.random()*6.28, dx:0,dy:0,vx:0,vy:0, sprite:glows[i%3]
     }))
   }
 
+  // On machines without WebGL, draw the same side profile in thin columns.
+  // Copy the frame just once instead of decoding the video per column.
+  function drawFallback() {
+    if (!fallback) {
+      const copy=document.createElement('canvas')
+      copy.width=water.width
+      copy.height=water.height
+      fallback=copy.getContext('2d')
+    }
+    const copy=fallback.canvas
+    const scale=Math.max(w/video.videoWidth,h/video.videoHeight)
+    const sw=w/scale, sh=h/scale
+    fallback.drawImage(video,(video.videoWidth-sw)*align,(video.videoHeight-sh)/2,
+      sw,sh,0,0,copy.width,copy.height)
+    const left=Math.max(0,Math.floor(wave.x-wave.width))
+    const right=Math.min(w,Math.ceil(wave.x+wave.width))
+    ctx.save()
+    ctx.globalCompositeOperation='source-over'
+    for (let x=left;x<right;x+=2) {
+      const offset=Math.abs(x-wave.x)/wave.width
+      if (offset>=1) continue
+      ctx.globalAlpha=Math.min(1,(1-offset)/.13)
+      const lift=waveProfile(x,wave.y,wave)
+      const middle=Math.round(wave.y-lift)
+      const sx=x*copy.width/w, sy=wave.y*copy.height/h
+      ctx.drawImage(copy,sx,0,2*copy.width/w,sy,x,0,2.3,middle)
+      ctx.drawImage(copy,sx,sy,2*copy.width/w,copy.height-sy,x,middle,2.3,h-middle)
+    }
+    ctx.restore()
+  }
+
   function animate(now) {
     frame=0
     const dt = Math.min(.035,Math.max(.001,(now-previous)/1000))
     previous=now
-    mouse.power += ((mouse.inside ? 1 : 0)-mouse.power)*(1-Math.exp(-9*dt))
-    pulses = pulses.filter(e => now-e.start < 1450)
-    for (const e of pulses) {
-      const age = (now-e.start)/1450
-      e.radius = 310*age
-      e.strength = e.force*(1-age)**2
-    }
-    const active = pulses.length > 0 || mouse.power > .012
-    let refracted=false
+    wave.time+=dt
+    const follow=1-Math.exp(-13*dt)
+    wave.x+=(mouse.x-wave.x)*follow
+    // Keep the response on the existing band of purple dots even when the
+    // pointer travels into the sky above it or the shadow underneath it.
+    const focus=Math.min(.62*h,Math.max(.25*h,.65*mouse.y+.35*h*.42))
+    wave.y+=(focus-wave.y)*follow
+    wave.power+=((mouse.inside ? 1 : 0)-wave.power)*(1-Math.exp(-(mouse.inside ? 7 : 4.5)*dt))
+    wave.amplitude=wave.maxLift*wave.power
+    const active=wave.power>.006
+    ctx.clearRect(0,0,w,h)
+    let drawn=false
     if (active && video.readyState >= 2) {
       try {
         if (!attempted) {
           attempted=true
-          lens=makeLens(water,video)
+          surface=makeSurface(water,video)
         }
-        if (lens) refracted = lens.draw(w,h,pulses,mouse,align)
+        if (surface) drawn = surface.draw(w,h,wave,align)
       } catch {
-        // Some decoders allow playback but cannot supply a WebGL texture.
-        lens?.dispose()
-        lens=null
+        surface?.dispose()
+        surface=null
       }
+      if (!drawn && video.videoWidth) drawFallback()
     }
-    water.style.visibility = refracted ? 'visible' : 'hidden'
-    ctx.clearRect(0,0,w,h)
-    if (!refracted) {
-      for (const e of pulses) {
-        const r = e.radius+1
-        const glow = ctx.createRadialGradient(e.x,e.y,Math.max(0,r-35),e.x,e.y,r+35)
-        glow.addColorStop(0,'#7330de00')
-        glow.addColorStop(.5,'#ad79ff60')
-        glow.addColorStop(1,'#5823bd00')
-        ctx.globalAlpha = Math.min(1,e.strength)
-        ctx.fillStyle=glow
-        ctx.fillRect(e.x-r-35,e.y-r-35,2*r+70,2*r+70)
-      }
-    }
+    water.style.visibility = drawn ? 'visible' : 'hidden'
     const t=now*.001
     for (const p of points) {
       const x=p.x+Math.sin(t*.36+p.phase)*11*p.z
       const y=p.y+Math.sin(t*.65+p.phase+x*.007)*15*p.z
-      const dx=x-mouse.x, dy=y-mouse.y
-      const distance=Math.hypot(dx,dy) || 1
-      const near=Math.max(0,1-distance/175)*mouse.power
-      let fx=dx/distance*near*105, fy=dy/distance*near*105, glow=near
-      for (const e of pulses) {
-        const a=x-e.x,b=y-e.y,r=Math.hypot(a,b)||1
-        const crest=Math.max(0,1-Math.abs(r-e.radius)/48)*e.strength
-        fx+=a/r*crest*50
-        fy+=b/r*crest*50
-        glow+=crest
-      }
+      const lift=active ? waveProfile(x,y,wave) : 0
+      const glow=Math.abs(lift)/wave.maxLift
+      // Flecks ride the rising face and drift sideways a little at the crest.
+      const fx=lift*.14*Math.sin(t*1.75+p.phase)
+      const fy=-lift*(.62+.52*p.z)
       // Damped springs preserve each speck's depth and return it to its orbit.
-      const damping=Math.exp(-9*dt)
-      p.vx=(p.vx+(fx*p.z-p.dx)*135*dt)*damping
-      p.vy=(p.vy+(fy*p.z-p.dy)*135*dt)*damping
+      const damping=Math.exp(-12*dt)
+      p.vx=(p.vx+(fx-p.dx)*165*dt)*damping
+      p.vy=(p.vy+(fy-p.dy)*165*dt)*damping
       p.dx+=p.vx*dt
       p.dy+=p.vy*dt
       const flicker=.57+.43*Math.sin(t*(.8+p.z)+p.phase)
@@ -218,13 +274,11 @@ export function attachRipples(layer) {
     const box=layer.getBoundingClientRect()
     mouse.x=event.clientX-box.left
     mouse.y=event.clientY-box.top
-    mouse.inside=true
-    const now=performance.now(), last=pulses.at(-1)
-    const press=event.type==='pointerdown'
-    if (press || !last || (now-last.start>155 && Math.hypot(mouse.x-last.x,mouse.y-last.y)>36)) {
-      pulses.push({x:mouse.x,y:mouse.y,start:now,force:press ? 1.4 : .91})
-      if (pulses.length>5) pulses.shift()
+    if (wave.power<.01) {
+      wave.x=mouse.x
+      wave.y=Math.max(.25*h,Math.min(.62*h,mouse.y))
     }
+    mouse.inside=true
   }
   function leave() { mouse.inside=false }
   function sync() {
@@ -259,6 +313,6 @@ export function attachRipples(layer) {
     sizeObserver.disconnect()
     viewObserver.disconnect()
     cancelAnimationFrame(frame)
-    lens?.dispose()
+    surface?.dispose()
   }
 }
