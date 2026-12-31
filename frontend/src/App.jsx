@@ -116,7 +116,7 @@ function AuthLayoutForBattle() {
 
 function AppRoutes() {
   const { authConfig, loading } = useAuth();
-  if (!authConfig.email_delivery && loading) return <main role="status" className="studio-entry">Loading Sangram AI…</main>;
+  if (!authConfig.email_delivery && loading) return <main role="status" className="cx-loading"><img alt="Loading Sangram AI" src="/favicon.png" width="52" height="52" /></main>;
   if (!authConfig.email_delivery || authConfig.email_delivery === 'paused') return (
     <Routes>
       <Route element={<PublicLayout />}>
