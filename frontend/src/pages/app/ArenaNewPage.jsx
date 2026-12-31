@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { battlesApi } from '../../services/api'
 import { workspaceReturnFromLocation } from '../../utils/workspaceReturn'
-import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
+import { StudioIcon } from '../../components/ArenaStudio'
+import { PromptSuggestions } from './PromptSuggestions'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
 import { ImportText } from './ImportText'
@@ -121,10 +122,10 @@ function Composer({ preferences, search }) {
         <div className="sg-file-help"><span>TXT, MD, CSV, JSON or text PDF · 2 MB max</span>
           {groq && <span className={tooLong ? 'aw-invalid' : ''}>{bytes} / 1,600 bytes combined</span>}
         </div>
-        {!question && !activeFile && <div className="aw-examples" aria-label="Sample debate questions">
-          {debateExamples.map(({label, question}) => <button key={label} type="button"
-            onClick={() => { setQuestion(question); promptRef.current?.focus() }}>{label}</button>)}
-        </div>}
+        {!question && !activeFile && <PromptSuggestions onPick={text => {
+          setQuestion(text)
+          promptRef.current?.focus()
+        }}/>}
         <ModelChoices choices={choices}/>
         {tooLong && <p className="aw-invalid" role="alert">Shorten your question and context to 1,600 bytes combined.</p>}
         {groq && <label className="aw-consent">

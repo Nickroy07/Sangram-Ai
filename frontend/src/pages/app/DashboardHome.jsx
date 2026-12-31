@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { battlesApi, savedApi } from '../../services/api';
 import { StudioIcon } from '../../components/ArenaStudio';
 import { Card } from '../../components/common/Card';
+import { Skeleton } from '../../components/common/Skeleton';
 
 export const DashboardHome = () => {
   const { user } = useAuth();
@@ -13,26 +14,34 @@ export const DashboardHome = () => {
   const [recentBattles, setRecentBattles] = useState([]);
   const [totalBattles, setTotalBattles] = useState(0);
   const [savedAnswers, setSavedAnswers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [recentLoading, setRecentLoading] = useState(true);
+  const [recentError, setRecentError] = useState('');
+  const [recentAttempt, setRecentAttempt] = useState(0);
+  const [savedLoading, setSavedLoading] = useState(true);
+  const [savedError, setSavedError] = useState('');
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const [battles, saved] = await Promise.all([
-          battlesApi.history(1, 4),
-          savedApi.list()
-        ]);
-        setRecentBattles(battles.items || []);
-        setTotalBattles(battles.total || 0);
-        setSavedAnswers(saved.slice(0, 3));
-      } catch (e) {
-        setLoadError(e.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadData();
+    let active = true;
+    setRecentLoading(true);
+    setRecentError('');
+    battlesApi.history(1, 4).then((battles) => {
+      if (!active) return;
+      setRecentBattles(battles.items || []);
+      setTotalBattles(battles.total || 0);
+    }).catch((error) => {
+      if (active) setRecentError(error.message || 'Could not load recent battles.');
+    }).finally(() => { if (active) setRecentLoading(false); });
+    return () => { active = false; };
+  }, [recentAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    savedApi.list().then((saved) => {
+      if (active) setSavedAnswers(saved.slice(0, 3));
+    }).catch((error) => {
+      if (active) setSavedError(error.message || 'Could not load saved answers.');
+    }).finally(() => { if (active) setSavedLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const handleCopy = async (text) => {
@@ -62,23 +71,29 @@ export const DashboardHome = () => {
         <div className="dash-column">
           <div className="column-title-bar">
             <h3 className="column-title">Recent debates</h3>
-            <Link to="/app/history" className="text-link-sm">View All ({totalBattles}) →</Link>
+            <Link to="/app/history" className="text-link-sm">View all{!recentLoading && !recentError ? ` (${totalBattles})` : ''} →</Link>
           </div>
 
           <div className="battles-clean-list">
-            {loadError && <p className="auth-alert error-alert" role="alert">{loadError}</p>}
-            {loading && <p className="text-muted">Loading account activity…</p>}
-            {!loading && !loadError && recentBattles.length === 0 ? (
-              <Card className="empty-panel text-center py-6">
-                <p className="text-muted">No battles recorded yet.</p>
-                <Link to="/app/arena" className="text-link-sm mt-3 inline-block">Start a debate →</Link>
+            {recentLoading ? <div className="recent-loading" role="status" aria-label="Loading recent battles">
+              {[0, 1, 2].map((item) => <div key={item} className="recent-skeleton-row"><Skeleton width="28%" height="12px" /><Skeleton width="72%" height="18px" /><Skeleton width="90%" height="12px" /></div>)}
+              <span className="studio-sr-only">Loading recent battles…</span>
+            </div> : recentError ? <div className="recent-error" role="alert">
+              <strong>Recent battles could not load</strong><p>{recentError}</p>
+              <button type="button" onClick={() => setRecentAttempt((attempt) => attempt + 1)}>Try again</button>
+            </div> : recentBattles.length === 0 ? (
+              <Card className="empty-panel recent-empty">
+                <span className="recent-empty-icon"><StudioIcon name="arena" size={22} /></span>
+                <h4>Your first debate starts here</h4>
+                <p>Ask a question, compare two models, and return here to review the result.</p>
+                <Link to="/app/arena" className="studio-primary">Start your first debate <StudioIcon name="arrow" size={15} /></Link>
               </Card>
             ) : (
               recentBattles.map((b) => (
                 <div key={b.id} className="battle-clean-row">
                   <div className="battle-info-main">
                     <div className="battle-tag-date">
-                      <span className="clean-topic-badge">{b.topic || 'Architecture'}</span>
+                      <span className="clean-topic-badge">{b.topic || 'General'}</span>
                       <span className="clean-date-text">
                         {new Date(b.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                       </span>
@@ -86,11 +101,11 @@ export const DashboardHome = () => {
                     <h4 className="battle-row-title">
                       <Link to={`/app/arena/${b.id}`}>{b.title}</Link>
                     </h4>
-                    <p className="battle-row-summary">{b.summary}</p>
+                    {b.summary && <p className="battle-row-summary">{b.summary}</p>}
                   </div>
 
                   <div className="battle-row-side">
-                    {b.consensusScore && (
+                    {b.consensusScore != null && (
                       <span className="consensus-pill">★ {b.consensusScore}%</span>
                     )}
                     <Link to={`/app/arena/${b.id}`} className="text-link-sm">Review →</Link>
@@ -105,11 +120,11 @@ export const DashboardHome = () => {
         <div className="dash-column">
           <div className="column-title-bar">
             <h3 className="column-title">Saved answers</h3>
-            <Link to="/app/saved" className="text-link-sm">All Records ({savedAnswers.length}) →</Link>
+            <Link to="/app/saved" className="text-link-sm">All Records{!savedLoading && !savedError ? ` (${savedAnswers.length})` : ''} →</Link>
           </div>
 
           <div className="saved-clean-list">
-            {!loading && !loadError && savedAnswers.length === 0 ? (
+            {savedLoading ? <p className="text-muted" role="status">Loading saved answers…</p> : savedError ? <p className="auth-alert error-alert" role="alert">{savedError}</p> : savedAnswers.length === 0 ? (
               <Card className="empty-panel text-center py-6">
                 <p className="text-muted">No saved answers yet. Save a synthesis from any completed debate.</p>
               </Card>

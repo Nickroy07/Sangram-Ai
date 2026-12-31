@@ -56,16 +56,22 @@ export function ModelChoices({ choices, withLenses = true }) {
   </div>
   return <div className="aw-models">
     {['A','B'].map((letter, i) => <div key={letter} className="aw-model">
+      {withLenses && <div className="aw-model-heading">
+        <strong>Model {letter}</strong>
+        <span id={'model-role-' + letter}>{i === 0 ? 'Opens the debate' : 'Challenges the case'}</span>
+      </div>}
       <label className="aw-select">
-        <span className="aw-letter" aria-hidden="true">{letter}</span>
+        {!withLenses && <span className="aw-letter" aria-hidden="true">{letter}</span>}
         <span className="aw-sr">Model {letter}</span>
         <select id={'debate-model-' + letter.toLowerCase()} value={order[i]}
+          aria-describedby={withLenses ? 'model-role-' + letter : undefined}
           onChange={e => choose(i, e.target.value)}>
           {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
         <StudioIcon name="chevron" size={16}/>
       </label>
       {withLenses && <label className="aw-select aw-lens">
+        <span className="aw-lens-label" aria-hidden="true">Perspective</span>
         <span className="aw-sr">Perspective {letter}</span>
         <select id={'debate-lens-' + letter.toLowerCase()} value={perspectives[i]}
           onChange={e => setLens(i, e.target.value)}>
