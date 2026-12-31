@@ -89,30 +89,29 @@ export const HomePage = () => {
         <StudioHeroMotion />
         <div className="studio-hero-inner">
           <div className="studio-hero-copy">
-            <p className="studio-kicker"><span /> {authConfig.free_battles ? 'Free AI battles' : preview ? 'Public preview' : 'The multi-model workspace'}</p>
-            <h1>Good answers<br />welcome <em>pushback.</em></h1>
-            <p className="studio-hero-sub">Two AI models debate your question over four rounds. See where they disagree and get one recommendation.</p>
+            <h1 className="sg-landing-title">{authConfig.free_battles ? 'Free AI battles' : preview ? 'Public preview' : 'The multi-model workspace'}</h1>
             <div className="studio-actions sg-launch">
-              {authConfig.free_battles ? <Link to="/app/arena/new" className="studio-primary">Start a free battle <StudioIcon name="arrow" /></Link> :
+              {authConfig.free_battles ? <Link to="/app/arena/new" className="studio-primary">Start battle <StudioIcon name="arrow" size={22} /></Link> :
               preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
                 <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
-              {authConfig.free_battles ? <a href="#examples" className="sg-watch">See an example <StudioIcon name="chevron" size={16}/></a> : preview && authConfig.google_enabled
+              {authConfig.free_battles || !preview ? <a href="#examples" className="sg-watch">See an example <StudioIcon name="chevron" size={18}/></a> : preview && authConfig.google_enabled
                 ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
                 : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
+            <p className="studio-hero-sub">Two AI models debate your question over four rounds. See where they disagree and get one recommendation.</p>
             {(preview || authConfig.free_battles) && <p className="sg-launch-note">{authConfig.free_battles ? 'Free beta · 1 battle per account, 4 sitewide every 24 hours.' : authConfig.google_enabled ? 'Explore the examples for free. Live battles are paused.' : 'Sign-up, sign-in and live battles are paused during this preview.'}</p>}
           </div>
         </div>
       </section>
 
-      <section className="sg-lab" aria-labelledby="sg-lab-title">
+      <section id="examples" tabIndex={-1} className="sg-lab" aria-labelledby="sg-lab-title">
         <div className="sg-lab-copy">
           <span className="sg-eyebrow">Interactive example</span>
           <h2 id="sg-lab-title">What changes the answer?</h2>
           <p>Pick a question, then change one assumption. Watch how the same two arguments lead to a different recommendation.</p>
           <p className="sg-lab-note">Try it without an account or a free battle.</p>
         </div>
-        <ArenaStudio Action={preview ? undefined : ArenaLink} />
+        <ArenaStudio anchorId={null} Action={preview ? undefined : ArenaLink} />
       </section>
 
       <div className="sg-home-chart"><ResearchComparison /></div>
