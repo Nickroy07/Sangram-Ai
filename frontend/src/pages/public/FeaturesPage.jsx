@@ -12,12 +12,12 @@ const features = [
   ['history', 'Private battle history', 'Sign in to revisit past questions, compare the original arguments with the final answer and copy a recommendation.'],
 ]
 
-export const FeaturesPage = () => <Guide tag="Features" title="Two answers are just the start."
-  intro="Give both models a question, see how they respond to each other and decide which arguments hold up.">
-  <div className="sg-grid">
+export const FeaturesPage = () => <Guide tag="Features" title="Inside a debate"
+  intro="Two models start independently. Follow what each one challenges, what changes, and how the final answer takes shape.">
+  <div className="sg-grid sg-features">
     {features.map(([icon, title, description]) => <section className="sg-card" key={title}>
       <span className="sg-symbol"><StudioIcon name={icon} size={22}/></span>
-      <h2>{title}</h2><p>{description}</p>
+      <div><h2>{title}</h2><p>{description}</p></div>
     </section>)}
   </div>
   <ResearchComparison />

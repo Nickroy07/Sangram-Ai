@@ -7,6 +7,7 @@ import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
 import { ImportText } from './ImportText'
+import { CapacityNotice, useBattleCapacity } from './BattleCapacity'
 import { inputBytes } from './fileText'
 
 export function ArenaNewPage() {
@@ -31,9 +32,12 @@ function Composer({ preferences, search }) {
   const [consent, setConsent] = useState(false)
   const [activeFile, setActiveFile] = useState(null)
   const groq = choices.models[0]?.provider === 'Groq'
+  const capacity = useBattleCapacity(groq)
+  const draft = JSON.stringify([question,context,choices.order,choices.perspectives])
+  const issue = failure?.draft === draft ? failure.message : null
   const bytes = inputBytes(question, context)
   const tooLong = groq && bytes > 1600
-  const canStart = choices.ready && valid && !busy && !activeFile && !tooLong && (!groq || consent)
+  const canStart = choices.ready && valid && !busy && !capacity.limit && !capacity.checking && !activeFile && !tooLong && (!groq || consent)
   const fileProps = { groq, active:activeFile, onActive:setActiveFile }
   const badQuestion = length > 1000 || (question.length > 0 && length < 10)
   const badContext = contextLength > 4000
@@ -58,7 +62,15 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
-      setFailure(err.status === 429 ? err.message : 'Could not start this battle. Check your connection or sign in again.')
+      if (err.status !== 429 || !capacity.denied(err.details)) {
+        const message = {
+          401: 'Your session expired. Sign in again to start a battle.',
+          403: 'This matchup is unavailable. Check access and model availability.',
+          422: 'Check your question, context and model selections.',
+          429: err.message || 'The free limit was reached. Try again later.',
+        }[err.status] || 'Start not confirmed. Check History before retrying this draft.'
+        setFailure({ draft, message })
+      }
       inFlight.current = false
       setBusy(false)
     }
@@ -94,7 +106,7 @@ function Composer({ preferences, search }) {
           </div>
           <textarea ref={promptRef} id="prompt-input" rows={3} placeholder="Ask a question or describe a decision…"
             value={question} onChange={e => setQuestion(e.target.value)} required
-            aria-invalid={badQuestion} aria-describedby="aw-count"/>
+            aria-invalid={badQuestion} aria-describedby="aw-count sg-file-info"/>
           <div className="aw-row">
             <button type="button" className="aw-add" disabled={activeFile === 'context'} aria-expanded={expanded} aria-controls="aw-context"
               onClick={() => setExpanded(!expanded)}>
@@ -112,13 +124,13 @@ function Composer({ preferences, search }) {
                 onInsert={text => { setContext(text); setConsent(false); document.getElementById('context-input').focus() }}/>
             </div>
             <textarea id="context-input" rows={2} value={context} placeholder="Add constraints or background…"
-              onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count"/>
+              onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count sg-file-info"/>
           </div>
           <p id="aw-context-count" hidden={!expanded && !badContext} className={badContext ? 'aw-invalid' : ''}>
             {badContext ? 'Shorten context to 4,000 characters. ' : ''}{contextLength} / 4,000
           </p>
         </div>
-        <div className="sg-file-help"><span>TXT, MD, CSV, JSON or text PDF · 2 MB max</span>
+        <div className="sg-file-help" id="sg-file-info"><span>TXT, MD, CSV, JSON or text PDF · 2 MB max</span>
           {groq && <span className={tooLong ? 'aw-invalid' : ''}>{bytes} / 1,600 bytes combined</span>}
         </div>
         {!question && !activeFile && <div className="aw-examples" aria-label="Sample debate questions">
@@ -132,14 +144,15 @@ function Composer({ preferences, search }) {
           <span>I agree to send my question, context and debate replies to Groq and save them in my Sangram history.
           Groq may retain content for safety and reliability. Leave out private information.</span>
         </label>}
-        {failure && <div role="alert" className="aw-warning">
-          <strong>{failure}</strong>
+        <CapacityNotice capacity={capacity}/>
+        {issue && !capacity.limit && <div role="alert" className="aw-warning">
+          <strong>{issue}</strong>
           <p>Your draft is still here.</p>
         </div>}
         <div className="aw-actions">
           <span className="aw-key"><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd></span>
           <button type="submit" className="aw-primary" disabled={!canStart}>
-            {busy ? 'Starting…' : failure ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
+            {busy ? 'Starting…' : capacity.limit ? 'Waiting for a slot' : issue ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
           </button>
         </div>
       </fieldset>

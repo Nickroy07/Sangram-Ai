@@ -39,6 +39,7 @@ export const catalogApi = {
 }
 
 export const battlesApi = {
+  capacity: () => apiRequest('/api/battles/capacity', { timeoutMs: 5000, cache: 'no-store' }),
   create: (payload) => apiRequest('/api/battles', json('POST', payload)),
   get: (id) => apiRequest(`/api/battles/${encodeURIComponent(id)}`),
   history: (page = 1, pageSize = 50) => apiRequest(`/api/battles?page=${page}&page_size=${pageSize}`),

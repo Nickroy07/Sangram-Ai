@@ -32,20 +32,46 @@ async def lock_budget(db):
     return now
 
 
+async def battle_capacity(db, user_id, now=None):
+    """Read-only hint. Only reserve_battle, under the existing lock, grants a slot."""
+    if now is None:
+        now = (await db.scalar(select(func.clock_timestamp()))
+               if db.get_bind().dialect.name == "postgresql" else datetime.now(timezone.utc))
+    window = timedelta(hours=24)
+    rows = (await db.execute(select(Event.user_id, Event.at).where(
+        Event.kind == "battle", Event.at > now - window
+    ).order_by(Event.at))).all()
+
+    def blocked(reason, when):
+        # SQLite returns naive UTC timestamps. Don't expose account or event IDs.
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return {"reason": reason, "retryAt": when.isoformat()}
+
+    personal = [at for owner, at in rows if owner == user_id]
+    if personal:
+        return blocked("account", personal[-1] + window)
+    if len(rows) >= 4:
+        return blocked("site", rows[-4].at + window)
+    if get_settings().GROQ_PREVIEW_MODE == "live":
+        busy = await db.scalar(select(Battle.id).where(Battle.status.in_(("pending", "running"))).limit(1))
+        recent = await db.scalar(select(func.max(Event.at)).where(
+            Event.kind == "request", Event.at > now - timedelta(minutes=1)))
+        if busy or recent:
+            return blocked("busy", (now if busy else recent) + timedelta(minutes=1))
+    return {"reason": None, "retryAt": None}
+
+
 async def reserve_battle(db, user_id, now):
     if not await db.scalar(select(User.is_verified).where(User.id == user_id)):
         raise ForbiddenError("Verify your email before starting a free battle.")
-    users = (await db.scalars(select(Event.user_id).where(Event.kind == "battle"))).all()
-    if user_id in users:
-        raise RateLimitError("Free beta allows one battle per account every 24 hours.")
-    if len(users) >= 4:
-        raise RateLimitError("All four free beta slots are in use. Try again later.")
-    if get_settings().GROQ_PREVIEW_MODE == "live":
-        busy = await db.scalar(select(Battle.id).where(Battle.status.in_(("pending", "running"))).limit(1))
-        recent = await db.scalar(select(Event.id).where(
-            Event.kind == "request", Event.at > now - timedelta(minutes=1)).limit(1))
-        if busy or recent:
-            raise RateLimitError("The arena is busy. Please wait a minute and try again.")
+    limit = await battle_capacity(db, user_id, now)
+    if limit["reason"] == "account":
+        raise RateLimitError("Free beta allows one battle per account every 24 hours.", details=limit)
+    if limit["reason"] == "site":
+        raise RateLimitError("All four free beta slots are in use. Try again later.", details=limit)
+    if limit["reason"] == "busy":
+        raise RateLimitError("The arena is busy. Please wait a minute and try again.", details=limit)
     db.add(Event(kind="battle", user_id=user_id, at=now))
     await db.flush()
 

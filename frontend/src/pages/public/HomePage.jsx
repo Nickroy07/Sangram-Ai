@@ -22,7 +22,7 @@ export const HomePage = () => {
   const [catalogError, setCatalogError] = useState('');
 
   useEffect(() => {
-    Promise.all([catalogApi.models(), billingApi.plans()])
+    Promise.all([catalogApi.models(), preview ? Promise.resolve([]) : billingApi.plans().catch(() => [])])
       .then(([modelCatalog, planCatalog]) => {
         setModels(modelCatalog);
         setPlans(planCatalog.map((plan) => ({
@@ -37,7 +37,7 @@ export const HomePage = () => {
         })));
       })
       .catch((error) => setCatalogError(error.message));
-  }, []);
+  }, [preview]);
 
   const benefits = [
     {
@@ -91,12 +91,12 @@ export const HomePage = () => {
           <div className="studio-hero-copy">
             <p className="studio-kicker"><span /> {authConfig.free_battles ? 'Free AI battles' : preview ? 'Public preview' : 'The multi-model workspace'}</p>
             <h1>Good answers<br />welcome <em>pushback.</em></h1>
-            <p className="studio-hero-sub">Ask two AI models the same question. See where they disagree, which assumption tips the decision, and what changes when that assumption changes.</p>
+            <p className="studio-hero-sub">Ask two models the same question. Watch them challenge each other, then read the recommendation and the trade-offs behind it.</p>
             <div className="studio-actions">
               {authConfig.free_battles ? <Link to="/app/arena/new" className="studio-primary">Start a free battle <StudioIcon name="arrow" /></Link> :
               preview ? <a href="#examples" className="studio-primary">Try an example <StudioIcon name="arrow" /></a> :
                 <Link to="/app/arena/new" className="studio-primary">Start a debate <StudioIcon name="arrow" /></Link>}
-              {preview && authConfig.google_enabled
+              {authConfig.free_battles ? <a href="#examples" className="studio-secondary">Explore an example <StudioIcon name="chevron" size={16}/></a> : preview && authConfig.google_enabled
                 ? <Link to={user ? '/account' : '/auth/signup'} className="studio-secondary">{user ? 'My account' : 'Sign up with Google'}</Link>
                 : <a href="#how-it-works" className="studio-secondary">How it works <StudioIcon name="chevron" size={16} /></a>}
             </div>
@@ -114,7 +114,7 @@ export const HomePage = () => {
             <span className="section-tag">WHY SANGRAM AI</span>
             <h2 className="section-title">See how the answer changes</h2>
             <p className="section-desc">
-              Compare the reasoning, not just the final response.
+              Trace each recommendation back to the arguments behind it.
             </p>
           </div>
 

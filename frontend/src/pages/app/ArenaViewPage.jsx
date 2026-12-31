@@ -49,6 +49,10 @@ function BattleReplay({ id }) {
           return
         }
         if (initial.status === 'completed') {
+          if (!initial.finalAnswer?.trim()) {
+            fail({ message: 'No recommendation was recorded. Reload this battle to check again.' })
+            return
+          }
           setBattle(initial)
           return
         }
@@ -56,6 +60,7 @@ function BattleReplay({ id }) {
         // A new subscription replays the persisted messages from the beginning.
         setBattle({ ...initial, messages: [], roundSummaries: [] })
         let stage = { round: 1, stageKey: '' }
+        let finalReceived = false
         const started = new Set()
         const finished = new Set()
         closeStream = subscribeBattle(id, (type, data) => {
@@ -91,9 +96,25 @@ function BattleReplay({ id }) {
             return
           }
           if (type === 'battle.round.summary') { setBattle((value) => ({ ...value, roundSummaries: [...value.roundSummaries, data.summary] })); return }
-          if (type === 'battle.final') { setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
+          if (type === 'battle.final') {
+            finalReceived = Boolean(data.finalAnswer?.trim())
+            setBattle((value) => ({ ...value, finalAnswer: data.finalAnswer, insights: data.insights, agreement: data.agreement })); return }
           if (type === 'battle.error') { fail(data); return }
           if (type === 'battle.done') {
+            if (!finalReceived) {
+              // Some connections lose the final frame. Read the saved result once.
+              closeStream()
+              battlesApi.get(id).then(result => {
+                if (!active) return
+                if (result.status !== 'completed' || !result.finalAnswer?.trim()) {
+                  fail({ message: 'The recommendation hasn’t arrived. Reload this battle to check again.' })
+                  return
+                }
+                setBattle(result)
+                stop()
+              }).catch(fail)
+              return
+            }
             setBattle((value) => ({ ...value, status: 'completed' }))
             stop()
           }
