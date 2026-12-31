@@ -6,6 +6,7 @@ import { billingApi, catalogApi } from '../../services/api';
 import { Button } from '../../components/common/Button';
 import { ArenaStudio, StudioIcon } from '../../components/ArenaStudio';
 import { StudioHeroMotion } from '../../components/StudioHeroMotion';
+import { ResearchComparison } from '../../components/Comparison';
 
 function ArenaLink({ example, scenario }) {
   const target = `/app/arena/new?${createSearchParams({ q: example.question, context: scenario.context })}`
@@ -105,6 +106,7 @@ export const HomePage = () => {
         </div>
       </section>
 
+      <div className="sg-home-chart"><ResearchComparison /></div>
       {/* SECTION 3: Product Benefits */}
       <section className="section-benefits">
         <div className="section-container">
@@ -131,7 +133,7 @@ export const HomePage = () => {
         </div>
       </section>
 
-      {/* SECTION 4: How It Works */}
+      {/* SECTION 4: How it works */}
       <section className="section-how-it-works" id="how-it-works">
         <div className="section-container">
           <div className="section-header text-center">

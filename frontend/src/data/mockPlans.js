@@ -142,7 +142,7 @@ export const featureComparisonMatrix = [
     rows: [
       { name: 'Simultaneous Models per Battle', free: '2 Models', pro: '3 Models', power: '4 Models', team: '6 Models' },
       { name: 'Debate Rounds Depth', free: '2 Rounds', pro: '4 Rounds', power: '6 Rounds', team: 'Unlimited' },
-      { name: 'Cross-Examination Dialectic', free: 'Basic', pro: 'Full Dialectic', power: 'Deep Audit', power: 'Deep Audit' },
+      { name: 'Cross-Examination Dialectic', free: 'Basic', pro: 'Full Dialectic', power: 'Deep Audit', team: 'Deep Audit' },
       { name: 'Consensus Synthesis Engine', free: 'Standard', pro: 'Advanced Multi-Lens', power: 'Epistemic Heatmap', team: 'Epistemic Heatmap' },
       { name: 'Red-Team Assassin Stress-Test', free: '—', pro: 'Included', power: 'Deep Vector', team: 'Deep Vector' }
     ]

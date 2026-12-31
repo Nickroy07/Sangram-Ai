@@ -313,13 +313,6 @@
 }
 .studio-hero-motion-video { opacity: 0; transition: opacity .28s ease-out; }
 .studio-hero-motion-video.has-played { opacity: 1; }
-.studio-motion-toggle {
-  position: absolute; z-index: 2; right: max(3rem, calc((100% - 1250px) / 2)); bottom: 1.1rem;
-  min-height: 36px; display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .58rem;
-  border: 1px solid #534b70; border-radius: .55rem; color: #e1dafa; background: #19182c;
-  font-size: .73rem; font-weight: 600; cursor: pointer;
-}
-.studio-motion-toggle:hover { background: #2a2745; }
 @media (max-width: 740px) {
   .studio-hero-motion { inset: 0 0 0 4%; opacity: .54; mask-image: linear-gradient(145deg, transparent 8%, #000 62%); }
 }

@@ -1,80 +1,20 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '../../components/common/Button';
+import React from 'react'
+import { Guide } from '../../components/Guide'
 
-export const HowItWorksPage = () => {
-  const workflowStages = [
-    {
-      num: '01',
-      title: 'Select Combatant Models',
-      desc: 'Choose two different model profiles from the live catalog. A model is selectable when its provider is configured on the backend. You can also assign cognitive archetypes to each participant.',
-      visual: 'Choose two available models and optional archetypes'
-    },
-    {
-      num: '02',
-      title: 'Submit Question & Context',
-      desc: 'Enter your question and optional context. The backend sends the prompt to each selected provider and stores the resulting battle in your account.',
-      visual: 'Question Prompt + Optional Boundary Criteria'
-    },
-    {
-      num: '03',
-      title: 'Adversarial Debate & Cross-Examination',
-      desc: 'The models exchange opening positions, counterarguments, rebuttals, and final positions. Each response is based on the battle context available to that provider call.',
-      visual: 'Opening → Counterarguments → Rebuttals → Final positions'
-    },
-    {
-      num: '04',
-      title: 'Consolidated Synthesis & Verdict',
-      desc: 'The backend asks the selected synthesis model to produce a written recommendation that separates points of agreement from unresolved trade-offs. A numeric consensus score is not currently calculated.',
-      visual: 'Unified decision + trade-off summary'
-    }
-  ];
+const steps = [
+  ['Frame your question', 'Sign in with Google and ask about a decision. Add constraints, examples or an excerpt from a file in the context field.', 'Should our small team build a search engine or use a managed service?'],
+  ['Choose two perspectives', 'Pick the order of the models and a perspective for each. Each model will see the same question and context.', 'Ask one to weigh engineering effort and the other to consider long-term flexibility.'],
+  ['Follow the four rounds', 'Review the text, confirm you agree to share it with Groq and start the battle. The models make independent opening arguments, challenge each other, respond and give their final positions.', 'Watch whether the cost of maintaining a search index changes either recommendation.'],
+  ['Check the recommendation', 'The first model brings the arguments together. Compare its opening with the final answer, check important claims and revisit the exchange in History.', 'Would the recommendation change if the team doubled in size?'],
+]
 
-  return (
-    <div className="how-it-works-view">
-      <div className="page-hero-banner">
-        <div className="section-container text-center">
-          <span className="section-tag">METHODOLOGY</span>
-          <h1 className="page-hero-title">How the Dialectic Engine Works</h1>
-          <p className="page-hero-sub">
-            A structured four-step dialectic process that replaces solitary guesswork with adversarial synthesis.
-          </p>
-        </div>
-      </div>
-
-      <div className="section-container py-12">
-        <div className="workflow-timeline">
-          {workflowStages.map((stage, i) => (
-            <div key={stage.num} className="workflow-step-card">
-              <div className="step-left">
-                <span className="step-badge-large">{stage.num}</span>
-                {i < workflowStages.length - 1 && <div className="step-stem-line"></div>}
-              </div>
-              <div className="step-right">
-                <h3 className="step-stage-title">{stage.title}</h3>
-                <p className="step-stage-desc">{stage.desc}</p>
-                <div className="step-mock-visual">
-                  <span className="visual-tag">Visual Protocol:</span>
-                  <span className="visual-detail">{stage.visual}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="interactive-try-banner mt-12 text-center">
-          <h3>Experience the Battle in Real Time</h3>
-          <p>Start a battle with the AI providers enabled for your account.</p>
-          <div className="mt-4">
-            <Link to="/app/arena/new">
-              <Button variant="primary" size="lg" icon="⚔">
-                Launch Arena Session
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
+export const HowItWorksPage = () => <Guide tag="The arena" title="How it works"
+  intro="Follow one decision from the first question to the final recommendation.">
+  <ol className="sg-steps">
+    {steps.map(([title, body, example], i) => <li key={title}>
+      <span className="sg-number" aria-hidden="true">0{i + 1}</span>
+      <div><h2>{title}</h2><p>{body}</p></div>
+      <aside><span className="sg-eyebrow">Example</span><p>{example}</p></aside>
+    </li>)}
+  </ol>
+</Guide>

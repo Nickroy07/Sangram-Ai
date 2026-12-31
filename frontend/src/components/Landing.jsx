@@ -149,7 +149,7 @@ function Hero({ onEnter, onHowItWorks }) {
               <IconArrowRight size={16} />
             </button>
             <button type="button" className="btn-secondary btn-lg" onClick={onHowItWorks}>
-              <span>Explore How It Works</span>
+              <span>Explore How it works</span>
             </button>
           </div>
           <div className="hero-meta-row">
@@ -366,7 +366,7 @@ export default function Landing({ onEnter, onOpenHistory }) {
         <div className="container">
           <div className="section-head" data-reveal>
             <p className="eyebrow"><span className="eyebrow-dot" aria-hidden="true" />DEBATE PROTOCOL</p>
-            <h2 id="how-h">How It Works</h2>
+            <h2 id="how-h">How it works</h2>
             <p>A linear four-stage journey from model selection to one synthesized conclusion.</p>
           </div>
           <ol className="how-grid">
@@ -493,7 +493,7 @@ function Footer({ onEnter, onOpenHistory }) {
           <h3>Platform</h3>
           <a href="#about" onClick={(e) => { e.preventDefault(); scrollTo('#about') }}>About Sangram</a>
           <a href="#benefits" onClick={(e) => { e.preventDefault(); scrollTo('#benefits') }}>Why Sangram</a>
-          <a href="#how" onClick={(e) => { e.preventDefault(); scrollTo('#how') }}>How It Works</a>
+          <a href="#how" onClick={(e) => { e.preventDefault(); scrollTo('#how') }}>How it works</a>
           <a href="#models" onClick={(e) => { e.preventDefault(); scrollTo('#models') }}>Model Roster</a>
           <button type="button" className="footer-link-btn" onClick={onEnter}>
             Enter the Arena

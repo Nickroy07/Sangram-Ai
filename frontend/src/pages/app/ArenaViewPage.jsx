@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext'
 import { useAuth } from '../../context/AuthContext'
 import { Button } from '../../components/common/Button'
 import { StudioIcon } from '../../components/ArenaStudio'
+import { BattleComparison } from '../../components/Comparison'
 
 export const ArenaViewPage = () => {
   const { id } = useParams()
@@ -159,6 +160,7 @@ function BattleReplay({ id }) {
           </div>
         </div>
       </section>}
+    {!running && <BattleComparison battle={battle} />}
     <details key={running ? 'progress' : 'review'} open={running || selectedRound !== null} className="mt-6">
       <summary style={{cursor: 'pointer', paddingBlock: '1rem'}}>{running ? 'Debate in progress' : 'Review the arguments and challenges'}</summary>
     <div className="studio-round-toolbar">

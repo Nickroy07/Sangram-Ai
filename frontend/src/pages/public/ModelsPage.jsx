@@ -1,157 +1,49 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { catalogApi } from '../../services/api';
-import { Button } from '../../components/common/Button';
+import React, { useEffect, useState } from 'react'
+import { Link, createSearchParams } from 'react-router-dom'
+import { catalogApi } from '../../services/api'
+import { Guide } from '../../components/Guide'
+import { StudioIcon } from '../../components/ArenaStudio'
 
 export const ModelsPage = () => {
-  const [models, setModels] = useState([]);
-  const [loadError, setLoadError] = useState('');
-  const [selectedModels, setSelectedModels] = useState([]);
+  const [models, setModels] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  const [error, setError] = useState(false)
   useEffect(() => {
+    let active = true
+    setError(false)
     catalogApi.models().then(list => {
-      setModels(list);
-      setSelectedModels(list.filter(m => m.is_available).slice(0, 2).map(m => m.id));
-    }).catch((error) => setLoadError(error.message));
-  }, []);
-  const available = models.filter(m => m.is_available);
-  const ready = selectedModels.length === 2 && selectedModels.every(id => available.some(m => m.id === id));
-  const freeBeta = models.some(m => m.provider === 'Groq' || (m.provider === 'OpenRouter' && m.apiModel?.endsWith(':free')));
-
-  const toggleSelect = (id) => {
-    if (!available.some(m => m.id === id)) return;
-    setSelectedModels(current => current.includes(id)
-      ? current.filter(m => m !== id)
-      : [...current.slice(-1), id]);
-  };
-
-  const modelSpecs = {
-    chatgpt: {
-      traits: ['First-Principles Reasoning', 'Structured Proofs', 'Broad Generalization'],
-      strengths: 'System architecture, API design, structured decomposition',
-      style: 'Confident, comprehensive, deductive'
-    },
-    gemini: {
-      traits: ['Massive Context Synthesis', 'Multimodal Correlation', 'Cross-Domain Reference'],
-      strengths: 'Large codebase analysis, paper syntheses, documentation cross-referencing',
-      style: 'Expansive, associative, research-grounded'
-    },
-    claude: {
-      traits: ['Nuance & Epistemic Caution', 'Operational Risk Auditing', 'Edge-Case Sensitivity'],
-      strengths: 'Refactoring risks, dependency vulnerability, organizational friction',
-      style: 'Methodical, questioning, boundary-conscious'
-    },
-    llama: {
-      traits: ['Open-Weights Flagship', 'Systems-Level Logic', 'Concise Code Constructs'],
-      strengths: 'Kernel performance, local deployment economics, low-level data flows',
-      style: 'Direct, technical, unvarnished'
-    },
-    mistral: {
-      traits: ['Code-Forward Precision', 'High Efficiency', 'Minimalist Rhetoric'],
-      strengths: 'Algorithmic density, clean functional patterns, token economy',
-      style: 'Terse, high-information-density, pragmatic'
-    },
-    grok: {
-      traits: ['Contrarian Stress-Testing', 'Consensus Skepticism', 'Unconventional Scenarios'],
-      strengths: 'Challenging industry groupthink, stress-testing black swan conditions',
-      style: 'Bold, provocative, boundary-testing'
-    }
-  };
-
-  return (
-    <div className="models-page-view">
-      <div className="page-hero-banner">
-        <div className="section-container text-center">
-          <span className="section-tag">CATALOG & PROFILES</span>
-          <h1 className="page-hero-title">{freeBeta ? "Free Beta Combatants" : "Sangram AI Model Catalog"}</h1>
-          <p className="page-hero-sub">
-            Compare the models enabled for Sangram AI battles. Availability depends on the provider integrations configured for the service.
-          </p>
-        </div>
-      </div>
-
-      <div className="section-container py-12">
-        {/* Model Matchup Selection Bar */}
-        <div className="matchup-bar">
-          <div className="matchup-info">
-            <span className="matchup-label">Active Matchup Selection:</span>
-            <span className="matchup-models">
-              {selectedModels.map(id => {
-                const m = models.find(mod => mod.id === id);
-                return m ? m.name : id;
-              }).join(' vs ') || 'No available matchup'}
-            </span>
-          </div>
-          {ready ? (
-            <Link to={`/app/arena/new?${new URLSearchParams({m1: selectedModels[0], m2: selectedModels[1]})}`}>
-              <Button variant="primary" size="sm" icon="⚔">Enter Arena with this Matchup →</Button>
-            </Link>
-          ) : (
-            <Button variant="primary" size="sm" disabled>Two available models required</Button>
-          )}
-        </div>
-
-        {/* Models Grid */}
-        {loadError && <p className="auth-alert error-alert" role="alert">{loadError}</p>}
-        <div className="models-full-grid">
-          {models.map((m) => {
-            const isSelected = selectedModels.includes(m.id);
-            const extra = modelSpecs[m.id] || {};
-
-            return (
-              <div
-                key={m.id}
-                className={`model-detail-card ${isSelected ? 'is-selected' : ''}`}
-                style={{ '--accent-color': m.accent?.color || '#5B9DFF' }}
-              >
-                <div className="card-top-row">
-                  <div className="model-brand-group">
-                    <span className="color-indicator" style={{ backgroundColor: m.accent?.color || '#5B9DFF' }}></span>
-                    <div>
-                      <h3 className="model-title-text">{m.name}</h3>
-                      <span className="provider-name">{m.provider} · {m.modelLabel}</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className={`select-chip-btn ${isSelected ? 'active' : ''}`}
-                    onClick={() => toggleSelect(m.id)}
-                    disabled={!m.is_available}
-                  >
-                    {!m.is_available ? "Unavailable" : isSelected ? '✓ In Matchup' : '+ Add to Matchup'}
-                  </button>
-                </div>
-
-                <p className="model-core-desc">{m.desc}</p>
-
-                {extra.traits && <div className="traits-section">
-                  <span className="traits-heading">Cognitive Traits:</span>
-                  <div className="traits-chips-row">
-                    {extra.traits?.map((trait, idx) => (
-                      <span key={idx} className="trait-tag">{trait}</span>
-                    ))}
-                  </div>
-                </div>}
-
-                <div className="spec-meta-list">
-                  {extra.strengths && <div className="meta-item">
-                    <span className="meta-key">Arena Strengths:</span>
-                    <span className="meta-val">{extra.strengths}</span>
-                  </div>}
-                  {extra.style && <div className="meta-item">
-                    <span className="meta-key">Debate Style:</span>
-                    <span className="meta-val">{extra.style}</span>
-                  </div>}
-                  <div className="meta-item">
-                    <span className="meta-key">Availability:</span>
-                    <span className="meta-status">{m.is_available ? 'Available' : 'Provider key required'}</span>
-                  </div>
-                </div>
+      if (active) setModels(list)
+    }).catch(() => { if (active) setError(true) })
+    return () => { active = false }
+  }, [attempt])
+  const available = models?.filter(m => m.is_available) || []
+  const [pair, setPair] = useState([])
+  const order = pair.length === 2 && pair.every(id => available.some(m => m.id === id))
+    ? pair : available.slice(0, 2).map(m => m.id)
+  return <Guide tag="Live catalog" title="Models" arena={false}
+    intro="Choose who goes first. Both models write an independent opening, then the first model also prepares the final recommendation.">
+    {error ? <div role="alert">The catalog could not load. <button className="studio-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
+      : !models ? <p role="status">Loading models…</p> : <>
+        <div className="sg-grid sg-models">
+          {models.map(model => {
+            const pos = order.indexOf(model.id)
+            return <section className="sg-card" key={model.id}>
+              <div className="sg-model-top"><span className="sg-eyebrow">{model.provider}</span>
+                <span className="sg-status" data-ready={model.is_available}>{model.is_available ? 'Available' : 'Unavailable'}</span>
               </div>
-            );
+              <h2>{model.name}</h2><p>{model.desc}</p>
+              <code>{model.apiModel || model.modelLabel}</code>
+              <button type="button" className="studio-secondary" aria-pressed={pos === 0} disabled={!model.is_available || pos === 0}
+                onClick={() => setPair([model.id, ...order.filter(id => id !== model.id)].slice(0, 2))}>
+                {pos === 0 ? 'First speaker & editor' : pos === 1 ? 'Make first speaker' : 'Select model'}
+              </button>
+            </section>
           })}
         </div>
-      </div>
-    </div>
-  );
-};
-
+        {order.length === 2 ? <div className="sg-match">
+          <p aria-live="polite">{order.map(id => models.find(m => m.id === id)?.name).join(' vs ')}</p>
+          <Link className="studio-primary" to={'/app/arena/new?' + createSearchParams({m1:order[0],m2:order[1]})}>Use this matchup <StudioIcon name="arrow"/></Link>
+        </div> : <p role="status">Battles need two available models. Please check again later.</p>}
+      </>}
+  </Guide>
+}

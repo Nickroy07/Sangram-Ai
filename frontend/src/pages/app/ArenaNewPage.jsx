@@ -6,6 +6,8 @@ import { workspaceReturnFromLocation } from '../../utils/workspaceReturn'
 import { StudioIcon, debateExamples } from '../../components/ArenaStudio'
 import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
+import { ImportText } from './ImportText'
+import { inputBytes } from './fileText'
 
 export function ArenaNewPage() {
   const { user } = useAuth()
@@ -27,9 +29,12 @@ function Composer({ preferences, search }) {
   const lastRequest = useRef(null)
   const {length, contextLength, valid} = draftLimits(question, context)
   const [consent, setConsent] = useState(false)
+  const [activeFile, setActiveFile] = useState(null)
   const groq = choices.models[0]?.provider === 'Groq'
-  const tooLong = groq && new TextEncoder().encode(question.trim() + context).length > 1600
-  const canStart = choices.ready && valid && !busy && !tooLong && (!groq || consent)
+  const bytes = inputBytes(question, context)
+  const tooLong = groq && bytes > 1600
+  const canStart = choices.ready && valid && !busy && !activeFile && !tooLong && (!groq || consent)
+  const fileProps = { groq, active:activeFile, onActive:setActiveFile }
   const badQuestion = length > 1000 || (question.length > 0 && length < 10)
   const badContext = contextLength > 4000
 
@@ -82,12 +87,16 @@ function Composer({ preferences, search }) {
       <fieldset disabled={busy} className="aw-composer">
         <legend className="aw-sr">New battle</legend>
         <div className="aw-question">
-          <label className="aw-sr" htmlFor="prompt-input">Debate question</label>
+          <div className="sg-field-head">
+            <label htmlFor="prompt-input">Question</label>
+            <ImportText {...fileProps} field="question" current={question} other={context}
+              onInsert={text => { setQuestion(text); setConsent(false); promptRef.current.focus() }}/>
+          </div>
           <textarea ref={promptRef} id="prompt-input" rows={3} placeholder="Ask a question or describe a decision…"
             value={question} onChange={e => setQuestion(e.target.value)} required
             aria-invalid={badQuestion} aria-describedby="aw-count"/>
           <div className="aw-row">
-            <button type="button" className="aw-add" aria-expanded={expanded} aria-controls="aw-context"
+            <button type="button" className="aw-add" disabled={activeFile === 'context'} aria-expanded={expanded} aria-controls="aw-context"
               onClick={() => setExpanded(!expanded)}>
               <StudioIcon name={expanded ? 'chevron' : 'plus'} size={16}/>
               {expanded ? 'Hide context' : context ? 'Show context' : 'Add context'}
@@ -97,7 +106,11 @@ function Composer({ preferences, search }) {
             </span>
           </div>
           <div id="aw-context" hidden={!expanded}>
-            <label htmlFor="context-input">Context</label>
+            <div className="sg-field-head">
+              <label htmlFor="context-input">Context</label>
+              <ImportText {...fileProps} field="context" current={context} other={question}
+                onInsert={text => { setContext(text); setConsent(false); document.getElementById('context-input').focus() }}/>
+            </div>
             <textarea id="context-input" rows={2} value={context} placeholder="Add constraints or background…"
               onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count"/>
           </div>
@@ -105,7 +118,10 @@ function Composer({ preferences, search }) {
             {badContext ? 'Shorten context to 4,000 characters. ' : ''}{contextLength} / 4,000
           </p>
         </div>
-        {!question && <div className="aw-examples" aria-label="Sample debate questions">
+        <div className="sg-file-help"><span>TXT, MD, CSV, JSON or text PDF · 2 MB max</span>
+          {groq && <span className={tooLong ? 'aw-invalid' : ''}>{bytes} / 1,600 bytes combined</span>}
+        </div>
+        {!question && !activeFile && <div className="aw-examples" aria-label="Sample debate questions">
           {debateExamples.map(({label, question}) => <button key={label} type="button"
             onClick={() => { setQuestion(question); promptRef.current?.focus() }}>{label}</button>)}
         </div>}

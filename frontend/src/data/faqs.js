@@ -6,7 +6,7 @@ export const faqs = [
   },
   {
     q: 'Which AI models are available in the Arena?',
-    a: 'The catalog includes OpenAI, Google, Anthropic, Groq, Mistral, and xAI model profiles. A profile can be selected only when its provider key is configured on the Sangram AI backend.'
+    a: 'The free arena pairs GPT-OSS 120B with GPT-OSS 20B through Groq. Check Models for current availability.'
   },
   {
     q: 'What is a cognitive archetype?',

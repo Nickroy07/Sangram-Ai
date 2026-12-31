@@ -142,7 +142,7 @@ export const LoginRootPage = () => {
         <div className="root-legal-links">
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
-          <Link to="/how-it-works">How It Works</Link>
+          <Link to="/how-it-works">How it works</Link>
           <Link to="/contact">Support</Link>
         </div>
       </footer>

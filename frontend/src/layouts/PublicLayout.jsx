@@ -1,11 +1,33 @@
 import { useAuth } from '../context/AuthContext';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { StudioIcon } from '../components/ArenaStudio';
 import { Logo } from '../components/common/Logo';
 
 export const PublicLayout = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggle = useRef(null);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const escape = e => {
+      if (e.key === 'Escape') { setMobileMenuOpen(false); toggle.current?.focus() }
+    }
+    const outside = e => {
+      if (!menu.current?.contains(e.target) && !toggle.current?.contains(e.target)) setMobileMenuOpen(false)
+    }
+    const desktop = window.matchMedia('(min-width: 961px)')
+    const close = () => setMobileMenuOpen(false)
+    menu.current?.querySelector('a')?.focus()
+    desktop.addEventListener('change', close)
+    window.addEventListener('keydown', escape)
+    window.addEventListener('pointerdown', outside)
+    return () => {
+      desktop.removeEventListener('change', close)
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('pointerdown', outside)
+    }
+  }, [mobileMenuOpen]);
   const { authConfig, user } = useAuth();
   const preview = !authConfig.email_delivery || authConfig.email_delivery === 'paused';
   const showGoogle = preview && authConfig.google_enabled;
@@ -27,7 +49,7 @@ export const PublicLayout = () => {
           <nav className="desktop-nav-links" aria-label="Primary navigation">
             <NavLink to="/home" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Home</NavLink>
             <NavLink to="/features" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Features</NavLink>
-            <NavLink to="/how-it-works" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>How It Works</NavLink>
+            <NavLink to="/how-it-works" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>How it works</NavLink>
             <NavLink to="/models" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Models</NavLink>
             {!preview && <NavLink to="/pricing" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>Pricing</NavLink>}
             <NavLink to="/about" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>About</NavLink>
@@ -41,6 +63,9 @@ export const PublicLayout = () => {
             {!preview && <Link to="/app/arena/new" className="studio-primary public-arena-link">Open Arena <StudioIcon name="arrow" size={16} /></Link>}
             <button
               className="mobile-toggle-btn"
+              ref={toggle}
+              type="button"
+              aria-controls={mobileMenuOpen ? 'sg-mobile-nav' : undefined}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
@@ -54,11 +79,12 @@ export const PublicLayout = () => {
 
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="mobile-nav-panel animate-fade-in">
-            <nav className="mobile-nav-links">
+          <div className="mobile-nav-panel" id="sg-mobile-nav" ref={menu}>
+            <nav className="mobile-nav-links" aria-label="Mobile navigation" onClick={() => setMobileMenuOpen(false)}>
+              {authConfig.free_battles && <Link to="/app/arena/new" className="studio-primary">Start a free battle</Link>}
               <Link to="/home" className="mobile-link">Home</Link>
               <Link to="/features" className="mobile-link">Features</Link>
-              <Link to="/how-it-works" className="mobile-link">How It Works</Link>
+              <Link to="/how-it-works" className="mobile-link">How it works</Link>
               <Link to="/models" className="mobile-link">Models</Link>
               {!preview && <Link to="/pricing" className="mobile-link">Pricing</Link>}
               <Link to="/about" className="mobile-link">About</Link>
@@ -104,7 +130,7 @@ export const PublicLayout = () => {
                 {!preview && <li><Link to="/app/arena/new">AI Arena</Link></li>}
                 <li><Link to="/features">Core Features</Link></li>
                 <li><Link to="/models">Supported Models</Link></li>
-                <li><Link to="/how-it-works">How It Works</Link></li>
+                <li><Link to="/how-it-works">How it works</Link></li>
                 {!preview && <li><Link to="/pricing">Pricing Plans</Link></li>}
               </ul>
             </div>

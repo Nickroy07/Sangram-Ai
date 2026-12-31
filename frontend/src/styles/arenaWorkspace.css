@@ -177,3 +177,15 @@ body:has(.aw-setup,.aw-shell) { background:#141517 }
   .aw-models .aw-model .aw-select:first-child, .aw-models .aw-model .aw-lens { margin-right:0 }
   .aw-models { gap:36px }
 }
+.sg-field-head { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px; margin:0 0 10px; text-align:left; color:#e1e3e7; font-size:14px; font-weight:600 }
+.sg-import { display:contents }
+.sg-attach { justify-self:end; display:inline-flex; align-items:center; gap:7px; color:var(--aw-mint); padding:8px 11px; min-height:38px; border:1px solid #3d5555; border-radius:10px; font-size:13px }
+.sg-attach:hover { background:#243737 }
+.sg-file-help { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 12px; font-size:12px; margin:12px 0; text-align:left; color:#bec4cd }
+.sg-excerpt,.sg-field-head [role=alert] { grid-column:1/-1; min-width:0; overflow-wrap:anywhere }
+.sg-excerpt { padding:14px; background:#15181b; border:1px solid #485055; border-radius:12px; font-weight:400 }
+.aw-question .sg-field-head p { text-align:left; line-height:1.55; margin:6px 0 }
+.aw-question .sg-excerpt textarea { font:400 14px/1.5 Inter,sans-serif; padding:8px; margin-block:8px; background:#23252a; border:1px solid #484d54 }
+.sg-file-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px }
+.sg-file-actions button { color:#f5f5fa; padding:9px 12px; background:#303338; border-radius:9px }
+.sg-file-actions button:last-child { background:var(--aw-mint); color:#12191b; margin-left:auto; font-weight:600 }
