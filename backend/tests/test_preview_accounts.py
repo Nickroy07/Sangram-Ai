@@ -15,6 +15,20 @@ ORIGIN = "https://sangramai.tech"
 CLIENT = "test-preview.apps.googleusercontent.com"
 
 
+async def test_wasm_and_weight_hosts_only_in_local_worker(tmp_path):
+    files = ["index.html", "device-worker-test.js", "main-test.js", "model.wasm"]
+    for name in files:
+        (tmp_path / name).write_text("preview")
+    app = create_site(str(tmp_path))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN) as client:
+        for name in files:
+            result = await client.get("/" + name)
+            policy = result.headers["content-security-policy"]
+            assert ("wasm-unsafe-eval" in policy) == name.startswith("device-worker-")
+            assert ("huggingface.co" in policy) == name.startswith("device-worker-")
+            assert "'unsafe-eval'" not in policy
+
+
 @pytest.mark.parametrize("path", ["/", "/auth/signup", "/auth/login"])
 async def test_cached_account_pages_keep_security_headers(tmp_path, path):
     (tmp_path / "index.html").write_text("preview")

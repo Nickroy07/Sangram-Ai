@@ -184,7 +184,10 @@ function Models(){
         <BattleLink to={'/app/arena/new?'+createSearchParams({m1:order[0],m2:order[1]})}>Enter the arena</BattleLink>
       </div>:<p role="status">Battles require two available models.</p>}
     </>}
-    <Link className="cx-text" to="/models">Model details <Arrow/></Link>
+    <div className="cx-model-links">
+      <Link className="cx-text" to="/models">Model details <Arrow/></Link>
+      <Link className="cx-text" to="/app/arena/new?mode=device">Try on-device models <Arrow/></Link>
+    </div>
   </section>
 }
 function Study(){

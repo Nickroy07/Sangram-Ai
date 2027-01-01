@@ -1,0 +1,21 @@
+.aw-workspace .aw-modes {
+  display:flex; width:fit-content; max-width:100%; padding:4px; gap:4px; margin:0 auto 14px;
+  background:#081425; border:1px solid var(--aw-line); border-radius:16px;
+}
+.aw-workspace .aw-modes button {
+  padding:10px clamp(10px, 3vw, 24px); color:var(--aw-muted); font-size:14px; font-weight:600;
+  background:transparent; border:1px solid transparent; border-radius:12px;
+}
+.aw-workspace .aw-modes button[aria-pressed=true] { background:#153740; color:var(--aw-mint); border-color:#31726f }
+.aw-workspace .aw-limit { font-size:13px; color:var(--aw-muted); line-height:1.65; margin:0 0 12px }
+.aw-limit strong, .aw-local-results h3 { color:var(--aw-mint) }
+.aw-workspace .aw-limit button, .aw-local-results button { color:var(--aw-mint); text-decoration:underline; padding:6px 0 }
+.aw-workspace .aw-local, .aw-workspace .aw-draft { padding:0; margin:0; min-width:0; width:100% }
+.aw-local-run { flex-wrap:wrap; font-variant-numeric:tabular-nums }
+.aw-local-results { overflow-wrap:anywhere; margin-top:24px; line-height:1.7 }
+.aw-local-results h2 { font-size:20px; line-height:1.4 }
+.aw-local-results h3 { margin:18px 0 10px; padding-top:16px; border-top:1px solid var(--aw-line); font-size:16px }
+.aw-local-results p { white-space:pre-wrap; color:#d4e2f1; margin:4px 0 16px }
+.aw-local-results details { cursor:pointer }
+.aw-local-results .sg-battle-chart { margin:16px auto }
+@media(max-width:440px){ .aw-local-run span { width:100% } }

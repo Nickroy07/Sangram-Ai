@@ -1,10 +1,12 @@
 """Google preview exposes just the consented battle flow and private history."""
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
-from app.api.deps import get_battle_service, get_current_principal
+from app.api.deps import get_battle_service, get_current_principal, get_db_session
+from app.services.free_budget import cloud_capacity
 from app.api.v1 import battles
 from app.api.v1.models import ARCHETYPES_CATALOG
 from app.api.v1.preview_accounts import require_site
@@ -17,6 +19,11 @@ router = APIRouter(prefix="/battles", dependencies=[Depends(require_site)])
 class PreviewBattle(BattleCreateRequest):
     consent: Literal["groq-v1"]
     clientBattleId: str = Field(pattern=r"^[a-f0-9-]{36}$")
+
+
+@router.get("/capacity")
+async def capacity(principal=Depends(get_current_principal), db=Depends(get_db_session)):
+    return await cloud_capacity(db, principal.user_id, datetime.now(timezone.utc))
 
 
 @router.post("", status_code=201)

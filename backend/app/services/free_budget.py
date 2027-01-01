@@ -1,5 +1,6 @@
 """PostgreSQL transaction locks serialize spending across API workers."""
 from datetime import datetime, timedelta, timezone
+from math import ceil
 
 from sqlalchemy import delete, func, select, text
 
@@ -9,9 +10,52 @@ from app.db.session import get_session_factory
 from app.proposals.entities import Battle, FreeBudgetEvent as Event, User
 
 
-# A round (including admission) or synthesis has a 90s deadline. Give a
-# worker another 90s for scheduling and checkpoint I/O before fencing it.
+# A round may wait for a token window inside its 120s deadline. Leave
+# another 60s for scheduling and checkpoint I/O before fencing the worker.
 LEASE = timedelta(seconds=180)
+DAY = timedelta(hours=24)
+ACCOUNT_BATTLES = 2
+CLOUD_BATTLES = 10
+CALLS_PER_BATTLE = 9  # 4 rounds x 2 speakers, then one synthesis
+CLOUD_CALLS = CLOUD_BATTLES * CALLS_PER_BATTLE
+COOLDOWN = timedelta(seconds=65)
+
+
+def utc(t):
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+async def cloud_capacity(db, user_id, now):
+    """Read the same rolling receipts for the UI and atomic admission.
+
+    GET never reserves a slot, expires a receipt or returns another user's ID.
+    A delayed last dispatch may expire after the slot for its battle.
+    """
+    rows = (await db.execute(select(Event.kind, Event.user_id, Event.at).where(
+        Event.at > now - DAY).order_by(Event.at))).all()
+    slots = [utc(at) for kind, _, at in rows if kind == "battle"]
+    mine = [utc(at) for kind, uid, at in rows if kind == "battle" and uid == user_id]
+    calls = [utc(at) for kind, _, at in rows if kind == "request"]
+    busy = bool(await db.scalar(select(Battle.id).where(
+        Battle.status.in_(("pending", "running"))).limit(1)))
+    personal = max(0, ACCOUNT_BATTLES - len(mine))
+    shared = max(0, min(CLOUD_BATTLES - len(slots), (CLOUD_CALLS - len(calls)) // CALLS_PER_BATTLE))
+    # Wait until ALL applicable constraints allow another full debate.
+    waits = []
+    if not personal:
+        waits.append((mine[-ACCOUNT_BATTLES] + DAY, "account"))
+    if len(slots) >= CLOUD_BATTLES:
+        waits.append((slots[-CLOUD_BATTLES] + DAY, "shared"))
+    if len(calls) > CLOUD_CALLS - CALLS_PER_BATTLE:
+        waits.append((calls[-(CLOUD_CALLS - CALLS_PER_BATTLE + 1)] + DAY, "shared"))
+    if calls and calls[-1] + COOLDOWN > now:
+        waits.append((calls[-1] + COOLDOWN, "cooldown"))
+    after, reason = max(waits, default=(now, None))
+    if busy and reason in (None, "cooldown"):
+        after, reason = now + timedelta(seconds=15), "busy"
+    return {"accountLimit": ACCOUNT_BATTLES, "accountRemaining": personal,
+            "siteLimit": CLOUD_BATTLES, "siteRemaining": shared,
+            "reason": reason, "retryIn": max(0, ceil((after - now).total_seconds()))}
 
 
 def live_checkpoint(db):
@@ -35,17 +79,23 @@ async def lock_budget(db):
 async def reserve_battle(db, user_id, now):
     if not await db.scalar(select(User.is_verified).where(User.id == user_id)):
         raise ForbiddenError("Verify your email before starting a free battle.")
-    users = (await db.scalars(select(Event.user_id).where(Event.kind == "battle"))).all()
-    if user_id in users:
-        raise RateLimitError("Free beta allows one battle per account every 24 hours.")
-    if len(users) >= 4:
-        raise RateLimitError("All four free beta slots are in use. Try again later.")
     if get_settings().GROQ_PREVIEW_MODE == "live":
-        busy = await db.scalar(select(Battle.id).where(Battle.status.in_(("pending", "running"))).limit(1))
-        recent = await db.scalar(select(Event.id).where(
-            Event.kind == "request", Event.at > now - timedelta(minutes=1)).limit(1))
-        if busy or recent:
-            raise RateLimitError("The arena is busy. Please wait a minute and try again.")
+        state = await cloud_capacity(db, user_id, now)
+        if state["reason"]:
+            messages = {
+                "account": "You’ve used both cloud battles in the last 24 hours.",
+                "shared": "All shared cloud slots are in use.",
+                "cooldown": "The free models are cooling down.",
+                "busy": "Another cloud battle is running.",
+            }
+            raise RateLimitError(messages[state["reason"]], details=state)
+    else:
+        # The separate, disabled OpenRouter trial retains its original limits.
+        users = (await db.scalars(select(Event.user_id).where(Event.kind == "battle"))).all()
+        if user_id in users:
+            raise RateLimitError("Free beta allows one battle per account every 24 hours.")
+        if len(users) >= 4:
+            raise RateLimitError("All four free beta slots are in use. Try again later.")
     db.add(Event(kind="battle", user_id=user_id, at=now))
     await db.flush()
 
@@ -53,9 +103,10 @@ async def reserve_battle(db, user_id, now):
 async def count_dispatch(db):
     now = await lock_budget(db)
     calls = select(func.count()).select_from(Event).where(Event.kind == "request")
-    if await db.scalar(calls) >= 36:
+    live = get_settings().GROQ_PREVIEW_MODE == "live"
+    if await db.scalar(calls) >= (CLOUD_CALLS if live else 36):
         raise RateLimitError("Free request allowance reached. Try again later.")
-    if await db.scalar(calls.where(Event.at > now - timedelta(minutes=1))) >= 18:
+    if await db.scalar(calls.where(Event.at > now - timedelta(minutes=1))) >= (9 if live else 18):
         raise RateLimitError("Free models are busy. Please wait a minute.")
     db.add(Event(kind="request", at=now))
     await db.flush()

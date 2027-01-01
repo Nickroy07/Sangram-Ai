@@ -20,6 +20,13 @@ WEB_CSP = (
 )
 
 
+# Only the pinned on-device model worker can fetch weights and run local WASM.
+DEVICE_CSP = (
+    "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'none'; "
+    "connect-src 'self' https://huggingface.co https://*.cdn.hf.co https://cas-bridge.xethub.hf.co"
+)
+
+
 class WebAssets(StaticFiles):
     """Allow history navigation without turning a missing API or asset into a 200."""
 
@@ -38,6 +45,12 @@ class WebAssets(StaticFiles):
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         response = super().file_response(full_path, stat_result, scope, status_code)
+        if Path(full_path).match("device-worker-*.js"):
+            response.headers["Content-Security-Policy"] = DEVICE_CSP
+            response.headers["Referrer-Policy"] = "no-referrer"
+        if Path(full_path).match("ort-wasm-*.wasm") or Path(full_path).match("ort-wasm-*.mjs"):
+            # Vite fingerprints the large local runtime. Reuse it across debates.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         # A 304 omits Content-Type but updates the cached document's security headers.
         if Path(full_path).suffix.lower() == ".html":
             policy = WEB_CSP

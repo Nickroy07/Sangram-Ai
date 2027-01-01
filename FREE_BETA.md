@@ -2,7 +2,7 @@
 
 ## Google preview on Groq Free
 
-Use a separate Groq Free project with only `openai/gpt-oss-120b` and `openai/gpt-oss-20b` allowed.
+Use a separate Groq Free project with only `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` allowed.
 Keep the organization on Free without a payment method. Disable the integration **before**
 any billing change. These models are also sold on paid plans. Response rate headers can
 detect drift after a call and cannot establish a plan or prevent a first paid call.
@@ -14,9 +14,24 @@ Check `battle_check` in the public auth config, then promptly change the mode to
 on success or `off` on failure. Never leave check mode on an idle service.
 Live mode runs no startup inference. It requires Google preview, verified accounts,
 explicit consent, exact origins, and a one-worker deployment. The site allows one
-active debate, one per account and four sitewide in a rolling 24 hours.
+active debate, up to two per account and ten sitewide in a rolling 24 hours.
+Admission checks the last 24 hours of receipts, leaves space for all nine calls,
+and waits at least 65 seconds after the last dispatch. The site caps dispatches at
+90 per 24 hours and nine per minute. Each model gets at most five calls and
+15,000 tokens per debate, with a 7,200-token minute budget. The provider may
+still throttle requests. GET /api/battles/capacity reports current availability
+to the signed-in user without reserving a slot.
 Failed runs consume slots. No automatic model or provider fallback is supported.
 For rollback, set mode to `off`, save and deploy, then verify `free_battles` is false.
+
+## Optional browser battles
+
+The device worker runs four rounds and synthesis locally. Only a deliberate
+start after consent loads the bundled runtime and pinned public weights. Model
+downloads from Hugging Face use the visitor's data, memory and storage. Only
+the worker's security policy permits the weight hosts and WebAssembly. The
+worker disables fetch before receiving the draft. No secret, cloud inference
+or history API is needed to run a local debate. The arena still requires login.
 
 Keep `PUBLIC_FREE_BATTLES_ENABLED` and `INTERNAL_FREE_TRIAL_ENABLED` false. The following
 historical notes refer only to the separate, disabled OpenRouter pathway.

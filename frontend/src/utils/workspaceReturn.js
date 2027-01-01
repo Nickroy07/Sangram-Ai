@@ -16,6 +16,7 @@ export function normalizeWorkspaceReturn(input) {
   if (!arenaPath.test(url.pathname)) return { path: url.pathname + url.search + url.hash }
   const draft = typeof input === 'object' ? input?.draft : undefined
   const result = {}
+  if ((url.searchParams.get('mode') ?? draft?.mode) === 'device') result.mode = 'device'
   for (const key of ['q', 'context', 'm1', 'm2', 'a1', 'a2', 'archetypeA', 'archetypeB']) {
     const value = url.searchParams.has(key) ? url.searchParams.get(key) : draft?.[key]
     if (typeof value === 'string') result[key] = value

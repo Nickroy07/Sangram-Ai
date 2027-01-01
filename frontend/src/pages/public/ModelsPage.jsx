@@ -48,5 +48,12 @@ export const ModelsPage = () => {
           <Link className="studio-primary" to={'/app/arena/new?' + createSearchParams({m1:order[0],m2:order[1]})}>Use this matchup <StudioIcon name="arrow"/></Link>
         </div> : <p role="status">Battles need two available models. Please check again later.</p>}
       </>}
+    <section className="sg-card">
+      <span className="sg-eyebrow">On this device · Optional download</span>
+      <h2>Keep debating without using cloud slots</h2>
+      <p>Choose SmolLM2 135M, SmolLM2 360M or Qwen2.5 0.5B. DeepSeek R1 Distill Qwen 1.5B also works on compatible WebGPU devices with half precision. These smaller models can miss details.</p>
+      <p>Your browser downloads the pair from Hugging Face after you agree. Allow about 0.4–1.9 GB of data and storage, plus working memory. Answers stay in your tab.</p>
+      <Link className="studio-primary" to="/app/arena/new?mode=device">Choose local models <StudioIcon name="arrow"/></Link>
+    </section>
   </Guide>
 }

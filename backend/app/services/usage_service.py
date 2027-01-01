@@ -17,6 +17,7 @@ from app.core.errors import RateLimitError
 from app.interfaces.billing import IUsageService
 from app.proposals.entities import Battle, Subscription
 from app.schemas.billing import UsageResponse
+from app.services.free_budget import ACCOUNT_BATTLES
 
 
 class UsageService(IUsageService):
@@ -32,8 +33,9 @@ class UsageService(IUsageService):
                 FreeBudgetEvent.kind == "battle", FreeBudgetEvent.user_id == user_id,
                 FreeBudgetEvent.at > now - timedelta(hours=24),
             ))
+            limit = ACCOUNT_BATTLES if get_settings().GROQ_PREVIEW_MODE == "live" else 1
             return UsageResponse(userId=user_id, billingPeriod="Rolling 24 hours",
-                                 quotaTotal=1, quotaUsed=used, quotaRemaining=max(0, 1 - used),
+                                 quotaTotal=limit, quotaUsed=used, quotaRemaining=max(0, limit - used),
                                  lastUpdated=now)
         billing_period = now.strftime("%Y-%m")
 

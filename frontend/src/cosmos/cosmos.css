@@ -189,6 +189,7 @@ body:has(.cx-menu[open]){overflow:hidden}
 .cx-slots button[aria-pressed=true]{color:#06080b;background:#dfeaf4}
 .cx-selected{margin-top:20px;justify-content:space-between;border-top:1px solid var(--line);padding:32px 0;gap:18px;flex-wrap:wrap;font:500 clamp(20px,2vw,33px)/1.45 var(--font-display)}
 .cx-selected em{font:400 15px var(--font-mono);color:var(--gold);margin:0 10px}
+.cx-model-links{display:flex;flex-wrap:wrap;gap:0 28px}
 /* Results, credits and signature */
 .cx-study figure{min-width:0;padding-bottom:70px}
 .cx-chart{display:flex;position:relative;height:min(36vw,440px);margin-top:32px;border-bottom:1px solid #ffffff70;background:repeating-linear-gradient(to top,#ffffff14 0 1px,transparent 1px 25%)}

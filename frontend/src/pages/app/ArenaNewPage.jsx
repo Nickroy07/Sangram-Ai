@@ -9,6 +9,9 @@ import { ModelChoices, useArenaChoices } from './ArenaControls'
 import { draftLimits } from './arenaPolicy'
 import { ImportText } from './ImportText'
 import { inputBytes } from './fileText'
+import { DeviceBattle } from './DeviceBattle'
+import { CloudCapacity, useCloudCapacity } from './CloudCapacity'
+import './Device.css'
 
 export function ArenaNewPage() {
   const { user } = useAuth()
@@ -31,11 +34,13 @@ function Composer({ preferences, search }) {
   const {length, contextLength, valid} = draftLimits(question, context)
   const [consent, setConsent] = useState(false)
   const [activeFile, setActiveFile] = useState(null)
-  const groq = choices.models[0]?.provider === 'Groq'
+  const [device, setDevice] = useState(() => search.get('mode') === 'device')
+  const groq = !device && choices.models[0]?.provider === 'Groq'
+  const capacity = useCloudCapacity(groq)
   const bytes = inputBytes(question, context)
-  const tooLong = groq && bytes > 1600
-  const canStart = choices.ready && valid && !busy && !activeFile && !tooLong && (!groq || consent)
-  const fileProps = { groq, active:activeFile, onActive:setActiveFile }
+  const tooLong = (device || groq) && bytes > 1600
+  const canStart = !device && choices.ready && capacity.ready && valid && !busy && !activeFile && !tooLong && (!groq || consent)
+  const fileProps = { groq:groq || device, active:activeFile, onActive:setActiveFile }
   const badQuestion = length > 1000 || (question.length > 0 && length < 10)
   const badContext = contextLength > 4000
 
@@ -59,6 +64,7 @@ function Composer({ preferences, search }) {
       if (!created?.battleId) throw new Error('Missing battle ID')
       navigate('/app/arena/' + encodeURIComponent(created.battleId))
     } catch (err) {
+      if (err.status === 429) capacity.retry()
       setFailure(err.status === 429 ? err.message : 'Could not start this battle. Check your connection or sign in again.')
       inFlight.current = false
       setBusy(false)
@@ -84,8 +90,18 @@ function Composer({ preferences, search }) {
       <h1 id="aw-title">What should we debate?</h1>
       <p>Two models, two perspectives, one synthesis.</p>
     </header>
-    <form onSubmit={start} onKeyDown={shortcut} aria-busy={busy} noValidate>
-      <fieldset disabled={busy} className="aw-composer">
+    <div className="aw-modes" role="group" aria-label="Where to run the battle">
+      {['Free cloud', 'On this device'].map((label, i) => <button type="button" key={label}
+        aria-pressed={device === Boolean(i)} disabled={busy || !!activeFile} onClick={() => {
+          setDevice(Boolean(i))
+          setConsent(false)
+          setFailure(null)
+        }}>{label}</button>)}
+    </div>
+    <form onSubmit={start} onKeyDown={shortcut} aria-busy={busy && !device} noValidate className="aw-composer">
+      {groq && <CloudCapacity capacity={capacity}/>}
+      {device && <div className="aw-limit"><strong>No cloud quota used</strong> · Results disappear when you leave this mode.</div>}
+      <fieldset disabled={busy} className="aw-draft">
         <legend className="aw-sr">New battle</legend>
         <div className="aw-question">
           <div className="sg-field-head">
@@ -94,7 +110,7 @@ function Composer({ preferences, search }) {
               onInsert={text => { setQuestion(text); setConsent(false); promptRef.current.focus() }}/>
           </div>
           <textarea ref={promptRef} id="prompt-input" rows={3} placeholder="Ask a question or describe a decision…"
-            value={question} onChange={e => setQuestion(e.target.value)} required
+            value={question} onChange={e => { setQuestion(e.target.value); setConsent(false) }} required
             aria-invalid={badQuestion} aria-describedby="aw-count"/>
           <div className="aw-row">
             <button type="button" className="aw-add" disabled={activeFile === 'context'} aria-expanded={expanded} aria-controls="aw-context"
@@ -113,21 +129,26 @@ function Composer({ preferences, search }) {
                 onInsert={text => { setContext(text); setConsent(false); document.getElementById('context-input').focus() }}/>
             </div>
             <textarea id="context-input" rows={2} value={context} placeholder="Add constraints or background…"
-              onChange={e => setContext(e.target.value)} aria-invalid={badContext} aria-describedby="aw-context-count"/>
+              onChange={e => { setContext(e.target.value); setConsent(false) }} aria-invalid={badContext} aria-describedby="aw-context-count"/>
           </div>
           <p id="aw-context-count" hidden={!expanded && !badContext} className={badContext ? 'aw-invalid' : ''}>
             {badContext ? 'Shorten context to 4,000 characters. ' : ''}{contextLength} / 4,000
           </p>
         </div>
         <div className="sg-file-help"><span>TXT, MD, CSV, JSON or text PDF · 2 MB max</span>
-          {groq && <span className={tooLong ? 'aw-invalid' : ''}>{bytes} / 1,600 bytes combined</span>}
+          {(groq || device) && <span className={tooLong ? 'aw-invalid' : ''}>{bytes} / 1,600 bytes combined</span>}
         </div>
         {!question && !activeFile && <PromptSuggestions onPick={text => {
           setQuestion(text)
+          setConsent(false)
           promptRef.current?.focus()
         }}/>}
-        <ModelChoices choices={choices}/>
         {tooLong && <p className="aw-invalid" role="alert">Shorten your question and context to 1,600 bytes combined.</p>}
+      </fieldset>
+      {device ? <DeviceBattle question={question} context={context} valid={valid && !activeFile && !tooLong}
+        busy={busy} setBusy={setBusy}/> : <fieldset disabled={busy} className="aw-draft">
+        <legend className="aw-sr">Cloud models</legend>
+        <ModelChoices choices={choices}/>
         {groq && <label className="aw-consent">
           <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
           <span>I agree to send my question, context and debate replies to Groq and save them in my Sangram history.
@@ -143,11 +164,11 @@ function Composer({ preferences, search }) {
             {busy ? 'Starting…' : failure ? 'Retry battle' : 'Start battle'} <StudioIcon name="arrow"/>
           </button>
         </div>
-      </fieldset>
+      </fieldset>}
     </form>
     <footer>
-      <p>Free beta · 1 battle per account and 4 across Sangram every 24 hours. Failed attempts count.</p>
-      {groq ? <p>AI can make mistakes. Check important claims. <a href="/privacy">Privacy</a></p> :
+      {!device && <p>Free beta · Shared capacity is limited. Failed attempts count.</p>}
+      {(groq || device) ? <p>AI can make mistakes. Check important claims. <a href="/privacy">Privacy</a></p> :
         choices.ready && <p>Your question, context and replies go to OpenRouter and its providers. Avoid sensitive data.</p>}
     </footer>
   </section>

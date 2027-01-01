@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS ui
 WORKDIR /ui
 COPY frontend/package*.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/index.html frontend/vite.config.js ./
 COPY frontend/public ./public
 COPY frontend/src ./src
