@@ -6,6 +6,7 @@ Injects contextual Request ID from contextvars into all log lines.
 """
 
 import json
+from copy import copy
 import logging
 import re
 import sys
@@ -60,6 +61,21 @@ def redact_sensitive_data(val: Any) -> Any:
     return val
 
 
+class SafeTextFormatter(logging.Formatter):
+    """Keep the exception class without printing arguments or cached tracebacks."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        safe = copy(record)
+        safe.msg = redact_sensitive_data(record.getMessage())
+        safe.args = ()
+        safe.exc_text = None
+        safe.stack_info = None
+        return super().format(safe)
+
+    def formatException(self, exc_info) -> str:
+        return type(exc_info[1]).__name__
+
+
 class JSONLogFormatter(logging.Formatter):
     """Formats log records as structured single-line JSON with sanitized fields."""
 
@@ -82,11 +98,9 @@ class JSONLogFormatter(logging.Formatter):
             if hasattr(record, attr):
                 log_entry[attr] = getattr(record, attr)
 
-        # Attach exception info if present (without sensitive arguments)
-        if record.exc_info and record.exc_text:
-            log_entry["exception"] = record.exc_text
-        elif record.exc_info:
-            log_entry["exception"] = self.formatException(record.exc_info)
+        # Never reuse exc_text cached by another handler. It includes raw arguments.
+        if record.exc_info:
+            log_entry["exception"] = type(record.exc_info[1]).__name__
 
         return json.dumps(log_entry)
 
@@ -106,7 +120,7 @@ def setup_logging(log_level: str = "INFO", use_json: bool = True) -> None:
         stream_handler.setFormatter(JSONLogFormatter())
     else:
         stream_handler.setFormatter(
-            logging.Formatter("[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s")
+            SafeTextFormatter("[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s")
         )
 
     root_logger.addHandler(stream_handler)

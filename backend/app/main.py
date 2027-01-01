@@ -194,10 +194,9 @@ def create_app() -> FastAPI:
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         req_id = getattr(request.state, "request_id", None) or request_id_ctx_var.get() or "unknown"
-        # Log stack trace internally with request ID for investigation
+        # Correlate failures without recording exception arguments or request data.
         logger.error(
-            f"Unhandled server error on {request.method} {request.url.path} [requestId={req_id}]: {exc}",
-            exc_info=exc,
+            "Unhandled server error (%s) [requestId=%s]", type(exc).__name__, req_id,
             extra={"request_id": req_id},
         )
         # Never expose internal exceptions or stack traces to clients

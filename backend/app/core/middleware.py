@@ -123,16 +123,16 @@ class AccessLoggingMiddleware(BaseHTTPMiddleware):
             return response
         except Exception as exc:
             duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            route = getattr(request.scope.get("route"), "path", "<unmatched>")
             logger.error(
-                f"{request.method} {request.url.path} failed with unhandled exception in {duration_ms}ms",
+                "%s %s failed (%s) in %sms", request.method, route, type(exc).__name__, duration_ms,
                 extra={
                     "method": request.method,
-                    "path": request.url.path,
+                    "path": route,
                     "status_code": 500,
                     "duration_ms": duration_ms,
                     "client_ip": request.client.host if request.client else "unknown",
                     "request_id": req_id,
                 },
-                exc_info=exc,
             )
             raise
