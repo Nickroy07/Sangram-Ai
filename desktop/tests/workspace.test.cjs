@@ -5,64 +5,73 @@ const path=require('node:path')
 const crypto=require('node:crypto')
 const {Projects,allowed,preview}=require('../main/projects.cjs')
 const {vault,clean}=require('../main/vault.cjs')
-const {run,models,examples,exportChat}=require('../src/demo.cjs')
+const {contextFor,examples,exportChat}=require('../src/battle.cjs')
+const {catalog,createArena,progress,validate}=require('../main/arena.cjs')
 const {account}=require('../main/account.cjs')
 const {verifyRelease,verifyArtifact}=require('../main/updates.cjs')
-const sample={mode:'arena',pair:models.slice(0,2),question:examples[0].question,files:[]}
+const sample={question:examples[0].question,modelA:'oss120',modelB:'qwen27',context:'',consent:'groq-v1',clientBattleId:crypto.randomUUID()}
 const temp=t=>{
   const root=fs.mkdtempSync(path.join(__dirname,'../qa-fixture-'))
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   return root
 }
 
-test('four rounds produce exactly two answers each and a synthesis, with deterministic streaming',async()=>{
-  for(const mode of ['chat','arena']){
-    async function collect(){
-      const result=[]
-      for await(const step of run({...sample,mode},new AbortController().signal,async()=>{})){
-        if(step.kind==='start')result.push({...step,text:''})
-        if(step.kind==='delta')result.at(-1).text+=step.chunk
-      }
-      return result
-    }
-    const list=await collect()
-    assert.deepEqual(list,await collect())
-    assert.deepEqual(list.map(t=>t.round),mode==='arena'?[1,1,2,2,3,3,4,4,5]:[0])
-    assert.ok(list.every(t=>t.text.length>20))
-    if(mode==='arena')assert.match(list.at(-1).text,/private beta/)
-  }
+test('only available Groq Free catalog routes are selectable',()=>{
+  const valid={id:'oss120',name:'arbitrary',provider:'Groq',apiModel:'openai/gpt-oss-120b',is_available:true}
+  assert.deepEqual(catalog([valid]),[{id:'oss120',name:'GPT-OSS 120B'}])
+  for (const invalid of [{provider:'other'},{apiModel:'other'},{is_available:false},{id:'__proto__'}])
+    assert.deepEqual(catalog([{...valid,...invalid}]),[])
+  assert.deepEqual(catalog([valid,valid]),[])
 })
 
-test('a stopped or failed fixture has no synthesis and is never rerouted',async()=>{
-  const controller=new AbortController()
-  const steps=[]
-  for await(const step of run(sample,controller.signal,async()=>{})){
-    steps.push(step.kind)
-    if(step.kind==='delta')controller.abort()
-  }
-  assert.deepEqual(steps,['start','delta'])
-  for (const pair of [['Analyst','Analyst'],['Analyst','unapproved']]){
-    await assert.rejects(run({...sample,pair},new AbortController().signal).next(),/choice/)
-  }
-  await assert.rejects(async()=>{
-    for await(const step of run(sample,new AbortController().signal,async()=>{throw Error('fixture lost')})){
-      assert.notEqual(step.round,5)
-    }
-  },/fixture lost/)
+test('only valid consented distinct selections fit the shared byte budget',()=>{
+  for(const invalid of [{modelA:'qwen27'},{modelB:'other'},{question:'tiny'},{context:'आ'.repeat(540)},{consent:false},{clientBattleId:'../'}])
+    assert.throws(()=>validate({...sample,...invalid}))
+  assert.deepEqual(validate({...sample,key:'fake',price:10}),{...sample,archetypeA:'logician',archetypeB:'visionary'})
 })
 
-test('demo exports carry labels and exclude file bodies',async()=>{
+test('one request on a failed start, no fallback, no credential forwarded to catalog',async()=>{
+  const calls=[]
+  const arena=createArena({token:()=> 'test-session'},async(url,options)=>{
+    calls.push({url,options})
+    return Response.json([], {status:options.body?429:200})
+  })
+  await arena('catalog')
+  assert.equal(calls[0].url,'https://sangramai.tech/api/models')
+  assert.equal(calls[0].options.headers.Authorization,undefined)
+  const r=await arena('start',sample)
+  assert.equal(r.state,'limited')
+  assert.equal(calls.length,2)
+  assert.equal(calls[1].url,'https://sangramai.tech/api/desktop/battles')
+  assert.equal(calls[1].options.redirect,'error')
+  assert.equal(calls[1].options.headers.Authorization,'Bearer test-session')
+  await assert.rejects(arena('read','../../other'))
+  await assert.rejects(arena('checkout',{}))
+  assert.equal(calls.length,2)
+})
+
+test('only complete battles display synthesis and all turns retain the real speaker',()=>{
+  const id=crypto.randomUUID()
+  const messages=Array.from({length:8},(_,i)=>({speaker:'AB'[i%2],modelId:i%2?'qwen27':'oss120',round:Math.floor(i/2)+1,text:'response '+i}))
+  const data={id,messages,status:'completed',finalAnswer:'conclusion'}
+  const result=progress(data,id)
+  assert.equal(result.messages.length,9)
+  assert.equal(result.messages[1].author,'Qwen3.8 27B')
+  assert.equal(result.messages.at(-1).text,'conclusion')
+  assert.throws(()=>progress({...data,messages:messages.slice(0,4)},id))
+  assert.throws(()=>progress(data,'different'))
+  assert.equal(progress({...data,status:'failed'},id).messages.length,8)
+  assert.equal(progress({...data,status:'pending',messages:[]},id).messages.length,0)
+})
+
+test('attachment text is included in consent review and excluded from exports',()=>{
   const file={name:'plan.txt',text:'private body'}
-  let answer=''
-  for await(const event of run({...sample,files:[file]},new AbortController().signal,async()=>{})){
-    if(event.kind==='delta')answer+=event.chunk
-  }
-  const chat={title:'<img>',turns:[{author:'Analyst',round:1,text:answer,files:[file.name]}]}
+  assert.equal(contextFor([file]),'[plan.txt]\nprivate body')
+  const chat={title:'<img>',turns:[{author:'You',round:0,text:sample.question,files:[file.name]}]}
   for(const format of ['txt','md']){
     const text=exportChat(chat,format)
-    assert.match(text,/Scripted demo/)
     assert.match(text,/plan.txt/)
-    assert.doesNotMatch(text,/private body/)
+    assert.doesNotMatch(text,/private body|Scripted demo/)
     if(format==='md')assert.doesNotMatch(text,/<img>/)
   }
 })
@@ -110,6 +119,9 @@ test('history, rename, deletion and session-only preference persist through a bo
   const service=vault(root,mock)
   const chat={mode:'arena',title:'A synthetic debate',id:crypto.randomUUID(),turns:[],updated:Date.now()}
   const state={theme:'dark',history:true,collapsed:false,chats:[chat],welcomed:true}
+  service.save(state,'1'.repeat(64))
+  assert.equal(service.load('2'.repeat(64)),null)
+  assert.throws(()=>service.load('../workspace'))
   service.save(state)
   assert.deepEqual(vault(root,mock).load(),state)
   chat.title='new name'

@@ -1,8 +1,10 @@
-"""Separate account-only bearer audience. Browser credentials never enter Electron."""
+"""Short-lived device grants, restricted to the approved website free preview."""
 import hashlib
 import hmac
 import secrets
 import time
+import os
+from uuid import UUID
 from collections import deque
 from typing import Annotated
 
@@ -10,7 +12,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.api.deps import get_current_principal, get_db_session
+from app.api.deps import get_current_principal, get_db_session, get_battle_service
+from app.api.v1.preview_battles import PreviewBattle, start as preview_start
+from app.schemas.auth import CurrentPrincipal
+from app.services import groq_preview
+from app.services.free_budget import cloud_capacity
 from app.core.config import get_settings
 from app.db.auth_models import UserSession
 from app.proposals.entities import User
@@ -30,6 +36,7 @@ class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: Identifier
     code: str = Field(pattern="^[A-F0-9]{8}$")
+    allowFreeBattles: bool = Field(default=False, strict=True)
 
 
 class Exchange(BaseModel):
@@ -42,7 +49,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def desktop_router():
+def desktop_router(*, allow_free=False):
     # Bounded single-worker preview. Restart invalidates all pairings and grants.
     pending, sessions = {}, {}
     requests = deque()
@@ -59,12 +66,20 @@ def desktop_router():
         requests.append(now)
 
     async def guard(request: Request):
-        if request.url.scheme != "https" and get_settings().ENVIRONMENT != "test":
+        settings = get_settings()
+        if settings.ENVIRONMENT == "production" and f"https://{request.headers.get('host')}" != settings.FRONTEND_URL:
+            raise HTTPException(403, "Official site required")
+        # Render terminates HTTPS at the proxy before the single local worker.
+        render_tls = (os.environ.get("RENDER") == "true" and
+                      request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https")
+        if request.url.scheme != "https" and not render_tls and settings.ENVIRONMENT != "test":
             raise HTTPException(403, "HTTPS required")
+        if request.headers.get("origin") not in (None, settings.FRONTEND_URL.rstrip("/")):
+            raise HTTPException(403, "Untrusted origin")
         if request.method == "POST":
             if not request.headers.get("content-type", "").startswith("application/json"):
                 raise HTTPException(403, "Use JSON")
-            if len(await request.body()) > 2048:
+            if len(await request.body()) > (12288 if request.url.path.endswith("/battles") else 2048):
                 raise HTTPException(422, "Request too large")
         sweep()
 
@@ -92,6 +107,7 @@ def desktop_router():
                     pending.pop(body.id)
             raise HTTPException(403, "Invalid or expired code")
         item["approved"] = (user.user_id, user.session_id)
+        item["arena"] = allow_free and body.allowFreeBattles
         return {"approved": True}
 
     @router.post("/exchange")
@@ -105,7 +121,7 @@ def desktop_router():
             raise HTTPException(429, "Service busy")
         del pending[body.id]
         token = secrets.token_urlsafe(48)
-        sessions[digest(token)] = dict(owner=item["approved"], expiry=time.monotonic()+1800)
+        sessions[digest(token)] = dict(owner=item["approved"], expiry=time.monotonic()+1800, arena=item["arena"])
         return {"token": token, "expiresIn": 1800}
 
     async def identity(authorization: str = Header(""), db=Depends(get_db_session)):
@@ -118,7 +134,7 @@ def desktop_router():
                 User.id == owner, UserSession.id == sid, UserSession.revoked_at.is_(None),
                 User.is_active.is_(True), User.is_verified.is_(True)))).first()
             if row and aware(row[1].expires_at) > utcnow() and sessions.get(key) is item and item["expiry"] > time.monotonic():
-                return key, row[0]
+                return key, row[0], item["arena"]
             sessions.pop(key, None)
         raise HTTPException(401, "Please reconnect your desktop")
 
@@ -126,7 +142,39 @@ def desktop_router():
     async def account(auth=Depends(identity), db=Depends(get_db_session)):
         owner = auth[1]
         grant = await entitlement(db, owner.id)
-        return {"email": owner.email, "plan": describe(grant)}
+        return {"email": owner.email, "plan": describe(grant),
+                "profile": digest("desktop-v1/"+str(owner.id)),
+                "freeArena": auth[2] and groq_preview.permitted(get_settings())}
+
+    async def arena_owner(auth=Depends(identity)):
+        if not allow_free or not auth[2] or not groq_preview.permitted(get_settings()):
+            raise HTTPException(403, "Free desktop battles are unavailable")
+        return auth[1]
+
+    @router.get("/capacity")
+    async def capacity(owner=Depends(arena_owner), db=Depends(get_db_session)):
+        return await cloud_capacity(db, owner.id, utcnow())
+
+    @router.post("/battles", status_code=201)
+    async def start(payload: PreviewBattle, owner=Depends(arena_owner), service=Depends(get_battle_service)):
+        # Consent and all model, prompt, reservation and idempotency checks are shared with web.
+        if not all(groq_preview.available(get_settings(), model) for model in (payload.modelA, payload.modelB)):
+            raise HTTPException(403, "Select available free models")
+        user = CurrentPrincipal(user_id=owner.id, email=owner.email, is_verified=owner.is_verified)
+        created = await preview_start(payload, principal=user, service=service)
+        return {"battleId": created.battleId}
+
+    @router.get("/battles/{battle_id}")
+    async def read(battle_id: UUID, owner=Depends(arena_owner), service=Depends(get_battle_service)):
+        result = await service.get_battle(str(battle_id), owner.id)
+        return {"id": result.id, "status": result.status,
+                "messages": [{"modelId": m.modelId, "speaker": m.speaker, "round": m.round,
+                              "text": m.text} for m in result.messages],
+                "finalAnswer": result.finalAnswer if result.status == "completed" else ""}
+
+    @router.post("/battles/{battle_id}/cancel")
+    async def cancel(battle_id: UUID, owner=Depends(arena_owner), service=Depends(get_battle_service)):
+        return {"success": await service.cancel_battle(str(battle_id), owner.id)}
 
     @router.post("/logout")
     async def logout(auth=Depends(identity)):

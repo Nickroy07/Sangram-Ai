@@ -44,7 +44,7 @@ export function DesktopConnect(){
     if(!valid||!user||!/^[0-9A-F]{8}$/.test(code)||state==='busy')return
     setState('busy')
     try{
-      const result=await apiRequest('/api/desktop/approve',{method:'POST',body:JSON.stringify({id,code})})
+      const result=await apiRequest('/api/desktop/approve',{method:'POST',body:JSON.stringify({id,code,allowFreeBattles:true})})
       setState(result?.approved===true?'done':'error')
     }catch{setState('error')}
   }
@@ -52,14 +52,14 @@ export function DesktopConnect(){
     intro="Only continue if you started sign-in on your own PC. Enter the 8-character code shown in your desktop window. Never use a code sent by someone else.">
     {!valid?<p>Start a new request in Sangram AI Desktop.</p>:loading?<p>Checking your session…</p>:
       !user?<GoogleSignInButton autoRedirect={false}/>:state==='done'?
-        <p role="status">Approved. Return to Sangram AI Desktop and select Check approval.</p>:
+        <p role="status">Approved. Return to Sangram AI Desktop. Your Arena will connect automatically. You can now close this tab.</p>:
         <form className="desktop-pair" onSubmit={approve}>
-          <p>This gives the app access to the email and plan status of {user.email} for up to 30 minutes. It cannot make purchases or access your web debates.</p>
+          <p>Connect as <strong>{user.email}</strong> for up to 30 minutes. This allows the app to view your email, plan and free quota, and start, read and stop your battles. Free limits are shared with the website. Purchases are disabled.</p>
           <label>Code from your PC
             <input value={code} maxLength={8} autoComplete="off" spellCheck={false}
               onChange={e=>setCode(e.target.value.trim().toUpperCase())}/>
           </label>
-          <button className="studio-primary" disabled={!/^[0-9A-F]{8}$/.test(code)||state==='busy'}>Approve this device</button>
+          <button className="studio-primary" disabled={!/^[0-9A-F]{8}$/.test(code)||state==='busy'}>{state==='busy'?'Connecting…':'Approve free Arena access'}</button>
           {state==='error'&&<p role="alert">Pairing unavailable or code expired. Request a fresh code from your desktop.</p>}
         </form>}
   </Guide>

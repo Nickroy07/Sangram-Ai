@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const themes = ['dark','light']
-const models = ['Analyst','Challenger','Strategist']
+const models = Object.values(require('./arena.cjs').pins).map(([,name])=>name)
 function string(value,max) {
   if (typeof value !== 'string' || value.length > max) throw Error('input')
   return value
@@ -10,7 +10,7 @@ function string(value,max) {
 function clean(data) {
   if (!Array.isArray(data.chats) || data.chats.length > 100 || !themes.includes(data.theme)) throw Error('state')
   const chats = data.chats.map(chat => {
-    if (!/^[a-f0-9-]{36}$/.test(chat.id) || !['chat','arena'].includes(chat.mode) ||
+    if (!/^[a-f0-9-]{36}$/.test(chat.id) || chat.mode!=='arena' ||
         !Number.isSafeInteger(chat.updated) || !Array.isArray(chat.turns) || chat.turns.length>80) throw Error('state')
     return { id:chat.id,title:string(chat.title,100),mode:chat.mode,updated:chat.updated,turns:chat.turns.map(t=>{
       if (!['You','Synthesis','System',...models].includes(t.author) || !Number.isInteger(t.round) || t.round < 0 || t.round>5 ||
@@ -35,8 +35,13 @@ function vault(dir,security) {
     fs.writeFileSync(file(key,'tmp'),bytes,{flag:'w',mode:0o600})
     fs.renameSync(file(key,'tmp'),file(key))
   }
-  return {secure,load:()=>{ const value=read('workspace'); return value && clean(value) },
-    save:value=>write('workspace',clean(value)),token:()=>read('account'),
+  function namespace(profile){
+    if(!profile)return 'arena-guest'
+    if(!/^[a-f0-9]{64}$/.test(profile))throw Error('profile')
+    return 'arena-'+profile
+  }
+  return {secure,load:profile=>{ const value=read(namespace(profile)); return value && clean(value) },
+    save:(value,profile)=>write(namespace(profile),clean(value)),token:()=>read('account'),
     remember:token=>write('account',string(token,4400)),
     forget:()=>{ for (const ext of ['bin','tmp']) fs.rmSync(file('account',ext),{force:true}) }}
 }

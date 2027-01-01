@@ -6,6 +6,8 @@
     Delete "$APPDATA\Sangram AI\workspace.tmp"
     Delete "$APPDATA\Sangram AI\account.bin"
     Delete "$APPDATA\Sangram AI\account.tmp"
+    Delete "$APPDATA\Sangram AI\arena-*.bin"
+    Delete "$APPDATA\Sangram AI\arena-*.tmp"
     keepDesktopData:
   ${EndIf}
 !macroend

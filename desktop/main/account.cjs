@@ -5,7 +5,7 @@ const paths = ['pair','exchange','account','logout']
 async function request(path,body,token) {
   if (!paths.includes(path)) throw Error('path')
   const r = await fetch(origin+'/api/desktop/'+path,{
-    method:body ? 'POST':'GET', redirect:'error', credentials:'omit', signal:AbortSignal.timeout(9000),
+    method:body ? 'POST':'GET', redirect:'error', credentials:'omit', signal:AbortSignal.timeout(45000),
     headers:{'Content-Type':'application/json',...(token ? {Authorization:'Bearer '+token}:{})},
     ...(body ? {body:JSON.stringify(body)}:{})
   })
@@ -25,7 +25,8 @@ function account(vault,open,call=request) {
     if(result.state==='expired') vault.forget()
     if(!result.plan) return {state:result.state || 'offline'}
     const {status,used,limit,renews,price,currency,interval,name}=result.plan
-    return {state:'connected',email:result.email,plan:{status,used,limit,renews,price,currency,interval,name}}
+    return {state:'connected',email:result.email,profile:result.profile,freeArena:result.freeArena===true,
+      plan:{status,used,limit,renews,price,currency,interval,name}}
   }
   return async action=>{
     try {

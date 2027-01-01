@@ -62,8 +62,18 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .top{height:52px;flex:none;padding:0 150px 0 24px;gap:14px;-webkit-app-region:drag;border-bottom:1px solid var(--line);font-size:13px}
 .top button{padding:6px;-webkit-app-region:no-drag}
 .top b{max-width:45%}
-.top .demo{font-size:11.5px;gap:6px;padding:4px 9px;background:var(--purple-bg);color:var(--purple);border-radius:20px;white-space:nowrap;flex:none}
-.top .demo svg,.footnote svg,small svg{width:13px;height:13px}
+.top .quota{font-size:11.5px;gap:6px;padding:4px 9px;background:var(--purple-bg);color:var(--purple);border-radius:20px;white-space:nowrap;flex:none}
+.top .quota svg,.footnote svg,small svg{width:13px;height:13px}
+.counter{font-size:11px;color:var(--muted);text-align:right;margin:4px 0}
+.counter.over{color:var(--danger)}
+.consent pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);padding:14px;border-radius:10px;max-height:26vh;overflow:auto;margin:12px 0 16px;line-height:1.55}
+.settings.consent label{font-size:13px;line-height:1.6;align-items:flex-start}
+.consent input{margin-top:4px;flex:none}
+.inspector li[data-active=true]{background:var(--purple-bg);border-radius:6px;padding-left:6px}
+.picks{flex-wrap:wrap}
+.editor footer{flex-wrap:wrap}
+.picks select{min-width:149px}
+@media(max-width:970px){.connection{display:none}.top .quota{margin-right:auto}}
 .connection{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;white-space:nowrap}
 .connection i{width:6px;height:6px;background:var(--cyan);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--cyan) 8%,transparent)}
 .body{display:flex;flex:1;min-height:0}

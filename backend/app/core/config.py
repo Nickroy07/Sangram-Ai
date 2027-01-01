@@ -64,7 +64,8 @@ class Settings(BaseSettings):
     # Email delivery (console = log to stdout in development only)
     PUBLIC_PREVIEW: bool = False
     PREVIEW_GOOGLE_ACCOUNTS: bool = False
-    DESKTOP_PAIRING_ENABLED: bool = False
+    # None follows the website's approved Google + Groq Free preview.
+    DESKTOP_PAIRING_ENABLED: bool | None = None
     DESKTOP_PLAN_NAME: str = "Sangram AI Desktop — Founder's Edition"
     DESKTOP_PRICE_MINOR: int | None = Field(None, gt=0)
     DESKTOP_CURRENCY: str | None = Field(None, pattern=r"^[A-Z]{3}$")

@@ -9,10 +9,10 @@ const sha = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('
 const sha256 = sha(file)
 let commit = null
 try { commit = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim() } catch {}
-const manifest = { product:'Sangram AI Desktop',edition:"Founder's Edition",version:pkg.version,platform:'win32',arch:'x64',
+const manifest = { product:'Sangram AI Desktop',edition:"Free Arena",version:pkg.version,platform:'win32',arch:'x64',
   artifact:name,sha256,bytes:fs.statSync(file).size,created:new Date().toISOString(),commit,
   lockSHA256:sha('package-lock.json'),asarSHA256:sha('release/win-unpacked/resources/app.asar'),
-  node:process.version,packages:pkg.devDependencies,channel:'testing-only',signing:'unverified — do not distribute',automaticUpdates:false }
+  node:process.version,packages:pkg.devDependencies,channel:'windows-beta',signing:'unsigned',automaticUpdates:false }
 fs.writeFileSync(file+'.sha256',sha256+'  '+name+'\n')
 fs.writeFileSync('release/build-manifest.json',JSON.stringify(manifest,null,2)+'\n')
 fs.copyFileSync('generated/THIRD_PARTY_NOTICES.txt','release/THIRD_PARTY_NOTICES.txt')

@@ -5,6 +5,7 @@ const fs = require('node:fs/promises')
 const {vault,string} = require('./vault.cjs')
 const {Projects,preview,local} = require('./projects.cjs')
 const {account} = require('./account.cjs')
+const {createArena} = require('./arena.cjs')
 const {PIN} = require('./updates.cjs')
 const home = 'sangram://app/'
 const qa = process.argv.includes('--desktop-qa')
@@ -42,7 +43,12 @@ function register(s) {
   const store=vault(app.getPath('userData'),safeStorage)
   const auth=account(store,url=>shell.openExternal(url))
   const project=new Projects()
-  let readable=true
+  const arena=createArena(store)
+  let profile=null
+  const locked=new Set()
+  function loadWorkspace(id){
+    try{return store.load(id)}catch{locked.add(id);return null}
+  }
   const channel=(name,fn)=>ipcMain.handle('workspace:'+name,async(event,...args)=>{
     if(!win || event.sender!==win.webContents || !event.senderFrame || event.senderFrame!==event.sender.mainFrame ||
       event.senderFrame.url!==home) throw Error('Invalid origin')
@@ -50,42 +56,42 @@ function register(s) {
     catch {throw Error('Operation unavailable. Check access, file type and size.')}
   })
   channel('init',()=>{
-    let state=null
-    try {state=store.load()} catch {readable=false}
-    return {state,secure:readable && store.secure(),version:app.getVersion(),updates:!!PIN,smoke}
+    const state=loadWorkspace(null)
+    return {state,secure:!locked.has(null) && store.secure(),version:app.getVersion(),updates:!!PIN,smoke}
   })
-  if(smoke) {
-    const sequence=['home','arena','light','done']
-    const captures={}
-    const restoredExample=!!store.load()?.chats.some(c=>c.turns.at(-1)?.author==='Synthesis')
+  if(smoke){
     channel('snapshot',async (stage,sandbox,isolation)=>{
-      if(sequence.shift()!==stage)throw Error('Unexpected check')
-      const dir=app.getPath('userData')
-      if(stage==='done'){
-        const sample=store.load()?.chats.find(chat=>chat.title.startsWith('Should we launch a small beta'))
-        const summary={app:app.getVersion(),packaged:app.isPackaged,encrypted:store.secure(),
-          actualAnswers:sample?.turns.filter(t=>t.round>=1&&t.round<=4).length,
-          synthesis:sample?.turns.at(-1)?.author==='Synthesis',
-          sandbox:sandbox===true,isolation:isolation===true,restored:restoredExample,captures,
-          processes:app.getAppMetrics().map(m=>({type:m.type,workingSetKiB:m.memory.workingSetSize}))}
-        await fs.writeFile(path.join(dir,'check.json'),JSON.stringify(summary))
-        setImmediate(()=>app.quit())
-        return
-      }
+      if(stage!=='arena'||profile||store.token())throw Error('Unexpected check')
       const image=await win.webContents.capturePage()
-      if(image.isEmpty()) throw Error('No image')
-      captures[stage]={content:win.getContentSize(),scales:image.getScaleFactors(),image:image.getSize()}
-      await fs.writeFile(path.join(dir,stage+'.png'),image.toPNG())
+      if(image.isEmpty())throw Error('No image')
+      const dir=app.getPath('userData')
+      await fs.writeFile(path.join(dir,'free-arena.png'),image.toPNG())
+      await fs.writeFile(path.join(dir,'free-check.json'),JSON.stringify({app:app.getVersion(),
+        packaged:app.isPackaged,encrypted:store.secure(),sandbox,isolation,image:image.getSize()}))
+      setImmediate(()=>app.quit())
     })
   }
-  channel('persist',data=>{
-    if(!readable) throw Error('locked')
-    store.save(data)
+  channel('persist',(data,owner)=>{
+    if(owner!==profile||locked.has(profile))throw Error('locked')
+    store.save(profile?data:{...data,chats:[]},profile)
     return true
   })
-  channel('account',action=>{
-    if (!['status','pair','exchange','logout'].includes(action)) throw Error('action')
-    return auth(action)
+  channel('arena',(action,value)=>{
+    if(action!=='catalog'&&(!profile||smoke))return {state:'expired'}
+    return arena(action,value)
+  })
+  channel('account',async action=>{
+    if(!['status','pair','exchange','logout'].includes(action)||smoke) return {state:'guest'}
+    const result=await auth(action)
+    if(result.state==='connected' && !/^[a-f0-9]{64}$/.test(result.profile))return {state:'held'}
+    const next=result.state==='connected'?result.profile:null
+    if(next!==profile){
+      profile=next
+      project.clear()
+      result.workspace=loadWorkspace(profile)
+      result.secure=!locked.has(profile)&&store.secure()
+    }
+    return result
   })
   channel('choose',async()=>{
     const picker=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'Open a read-only project'})

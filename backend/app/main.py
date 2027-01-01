@@ -261,9 +261,10 @@ def create_app() -> FastAPI:
     else:
         app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
 
-    if settings.DESKTOP_PAIRING_ENABLED:
+    desktop_free = bool(settings.PUBLIC_PREVIEW and google_access and settings.GROQ_PREVIEW_MODE == "live")
+    if settings.DESKTOP_PAIRING_ENABLED is True or (desktop_free and settings.DESKTOP_PAIRING_ENABLED is None):
         from app.api.v1.desktop import desktop_router
-        app.include_router(desktop_router(), prefix=settings.API_V1_PREFIX)
+        app.include_router(desktop_router(allow_free=desktop_free), prefix=settings.API_V1_PREFIX)
     return app
 
 

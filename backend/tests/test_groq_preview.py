@@ -1,5 +1,7 @@
 """No outside traffic, real credentials or production databases."""
 import asyncio
+import hashlib
+import secrets
 import json
 import time
 import uuid
@@ -252,4 +254,70 @@ async def test_preview_battle_account_and_budget(calls, db_factory, monkeypatch,
         assert (await c.get(url)).status_code == 403
         assert (await c.get(path)).json()["items"] == []
         assert (await c.post(path, json=body)).status_code == 429
+        assert len(calls) == 9
+
+
+async def test_desktop_free_uses_same_account_budget_and_never_charges(calls, db_factory, monkeypatch):
+    async def db():
+        async with db_factory() as session:
+            yield session
+
+    def verify(token, request, audience=None):
+        return {"aud": CLIENT, "sub": token, "iss": "https://accounts.google.com", "name": "Tester",
+                "email": token+"@gmail.com", "email_verified": True, "exp": int(time.time())+3000}
+
+    monkeypatch.setattr("app.services.auth_service.google_id_token.verify_oauth2_token", verify)
+    for module in (battle_service, free_budget):
+        monkeypatch.setattr(module, "get_session_factory", lambda: db_factory)
+    app = create_app()
+    app.dependency_overrides[get_db_session] = db
+    transport = httpx.ASGITransport(app=app)
+    prefix = "/api/desktop"
+    async with (httpx.AsyncClient(transport=transport, base_url=SITE, headers={"Origin":SITE}) as browser,
+                httpx.AsyncClient(transport=transport, base_url=SITE) as pc):
+        async def pair(enable):
+            verifier = secrets.token_hex(32)
+            code = (await pc.post(prefix+"/pair", json={"challenge":hashlib.sha256(verifier.encode()).hexdigest()})).json()
+            assert (await browser.post(prefix+"/approve", json=code | {"allowFreeBattles":enable})).status_code == 200
+            token = (await pc.post(prefix+"/exchange", json={"id":code["id"],"verifier":verifier})).json()["token"]
+            pc.headers["Authorization"] = "Bearer "+token
+            assert (await pc.get(prefix+"/account")).json()["freeArena"] is enable
+
+        assert (await browser.post("/api/auth/google", json={"credential":"desktop-first-user"})).status_code == 200
+        assert (await browser.get(prefix+"/capacity")).status_code == 401
+        await pair(False)
+        assert (await pc.get(prefix+"/capacity")).status_code == 403
+        await pair(True)
+        assert (await pc.get(prefix+"/capacity")).json()["accountRemaining"] == 2
+        assert (await pc.get("/api/battles")).status_code == 401
+        body = dict(question="Which plant grows best here?", context="Kitchen garden, indirect sun.",
+                    modelA="qwen27", modelB="oss120", archetypeA="logician", archetypeB="visionary",
+                    clientBattleId=str(uuid.uuid4()))
+        path = prefix+"/battles"
+        assert (await pc.post(path, json=body)).status_code == 422
+        body["consent"] = "groq-v1"
+        assert (await pc.post(path, json=body | {"modelA":"gemma"})).status_code == 403
+        assert (await pc.post(path, json=body | {"context":"a"*1600})).status_code in (400, 422)
+        assert not calls
+        created = await pc.post(path, json=body)
+        assert created.status_code == 201
+        await asyncio.gather(*battle_service._workers)
+        url = path+"/"+created.json()["battleId"]
+        result = (await pc.get(url)).json()
+        assert result["status"] == "completed" and len(result["messages"]) == 8 and result["finalAnswer"]
+        assert len(calls) == 9 and calls[-1]["model"] == groq.MODELS["qwen27"]
+        assert "Kitchen garden" in str(calls)
+        assert (await pc.post(path, json=body)).json() == created.json()
+        assert (await browser.get("/api/battles/capacity")).json()["accountRemaining"] == 1
+        assert (await browser.post("/api/battles", json=body | {"clientBattleId":str(uuid.uuid4())})).status_code == 429
+        assert (await pc.post(prefix+"/checkout",json={})).status_code == 403
+        assert (await pc.post(prefix+"/generate",json={})).status_code == 403
+        assert (await browser.post("/api/auth/logout",json={})).status_code == 200
+        assert (await pc.get(url)).status_code == 401
+        assert (await browser.post("/api/auth/google", json={"credential":"desktop-second-user"})).status_code == 200
+        await pair(True)
+        assert (await pc.get(url)).status_code == 403
+        assert (await pc.post(url+"/cancel",json={})).status_code == 404
+        monkeypatch.setattr(groq,"_held",True)
+        assert (await pc.post(path, json=body)).status_code == 403
         assert len(calls) == 9
