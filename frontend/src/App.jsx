@@ -71,6 +71,7 @@ function AccountStatus() {
       <div style={{ display: 'grid', gap: 16 }}>
         {authConfig.free_battles && <Link to="/app/arena/new" className="studio-primary" style={{ color: '#181329' }}>Start a free battle</Link>}
         {authConfig.free_battles && <Link to="/app/history" className="studio-secondary">Battle history</Link>}
+        <Link to="/download" className="studio-secondary">Download for Windows</Link>
         <Link to="/home" className="studio-primary" style={{ color: '#181329' }}>Explore the examples</Link>
         <button type="button" className="studio-secondary" disabled={busy} onClick={async () => {
           setBusy(true);
@@ -104,6 +105,7 @@ function FreeArena() {
     <nav aria-label="Free arena">
       <Link to="/home">Sangram AI</Link><Link to="/app/arena/new">New battle</Link>
       <Link to="/app/history">History</Link><Link to="/account">My account</Link>
+      <Link to="/download">Download</Link>
     </nav>
     <main><Outlet /></main>
   </div>

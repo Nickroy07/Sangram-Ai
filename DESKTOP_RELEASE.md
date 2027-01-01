@@ -1,4 +1,12 @@
-# Sangram AI Desktop 1.0.0
+# Sangram AI Desktop 1.1.0
+
+The current Windows beta uses the existing website Google account and Groq Free limits. See [release notes](desktop/RELEASE_NOTES.md) and [free beta policy](FREE_BETA.md). The paid generation and checkout holds still apply. The prior 1.0.0 demo has been removed from the installed client.
+
+Run the developer build commands below with the current feature branch and substitute 1.1.0 for the version. The opt-in QA snapshot now records only the signed-out Arena with the real public catalog. No automated inference is run. Compare the current installer against the release notes before distribution.
+
+Device approval requires the signed-in browser, the correct origin, a user-entered one-time code and a matching private verifier held by the desktop. Approved devices can read their quota and start, inspect and stop owner-scoped free battles. The HTTPS session ends in 30 minutes or on revocation or server restart. Account history on disk is isolated by a server-derived profile key and protected by the Windows account. The desktop keeps no provider key. Never enable paid routes or browser token forwarding.
+
+## Archive of 1.0.0 testing
 
 **Founder's Edition · Private Windows x64 review only**
 

@@ -63,7 +63,7 @@ export function PublicLayout(){
     <Stage root={root} home={home}/>
     <header className="cx-bar" ref={header}>
       <Wordmark/>
-      <nav aria-label="Primary navigation" className="cx-nav">{nav()}</nav>
+      <nav aria-label="Primary navigation" className="cx-nav">{nav()}<Link to="/download" aria-current={current==='download'?'page':undefined}>Download</Link></nav>
       <div className="cx-actions">
         {sign}
         <BattleLink>Start a battle</BattleLink>
@@ -74,7 +74,7 @@ export function PublicLayout(){
     <dialog ref={menu} id="cx-menu" aria-label="Navigation" className="cx-menu" onCancel={()=>setOpen(false)}
       onClick={e=>{if(e.target.closest('a'))setOpen(false)}}>
       <div><Wordmark/><button type="button" className="cx-burger" aria-label="Close menu" onClick={()=>setOpen(false)}>×</button></div>
-      <nav aria-label="Mobile navigation">{nav()}<Link style={{'--i':5}} to="/faq">FAQ</Link></nav>
+      <nav aria-label="Mobile navigation">{nav()}<Link style={{'--i':5}} to="/download">Download</Link><Link style={{'--i':6}} to="/faq">FAQ</Link></nav>
       <div>{sign}<BattleLink>Start a battle</BattleLink></div>
     </dialog>
     <main className="cx-main"><Outlet/></main>
@@ -82,6 +82,7 @@ export function PublicLayout(){
       <div><Wordmark/><span>Different Minds. One Arena.</span>
         <a href="mailto:nikhil@sangramai.tech">nikhil@sangramai.tech</a></div>
       <nav aria-label="Explore">{sections.slice(1).map(([id,name])=><Link key={id} to={'/'+id}>{name}</Link>)}
+        <Link to="/download">Download for Windows</Link>
         <Link to="/faq">FAQ</Link>{standard&&<><Link to="/pricing">Pricing</Link><Link to="/contact">Contact</Link></>}
       </nav>
       <nav aria-label="Connect"><a href="/nikhil-mahale.html">Nikhil Mahale, Founder</a>

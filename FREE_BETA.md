@@ -1,5 +1,15 @@
 # Sangram free beta
 
+## Windows desktop 1.1
+
+The Google-enabled live Groq preview also serves the desktop through the same BattleService.
+Set DESKTOP_PAIRING_ENABLED=false to close device routes without disabling the website.
+The Windows installer is an unsigned beta. Its download link, checksum and requirements live
+at /download. Only a browser-approved device grant can use the free desktop battle endpoints.
+Each confirmed battle reserves the same shared slot as web. Commercial operations remain denied.
+Approval is short-lived and process-local. Restart invalidates device tokens. Keep one worker.
+See [release notes](desktop/RELEASE_NOTES.md) for version details.
+
 ## Google preview on Groq Free
 
 Use a separate Groq Free project with only `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` allowed.

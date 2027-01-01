@@ -6,29 +6,50 @@ import { apiRequest } from '../../services/apiClient'
 import { Guide } from '../../components/Guide'
 import './desktopPage.css'
 
+const version='1.1.0'
+const file='Sangram-AI-Setup-v'+version+'-win-x64.exe'
+const release='https://github.com/Nickroy07/Sangram-Ai/releases'
+const href=release+'/download/desktop-v'+version+'/'+file
+const sha256='4b18b903f2231820e328bae5ca836711e4ca6610267e738f8e496521bcefac25'
+const size='122.1'
+
 export function DesktopPage(){
   return <div className="desktop-release">
     <header>
-      <div className="desktop-tag"><img height="38" width="38" alt="" src="/favicon.png"/> WINDOWS x64 · 1.0.0</div>
-      <h1>One workspace.<br/><em>Two perspectives.</em></h1>
-      <p>Sangram AI Desktop · Founder’s Edition</p>
-      <p>Explore two sides of a decision, follow the debate and revisit the synthesis from a private desktop workspace.</p>
-      <strong>Testing preview · Public download pending</strong>
-      <small>This build is unsigned. Public distribution requires signing and release approval.</small>
+      <div className="dt-copy">
+        <div className="desktop-tag"><i/> WINDOWS BETA · V{version}</div>
+        <h1>Sangram AI<br/><em>for Windows</em></h1>
+        <p>Pick two models. Follow four rounds of debate and get one recommendation. Use the same Google account and free battles as the web Arena.</p>
+        <a className="dt-download" href={href}>
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="19" height="19" fill="currentColor"><path d="M1 1h8.25v8.25H1zm9.75 0H19v8.25h-8.25zM1 10.75h8.25V19H1zm9.75 0H19V19h-8.25z"/></svg>
+          Download for Windows <span aria-hidden="true">↓</span>
+        </a>
+        <small>Windows 10 / 11 · x64 · {size} MB · Free</small>
+        <div className="dt-notice"><strong>Unsigned beta</strong> Windows may show a security warning. Keep Windows protections on. If blocked, <a href="/app/arena/new">use the web Arena</a>.</div>
+      </div>
+      <figure>
+        <img src="/desktop-arena-1.1.png" width="1320" height="860" alt="Sangram AI desktop Arena with two selectable models and a question composer"/>
+        <figcaption>THE DESKTOP ARENA <span>01 / WINDOWS</span></figcaption>
+      </figure>
     </header>
     <section>
-      <h2>What’s in 1.0.0</h2>
+      <div className="desktop-tag">GET STARTED</div>
+      <h2>From download to debate</h2>
       <ol>
-        <li><b>01</b><div><h3>Chat & Arena</h3><p>Try clearly labeled scripted examples. Follow the four stages, stop a demo and compare both opening views with the synthesis.</p></div></li>
-        <li><b>02</b><div><h3>Local projects</h3><p>Browse an approved folder, inspect code or diffs and select individual files as context. The preview never uploads project files.</p></div></li>
-        <li><b>03</b><div><h3>Private history</h3><p>Search encrypted local conversations and export your work as Markdown or text.</p></div></li>
+        <li><b>01</b><div><h3>Install Sangram AI</h3><p>Allow 1 GB of free disk space. Open the installer and follow the wizard, then launch Sangram AI from Start. No developer tools or API key required.</p></div></li>
+        <li><b>02</b><div><h3>Connect with Google</h3><p>Choose Sign in with Google in the app. On sangramai.tech, enter the code shown on your PC and approve access. Never enter a code someone else sends you.</p></div></li>
+        <li><b>03</b><div><h3>Start a free battle</h3><p>Choose two available models and review your question and any attached text before sharing with Groq. Cloud battles require internet. You share two attempts per rolling 24 hours with the website, subject to community capacity. Failed attempts count.</p></div></li>
       </ol>
     </section>
-    <section><h2>Before you install</h2>
-      <h3>System requirements</h3>
-      <p>Windows 10 or 11, x64. Allow 1 GB of free space for setup and local data. No terminal, Python, Node.js or personal API key is required.</p>
-      <h3>Access & pricing</h3>
-      <p>Installation is separate from paid access. Account linking needs an internet connection and the desktop service. Cloud generation and purchases are on hold. The preview does not run offline AI. Pricing and renewal terms are pending approval.</p>
+    <section className="dt-integrity">
+      <h2>Release details</h2>
+      <p>Version {version} opens New Chat directly in the Arena, uses the live model catalog, and keeps local history encrypted. No paid fallback or automatic updates.</p>
+      <p>macOS, Linux and mobile users can <a href="/app/arena/new">open Sangram AI in a browser</a>.</p>
+      <details><summary>Verify the download with SHA-256</summary>
+        <p>Compare the installer’s SHA-256 with this value. If they differ, delete the file. A matching hash confirms file integrity. The installer has no publisher signature.</p>
+        <code>{sha256}</code>
+      </details>
+      <a href={release+'/tag/desktop-v'+version} rel="noreferrer" target="_blank">Release notes on GitHub ↗</a>
     </section>
   </div>
 }
