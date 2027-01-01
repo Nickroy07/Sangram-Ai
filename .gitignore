@@ -39,3 +39,8 @@ backend/*.db*
 tools/
 *.exe
 *.log
+desktop/release/
+desktop/generated/
+desktop/.test-*/
+desktop/.vite/
+desktop/renderer-dist/

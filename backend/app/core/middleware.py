@@ -74,7 +74,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         )
 
         path = request.url.path
-        if path.startswith(("/api/auth/", "/api/users/me/", "/api/battles", "/api/models")):
+        if path.startswith(("/api/auth/", "/api/users/me/", "/api/battles", "/api/models", "/api/desktop/")):
             response.headers["Cache-Control"] = "private, no-store"
         is_docs = (
             path == "/openapi.json"

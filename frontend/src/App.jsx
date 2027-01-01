@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GoogleSignInButton } from './components/common/GoogleSignInButton';
+import { DesktopConnect, DesktopPage } from './pages/public/DesktopPage';
 import { ToastProvider } from './context/ToastContext';
 
 // Layouts
@@ -125,6 +126,8 @@ function AppRoutes() {
         <Route path="/features" element={<FeaturesPage />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/models" element={<ModelsPage />} />
+        <Route path="/download" element={<DesktopPage />} />
+        <Route path="/desktop/connect" element={<DesktopConnect />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/faq" element={<FaqPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
@@ -181,6 +184,8 @@ function StandardRoutes() {
               <Route path="/features" element={<FeaturesPage />} />
               <Route path="/how-it-works" element={<HowItWorksPage />} />
               <Route path="/models" element={<ModelsPage />} />
+              <Route path="/download" element={<DesktopPage />} />
+              <Route path="/desktop/connect" element={<DesktopConnect />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/faq" element={<FaqPage />} />

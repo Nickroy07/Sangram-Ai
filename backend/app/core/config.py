@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     # Email delivery (console = log to stdout in development only)
     PUBLIC_PREVIEW: bool = False
     PREVIEW_GOOGLE_ACCOUNTS: bool = False
+    DESKTOP_PAIRING_ENABLED: bool = False
+    DESKTOP_PLAN_NAME: str = "Sangram AI Desktop — Founder's Edition"
+    DESKTOP_PRICE_MINOR: int | None = Field(None, gt=0)
+    DESKTOP_CURRENCY: str | None = Field(None, pattern=r"^[A-Z]{3}$")
+    DESKTOP_RENEWAL: Literal["month", "year"] | None = None
+    DESKTOP_PERIOD_QUOTA: int | None = Field(None, gt=0)
     EMAIL_BACKEND: Literal["console", "file", "smtp", "resend", "paused"] = "console"
     RESEND_API_KEY: SecretStr = SecretStr("")
     LOCAL_MAIL_DIR: Path = Path.home() / ".sangram" / "mail"

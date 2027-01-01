@@ -1,0 +1,41 @@
+appId: tech.sangramai.desktop
+productName: Sangram AI
+artifactName: Sangram-AI-Setup-v${version}-win-${arch}.${ext}
+asar: true
+npmRebuild: false
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+  buildResources: build
+files:
+  - main/**/*.cjs
+  - renderer-dist/**/*
+  - package.json
+extraResources:
+  - from: generated/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  icon: ../frontend/public/sangram-logo.png
+  target:
+    - target: nsis
+      arch: [x64]
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: Sangram AI
+  deleteAppDataOnUninstall: false
+  runAfterFinish: false
+  include: build/installer.nsh
+publish: null

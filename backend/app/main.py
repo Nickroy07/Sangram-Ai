@@ -261,6 +261,9 @@ def create_app() -> FastAPI:
     else:
         app.include_router(api_v1_router, prefix=settings.API_V1_PREFIX)
 
+    if settings.DESKTOP_PAIRING_ENABLED:
+        from app.api.v1.desktop import desktop_router
+        app.include_router(desktop_router(), prefix=settings.API_V1_PREFIX)
     return app
 
 
